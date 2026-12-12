@@ -1,0 +1,14 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { z } from 'zod';
+import { prisma } from '../../lib/prisma';
+import { env } from '../../config/env';
+import { requireAuth, type AuthRequest } from '../../middleware/auth';
+const router = Router();
+const credentials = z.object({ email: z.string().email(), password: z.string().min(8), name: z.string().min(2).max(80).optional() });
+const tokenFor = (user: { id: string; role: 'STUDENT' | 'ADMIN' }) => jwt.sign({ id: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
+router.post('/register', async (req, res, next) => { try { const input = credentials.parse(req.body); const passwordHash = await bcrypt.hash(input.password, 12); const user = await prisma.user.create({ data: { email: input.email, name: input.name ?? input.email.split('@')[0], passwordHash } }); res.status(201).json({ success: true, data: { token: tokenFor(user), user: { id: user.id, email: user.email, name: user.name, role: user.role } } }); } catch (e) { next(e); } });
+router.post('/login', async (req, res, next) => { try { const input = credentials.pick({ email: true, password: true }).parse(req.body); const user = await prisma.user.findUnique({ where: { email: input.email } }); if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) return res.status(401).json({ success: false, error: { message: 'Invalid email or password' } }); res.json({ success: true, data: { token: tokenFor(user), user: { id: user.id, email: user.email, name: user.name, role: user.role } } }); } catch (e) { next(e); } });
+router.get('/me', requireAuth, async (req: AuthRequest, res, next) => { try { const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { id: true, email: true, name: true, role: true, preferredLanguage: true } }); res.json({ success: true, data: user }); } catch (e) { next(e); } });
+export default router;

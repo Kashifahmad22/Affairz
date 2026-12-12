@@ -1,0 +1,14 @@
+import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+const prisma = new PrismaClient();
+async function main() {
+  await prisma.examination.upsert({ where: { code: 'UPPCS' }, update: {}, create: { code: 'UPPCS', name: 'Uttar Pradesh Combined State/Upper Subordinate Services', state: 'Uttar Pradesh' } });
+  if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+    await prisma.user.upsert({
+      where: { email: process.env.ADMIN_EMAIL },
+      update: { role: 'ADMIN' },
+      create: { email: process.env.ADMIN_EMAIL, name: process.env.ADMIN_NAME ?? 'Affairz Admin', passwordHash: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12), role: 'ADMIN' },
+    });
+  }
+}
+main().finally(() => prisma.$disconnect());

@@ -1,0 +1,36 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../lib/prisma';
+
+const router = Router();
+const id = z.string().uuid();
+const articleSchema = z.object({
+  headlineEn: z.string().min(1).max(300), headlineHi: z.string().max(300).optional().nullable(),
+  summaryEn: z.string().min(1), summaryHi: z.string().optional().nullable(),
+  contentEn: z.string().min(1), contentHi: z.string().optional().nullable(),
+  importantFacts: z.array(z.string()).optional().nullable(), category: z.string().max(100).optional().nullable(),
+  sourceName: z.string().min(1).max(200), sourceUrl: z.string().url().optional().nullable(),
+  publishedAt: z.coerce.date(), status: z.enum(['DRAFT', 'PENDING_REVIEW', 'VERIFIED', 'REJECTED']).optional(),
+  publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
+  subjectIds: z.array(id).default([]), topicIds: z.array(id).default([]), examinationIds: z.array(id).default([]),
+});
+const include = { subjects: { include: { subject: true } }, topics: { include: { topic: true } }, examinations: { include: { examination: true } } } as const;
+
+const createRelationData = (input: z.infer<typeof articleSchema>) => ({
+  subjects: { create: input.subjectIds.map((subjectId) => ({ subjectId })) },
+  topics: { create: input.topicIds.map((topicId) => ({ topicId })) },
+  examinations: { create: input.examinationIds.map((examinationId) => ({ examinationId })) },
+});
+const updateRelationData = (input: z.infer<typeof articleSchema>) => ({
+  subjects: { deleteMany: {}, create: input.subjectIds.map((subjectId) => ({ subjectId })) },
+  topics: { deleteMany: {}, create: input.topicIds.map((topicId) => ({ topicId })) },
+  examinations: { deleteMany: {}, create: input.examinationIds.map((examinationId) => ({ examinationId })) },
+});
+
+router.get('/', async (req, res, next) => { try { const search = typeof req.query.search === 'string' ? req.query.search : undefined; const status = typeof req.query.status === 'string' ? req.query.status as 'DRAFT' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED' : undefined; const publicationStatus = typeof req.query.publicationStatus === 'string' ? req.query.publicationStatus as 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' : undefined; const category = typeof req.query.category === 'string' ? req.query.category : undefined; const examinationId = typeof req.query.examinationId === 'string' ? req.query.examinationId : undefined; const items = await prisma.currentAffair.findMany({ where: { status, publicationStatus, category, examinations: examinationId ? { some: { examinationId } } : undefined, OR: search ? [{ headlineEn: { contains: search, mode: 'insensitive' } }, { headlineHi: { contains: search, mode: 'insensitive' } }] : undefined }, orderBy: { updatedAt: 'desc' }, include }); res.json({ success: true, data: items }); } catch (error) { next(error); } });
+router.post('/', async (req, res, next) => { try { const input = articleSchema.parse(req.body); const item = await prisma.currentAffair.create({ data: { headlineEn: input.headlineEn, headlineHi: input.headlineHi, summaryEn: input.summaryEn, summaryHi: input.summaryHi, contentEn: input.contentEn, contentHi: input.contentHi, importantFacts: input.importantFacts ?? undefined, category: input.category, sourceName: input.sourceName, sourceUrl: input.sourceUrl, publishedAt: input.publishedAt, status: input.status ?? 'DRAFT', publicationStatus: input.publicationStatus ?? 'DRAFT', ...createRelationData(input) }, include }); res.status(201).json({ success: true, data: item }); } catch (error) { next(error); } });
+router.patch('/:id', async (req, res, next) => { try { const input = articleSchema.partial().parse(req.body); const { subjectIds, topicIds, examinationIds, ...fields } = input; const data = { ...fields, importantFacts: fields.importantFacts ?? undefined, ...(subjectIds || topicIds || examinationIds ? updateRelationData({ ...input, subjectIds: subjectIds ?? [], topicIds: topicIds ?? [], examinationIds: examinationIds ?? [], publishedAt: input.publishedAt ?? new Date(), headlineEn: input.headlineEn ?? '', summaryEn: input.summaryEn ?? '', contentEn: input.contentEn ?? '', sourceName: input.sourceName ?? '' }) : {}) }; const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data, include }); res.json({ success: true, data: item }); } catch (error) { next(error); } });
+router.delete('/:id', async (req, res, next) => { try { await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { publicationStatus: 'ARCHIVED' } }); res.status(204).send(); } catch (error) { next(error); } });
+router.post('/:id/verify', async (req, res, next) => { try { const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { status: 'VERIFIED' }, include }); res.json({ success: true, data: item }); } catch (error) { next(error); } });
+router.post('/:id/publish', async (req, res, next) => { try { const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { status: 'VERIFIED', publicationStatus: 'PUBLISHED' }, include }); res.json({ success: true, data: item }); } catch (error) { next(error); } });
+export default router;

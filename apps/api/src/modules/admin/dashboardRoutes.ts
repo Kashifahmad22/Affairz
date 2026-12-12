@@ -1,0 +1,4 @@
+import { Router } from 'express'; import { prisma } from '../../lib/prisma';
+const router = Router();
+router.get('/dashboard', async (_req, res, next) => { try { const [articles, draftArticles, reviewArticles, publishedArticles, pyqs, reviewPyqs, publishedPyqs] = await Promise.all([prisma.currentAffair.count(), prisma.currentAffair.count({ where: { publicationStatus: 'DRAFT' } }), prisma.currentAffair.count({ where: { status: 'PENDING_REVIEW' } }), prisma.currentAffair.count({ where: { publicationStatus: 'PUBLISHED', status: 'VERIFIED' } }), prisma.pYQQuestion.count(), prisma.pYQQuestion.count({ where: { verificationStatus: 'PENDING_REVIEW' } }), prisma.pYQQuestion.count({ where: { publicationStatus: 'PUBLISHED', verificationStatus: 'VERIFIED' } })]); res.json({ success: true, data: { articles, draftArticles, reviewArticles, publishedArticles, pyqs, reviewPyqs, publishedPyqs } }); } catch (error) { next(error); } });
+export default router;

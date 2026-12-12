@@ -1,0 +1,159 @@
+# Affairz — Day 2 Handoff
+
+## Project overview
+
+Affairz is a UPPCS-first current-affairs intelligence and practice platform. It connects verified editorial context, authentic previous-year questions, syllabus structure, and deliberate student practice. The current product is a maintainable foundation; RAG and AI retrieval are intentionally deferred until the verified dataset is strong enough to evaluate.
+
+## Current scope and stack
+
+The current scope is Uttar Pradesh PCS / UPPCS, with examination, subject, topic, current-affair, PYQ, mapping, bookmark, and practice workflows in place.
+
+- TypeScript monorepo managed with pnpm workspaces.
+- React, Vite, React Router, TanStack Query, and Tailwind CSS frontend.
+- Node.js, Express, Zod, JWT, bcryptjs, CORS, and Helmet API.
+- PostgreSQL with Prisma ORM and migrations.
+- Vitest for unit/API tests and Playwright for browser validation.
+
+## Architecture
+
+```text
+apps/web       React student and admin interface
+apps/api       Express API, auth, CMS, catalog, bookmarks, practice
+packages/*     Shared types and validation schemas
+prisma/        Schema, migrations, and seed script
+tests/e2e/     Responsive and authenticated Playwright journeys
+docs/          Product, architecture, database, decisions, roadmap
+```
+
+The frontend owns presentation, routing, query caching, language toggling, and bearer-token storage. The API owns validation, authorization, business rules, public projections, and persistence. Shared packages contain reusable type and validation definitions.
+
+Authentication uses JWT bearer tokens. The frontend stores the token in `localStorage`; the API validates it with `requireAuth`, and admin routes additionally use `requireAdmin`. This milestone deliberately retains bearer authentication and does not migrate to cookies.
+
+## Completed milestones
+
+- Milestone 1: repository foundation, environment loading, Prisma baseline, API/web shells, shared packages, and development documentation.
+- Milestone 2: first vertical workflow from admin content creation through student reading and practice.
+- Milestone 3: admin content desk and student experience improvements.
+- Milestone 3.1: admin CMS and entity-management completion.
+- Milestone 3.2: PYQ structured data, mapping desk improvements, bookmark and practice-history work, and responsive smoke coverage.
+- Milestone 3.3: final CMS/editor gaps and browser-validation preparation.
+- Milestone 3.4: authenticated admin and student browser journeys, security checks, responsive validation, and regression closure.
+
+## Current functionality
+
+- Student registration and login; seeded admin login.
+- News CMS with create, edit, verify, publish, archive, search, and filters.
+- PYQ CMS with edit persistence, translations, options, explanations, structured data, and five formats: single correct, multiple statements, assertion/reason, match following, and chronology.
+- Subject and topic catalog management.
+- News–PYQ mappings with search, subject/topic filters, relevance strength, explanations, editing, and removal.
+- Published current-affairs browsing and article detail pages.
+- Related PYQ browsing with public answer-key redaction.
+- Per-user article and PYQ bookmarks.
+- Practice submission, server-generated feedback, statistics, and attempt history.
+- Authenticated admin and student browser journeys validated through Playwright.
+- English/Hindi interface support and responsive smoke checks at 375, 768, 1024, and 1440 pixels.
+
+## Database
+
+Core models include users and roles, examinations, subjects, topics, current affairs, PYQ papers, PYQ questions, options, mappings, bookmarks, question attempts, and supporting relations.
+
+Migration history:
+
+1. `20261212211806_initial_foundation`
+2. `20261212213512_milestone2_workflow`
+3. `20261212214833_milestone3_admin_student`
+4. `20261212220220_milestone3_2_pyq_structured_data`
+
+The database is up to date. The fourth migration is applied and its database checksum matches the migration file. It must not be rewritten; future schema changes require a new migration.
+
+## Development setup
+
+Required tools:
+
+- Node.js 22.x was used for validation.
+- pnpm 11.25.0.
+- PostgreSQL available at the configured `DATABASE_URL`.
+- Chromium for Playwright browser tests.
+
+Install dependencies:
+
+```powershell
+pnpm install
+```
+
+Copy `.env.example` to `.env` and provide values for these names:
+
+```text
+DATABASE_URL
+API_PORT
+WEB_ORIGIN or WEB_ORIGINS
+JWT_SECRET
+JWT_EXPIRES_IN
+VITE_API_URL
+ADMIN_EMAIL
+ADMIN_PASSWORD
+ADMIN_NAME
+```
+
+Do not commit `.env` or real credentials.
+
+Start PostgreSQL, then run migrations and seed the configured admin:
+
+```powershell
+pnpm exec prisma migrate dev
+pnpm db:seed
+```
+
+Run development servers:
+
+```powershell
+pnpm dev
+```
+
+Run validation:
+
+```powershell
+pnpm test
+pnpm test:e2e
+pnpm typecheck
+pnpm lint
+pnpm build
+pnpm exec prisma migrate status
+pnpm exec prisma generate
+```
+
+## Quality status
+
+The approved validation set passed:
+
+- API tests: 8 passed.
+- Frontend tests: 1 passed.
+- Authenticated browser journeys: 2 passed.
+- Responsive browser tests: 8 passed.
+- Workspace typechecks: passed.
+- Workspace lint: passed.
+- Production builds: passed.
+- Prisma migration status: up to date.
+- Prisma generation: passed.
+
+Security coverage now verifies admin authorization, invalid and expired JWT rejection, unpublished-content rejection, public answer-key redaction, bookmark scoping, and attempt scoping.
+
+Known technical debt:
+
+- JWTs remain in browser local storage and should be revisited for a production threat model.
+- The content model and retrieval layer are not yet an AI/RAG system.
+- Test data cleanup is intentionally conservative; review local E2E records when reusing a development database.
+- Editorial quality and dataset provenance still require human review.
+
+## Day 2 starting point: Affairz Intelligence Engine
+
+The recommended next milestone is the Affairz Intelligence Engine. Do not begin with embeddings or RAG implementation. Progress in this order:
+
+1. Prepare a small, verified UPPCS dataset.
+2. Add verified current-affairs articles and authentic PYQs.
+3. Create manually reviewed syllabus and news–PYQ mappings.
+4. Evaluate semantic retrieval against representative questions.
+5. Introduce embeddings and vector search only when the dataset is ready.
+6. Introduce RAG after retrieval quality can be measured and reviewed.
+
+The evaluation set, provenance, relevance labels, and failure analysis should be treated as first-class deliverables of Day 2.

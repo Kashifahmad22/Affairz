@@ -1,0 +1,19 @@
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  timeout: 30_000,
+  use: { baseURL: 'http://127.0.0.1:5173', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
+  projects: [
+    { name: 'mobile', testMatch: '**/smoke.spec.ts', use: { viewport: { width: 375, height: 812 } } },
+    { name: 'tablet', testMatch: '**/smoke.spec.ts', use: { viewport: { width: 768, height: 900 } } },
+    { name: 'laptop', testMatch: '**/smoke.spec.ts', use: { viewport: { width: 1024, height: 900 } } },
+    { name: 'desktop', testMatch: '**/smoke.spec.ts', use: { viewport: { width: 1440, height: 1000 } } },
+    { name: 'authenticated', testMatch: '**/authenticated.spec.ts', use: { viewport: { width: 1440, height: 1000 } } },
+  ],
+  webServer: [
+    { command: 'pnpm --filter @affairz/web dev --host 127.0.0.1 --port 5173', url: 'http://127.0.0.1:5173', reuseExistingServer: true, timeout: 120_000 },
+    { command: 'pnpm --filter @affairz/api dev --host 127.0.0.1', url: 'http://127.0.0.1:4000/api/v1/health', reuseExistingServer: true, timeout: 120_000 },
+  ],
+});

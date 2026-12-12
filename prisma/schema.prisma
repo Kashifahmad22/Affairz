@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+enum Language {
+  EN
+  HI
+}
+enum VerificationStatus {
+  DRAFT
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+enum PublicationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+enum QuestionFormat {
+  SINGLE_CORRECT
+  MULTIPLE_STATEMENTS
+  ASSERTION_REASON
+  MATCH_FOLLOWING
+  CHRONOLOGY
+}
+enum RelevanceStrength {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique
+  passwordHash String
+  name String
+  preferredLanguage Language @default(EN)
+  role UserRole @default(STUDENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  bookmarks UserBookmark[]
+  currentAffairBookmarks CurrentAffairBookmark[]
+  attempts QuestionAttempt[]
+}
+
+model Examination {
+  id String @id @default(uuid()) @db.Uuid
+  code String @unique
+  name String
+  state String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  papers PYQPaper[]
+  mappings NewsPYQMapping[]
+  currentAffairs CurrentAffairExamination[]
+  subjects SubjectExamination[]
+}
+
+model Subject {
+  id String @id @default(uuid()) @db.Uuid
+  nameEn String
+  nameHi String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  topics Topic[]
+  news CurrentAffairSubject[]
+  pyqs PYQQuestion[]
+  examinations SubjectExamination[]
+}
+
+model SubjectExamination {
+  subjectId String @db.Uuid
+  examinationId String @db.Uuid
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  examination Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  @@id([subjectId, examinationId])
+}
+
+model Topic {
+  id String @id @default(uuid()) @db.Uuid
+  subjectId String @db.Uuid
+  nameEn String
+  nameHi String?
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  news CurrentAffairTopic[]
+  pyqs PYQQuestion[]
+  @@unique([subjectId, nameEn])
+}
+
+model CurrentAffair {
+  id String @id @default(uuid()) @db.Uuid
+  headlineEn String
+  headlineHi String?
+  summaryEn String
+  summaryHi String?
+  category String?
+  contentEn String
+  contentHi String?
+  importantFacts Json?
+  sourceName String
+  sourceUrl String?
+  publishedAt DateTime
+  status VerificationStatus @default(DRAFT)
+  publicationStatus PublicationStatus @default(DRAFT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  subjects CurrentAffairSubject[]
+  topics CurrentAffairTopic[]
+  examinations CurrentAffairExamination[]
+  mappings NewsPYQMapping[]
+  @@index([publishedAt])
+  @@index([status])
+  bookmarks CurrentAffairBookmark[]
+}
+
+model CurrentAffairSubject {
+  currentAffairId String @db.Uuid
+  subjectId String @db.Uuid
+  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  @@id([currentAffairId, subjectId])
+}
+
+model CurrentAffairTopic {
+  currentAffairId String @db.Uuid
+  topicId String @db.Uuid
+  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  @@id([currentAffairId, topicId])
+}
+
+model CurrentAffairExamination {
+  currentAffairId String @db.Uuid
+  examinationId String @db.Uuid
+  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  examination Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  @@id([currentAffairId, examinationId])
+}
+
+model PYQPaper {
+  id String @id @default(uuid()) @db.Uuid
+  examinationId String @db.Uuid
+  year Int
+  paperName String
+  sourceDocument String?
+  verificationStatus VerificationStatus @default(DRAFT)
+  examination Examination @relation(fields: [examinationId], references: [id])
+  questions PYQQuestion[]
+  @@unique([examinationId, year, paperName])
+}
+
+model PYQQuestion {
+  id String @id @default(uuid()) @db.Uuid
+  paperId String @db.Uuid
+  subjectId String? @db.Uuid
+  topicId String? @db.Uuid
+  questionNumber Int?
+  originalLanguage Language @default(EN)
+  format QuestionFormat @default(SINGLE_CORRECT)
+  structuredData Json?
+  questionEn String
+  questionHi String?
+  explanationEn String?
+  explanationHi String?
+  correctOptionId String? @unique @db.Uuid
+  verificationStatus VerificationStatus @default(DRAFT)
+  publicationStatus PublicationStatus @default(DRAFT)
+  sourceDocument String?
+  paper PYQPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  subject Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic Topic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  options QuestionOption[]
+  correctOption QuestionOption? @relation("CorrectOption", fields: [correctOptionId], references: [id], onDelete: SetNull)
+  mappings NewsPYQMapping[]
+  bookmarks UserBookmark[]
+  attempts QuestionAttempt[]
+  @@index([paperId])
+  @@index([subjectId])
+  @@index([topicId])
+}
+
+model QuestionOption {
+  id String @id @default(uuid()) @db.Uuid
+  questionId String @db.Uuid
+  label String
+  textEn String
+  textHi String?
+  question PYQQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  correctFor PYQQuestion? @relation("CorrectOption")
+  @@unique([questionId, label])
+}
+
+model NewsPYQMapping {
+  currentAffairId String @db.Uuid
+  pyqQuestionId String @db.Uuid
+  examinationId String @db.Uuid
+  relevanceNote String?
+  relevanceStrength RelevanceStrength @default(MEDIUM)
+  createdAt DateTime @default(now())
+  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  pyqQuestion PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+  examination Examination @relation(fields: [examinationId], references: [id])
+  @@id([currentAffairId, pyqQuestionId])
+  @@index([examinationId])
+}
+
+model UserBookmark {
+  userId String @db.Uuid
+  pyqQuestionId String @db.Uuid
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pyqQuestion PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+  @@id([userId, pyqQuestionId])
+}
+
+model CurrentAffairBookmark {
+  userId String @db.Uuid
+  currentAffairId String @db.Uuid
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  @@id([userId, currentAffairId])
+  @@index([userId, createdAt])
+}
+
+model QuestionAttempt {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  pyqQuestionId String @db.Uuid
+  selectedOptionId String? @db.Uuid
+  isCorrect Boolean?
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pyqQuestion PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+}
