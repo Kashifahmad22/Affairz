@@ -1,245 +1,441 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
-  url = env("DATABASE_URL")
+  url      = env("DATABASE_URL")
 }
 
 enum UserRole {
   STUDENT
   ADMIN
 }
+
 enum Language {
   EN
   HI
 }
+
 enum VerificationStatus {
   DRAFT
   PENDING_REVIEW
   VERIFIED
   REJECTED
 }
+
 enum PublicationStatus {
   DRAFT
   PUBLISHED
   ARCHIVED
 }
+
 enum QuestionFormat {
   SINGLE_CORRECT
   MULTIPLE_STATEMENTS
   ASSERTION_REASON
   MATCH_FOLLOWING
   CHRONOLOGY
+  DESCRIPTIVE
 }
+
 enum RelevanceStrength {
   HIGH
   MEDIUM
   LOW
 }
 
+enum SourceKind {
+  NEWSPAPER_EDITORIAL
+  NEWS_REPORT
+  GOVERNMENT
+  MAGAZINE
+  OFFICIAL_COMMISSION
+  OTHER
+}
+
+enum DisplayPolicy {
+  SUMMARY_WITH_LINK
+  FULL_TEXT_LICENSED
+}
+
+enum ContentKind {
+  EDITORIAL
+  NEWS
+  EXPLAINER
+}
+
+enum ExamStage {
+  PRELIMS
+  MAINS
+}
+
+enum ExtractionMethod {
+  MANUAL
+  PDF_TEXT
+  OCR
+  AI
+}
+
+enum AnswerKeyKind {
+  PROVISIONAL
+  FINAL
+  NONE
+}
+
+enum ImportKind {
+  PYQ
+  ARTICLE
+}
+
+enum ImportItemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum JudgmentLabel {
+  HIGH
+  MEDIUM
+  LOW
+  NOT_RELATED
+}
+
+enum EvalKind {
+  LINKING
+  BACKTEST
+}
+
 model User {
-  id String @id @default(uuid()) @db.Uuid
-  email String @unique
-  passwordHash String
-  name String
-  preferredLanguage Language @default(EN)
-  role UserRole @default(STUDENT)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  bookmarks UserBookmark[]
+  id                     String                  @id @default(uuid()) @db.Uuid
+  email                  String                  @unique
+  passwordHash           String
+  name                   String
+  preferredLanguage      Language                @default(EN)
+  role                   UserRole                @default(STUDENT)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  bookmarks              UserBookmark[]
   currentAffairBookmarks CurrentAffairBookmark[]
-  attempts QuestionAttempt[]
+  attempts               QuestionAttempt[]
+  reviewedArticles       CurrentAffair[]         @relation("ReviewedArticles")
+  reviewedQuestions      PYQQuestion[]           @relation("ReviewedQuestions")
+  importBatches          ImportBatch[]           @relation("ImportBatches")
+  judgments              EvalJudgment[]          @relation("Judgments")
 }
 
 model Examination {
-  id String @id @default(uuid()) @db.Uuid
-  code String @unique
-  name String
-  state String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  papers PYQPaper[]
-  mappings NewsPYQMapping[]
+  id             String                     @id @default(uuid()) @db.Uuid
+  code           String                     @unique
+  name           String
+  state          String
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+  papers         PYQPaper[]
+  mappings       NewsPYQMapping[]
   currentAffairs CurrentAffairExamination[]
-  subjects SubjectExamination[]
+  subjects       SubjectExamination[]
 }
 
 model Subject {
-  id String @id @default(uuid()) @db.Uuid
-  nameEn String
-  nameHi String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  topics Topic[]
-  news CurrentAffairSubject[]
-  pyqs PYQQuestion[]
+  id           String                 @id @default(uuid()) @db.Uuid
+  nameEn       String
+  nameHi       String?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  topics       Topic[]
+  news         CurrentAffairSubject[]
+  pyqs         PYQQuestion[]
   examinations SubjectExamination[]
 }
 
 model SubjectExamination {
-  subjectId String @db.Uuid
-  examinationId String @db.Uuid
-  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  examination Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  subjectId     String      @db.Uuid
+  examinationId String      @db.Uuid
+  subject       Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  examination   Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+
   @@id([subjectId, examinationId])
 }
 
 model Topic {
-  id String @id @default(uuid()) @db.Uuid
-  subjectId String @db.Uuid
-  nameEn String
-  nameHi String?
-  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  news CurrentAffairTopic[]
-  pyqs PYQQuestion[]
+  id        String               @id @default(uuid()) @db.Uuid
+  subjectId String               @db.Uuid
+  nameEn    String
+  nameHi    String?
+  subject   Subject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  news      CurrentAffairTopic[]
+  pyqs      PYQQuestion[]
+
   @@unique([subjectId, nameEn])
 }
 
 model CurrentAffair {
-  id String @id @default(uuid()) @db.Uuid
-  headlineEn String
-  headlineHi String?
-  summaryEn String
-  summaryHi String?
-  category String?
-  contentEn String
-  contentHi String?
-  importantFacts Json?
-  sourceName String
-  sourceUrl String?
-  publishedAt DateTime
-  status VerificationStatus @default(DRAFT)
-  publicationStatus PublicationStatus @default(DRAFT)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  subjects CurrentAffairSubject[]
-  topics CurrentAffairTopic[]
-  examinations CurrentAffairExamination[]
-  mappings NewsPYQMapping[]
+  id                String                     @id @default(uuid()) @db.Uuid
+  headlineEn        String
+  headlineHi        String?
+  summaryEn         String
+  summaryHi         String?
+  category          String?
+  contentEn         String
+  contentHi         String?
+  importantFacts    Json?
+  sourceName        String
+  sourceUrl         String?
+  publishedAt       DateTime
+  sourceId          String?                    @db.Uuid
+  originalUrl       String?
+  retrievedAt       DateTime?
+  sourceText        String?                    @db.Text
+  contentKind       ContentKind                @default(NEWS)
+  reviewedById      String?                    @db.Uuid
+  reviewedAt        DateTime?
+  aiDrafted         Boolean                    @default(false)
+  source            Source?                    @relation(fields: [sourceId], references: [id])
+  reviewedBy        User?                      @relation("ReviewedArticles", fields: [reviewedById], references: [id])
+  judgments         EvalJudgment[]
+  status            VerificationStatus         @default(DRAFT)
+  publicationStatus PublicationStatus          @default(DRAFT)
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+  subjects          CurrentAffairSubject[]
+  topics            CurrentAffairTopic[]
+  examinations      CurrentAffairExamination[]
+  mappings          NewsPYQMapping[]
+  bookmarks         CurrentAffairBookmark[]
+
   @@index([publishedAt])
   @@index([status])
-  bookmarks CurrentAffairBookmark[]
 }
 
 model CurrentAffairSubject {
-  currentAffairId String @db.Uuid
-  subjectId String @db.Uuid
-  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
-  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  currentAffairId String        @db.Uuid
+  subjectId       String        @db.Uuid
+  currentAffair   CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  subject         Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
   @@id([currentAffairId, subjectId])
 }
 
 model CurrentAffairTopic {
-  currentAffairId String @db.Uuid
-  topicId String @db.Uuid
-  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
-  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  currentAffairId String        @db.Uuid
+  topicId         String        @db.Uuid
+  currentAffair   CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  topic           Topic         @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
   @@id([currentAffairId, topicId])
 }
 
 model CurrentAffairExamination {
-  currentAffairId String @db.Uuid
-  examinationId String @db.Uuid
-  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
-  examination Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  currentAffairId String        @db.Uuid
+  examinationId   String        @db.Uuid
+  currentAffair   CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  examination     Examination   @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+
   @@id([currentAffairId, examinationId])
 }
 
 model PYQPaper {
-  id String @id @default(uuid()) @db.Uuid
-  examinationId String @db.Uuid
-  year Int
-  paperName String
-  sourceDocument String?
-  verificationStatus VerificationStatus @default(DRAFT)
-  examination Examination @relation(fields: [examinationId], references: [id])
-  questions PYQQuestion[]
+  id                  String             @id @default(uuid()) @db.Uuid
+  examinationId       String             @db.Uuid
+  year                Int
+  paperName           String
+  sourceDocument      String?
+  verificationStatus  VerificationStatus @default(DRAFT)
+  sourceId            String?            @db.Uuid
+  stage               ExamStage          @default(PRELIMS)
+  paperCode           String?
+  heldOn              DateTime?          @db.Date
+  bookletSeries       String?
+  fileName            String?
+  fileSha256          String?
+  officialUrl         String?
+  answerKeyKind       AnswerKeyKind      @default(NONE)
+  answerKeyFileSha256 String?
+  source              Source?            @relation(fields: [sourceId], references: [id])
+  examination         Examination        @relation(fields: [examinationId], references: [id])
+  questions           PYQQuestion[]
+
   @@unique([examinationId, year, paperName])
 }
 
 model PYQQuestion {
-  id String @id @default(uuid()) @db.Uuid
-  paperId String @db.Uuid
-  subjectId String? @db.Uuid
-  topicId String? @db.Uuid
-  questionNumber Int?
-  originalLanguage Language @default(EN)
-  format QuestionFormat @default(SINGLE_CORRECT)
-  structuredData Json?
-  questionEn String
-  questionHi String?
-  explanationEn String?
-  explanationHi String?
-  correctOptionId String? @unique @db.Uuid
-  verificationStatus VerificationStatus @default(DRAFT)
-  publicationStatus PublicationStatus @default(DRAFT)
-  sourceDocument String?
-  paper PYQPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
-  subject Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
-  topic Topic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
-  options QuestionOption[]
-  correctOption QuestionOption? @relation("CorrectOption", fields: [correctOptionId], references: [id], onDelete: SetNull)
-  mappings NewsPYQMapping[]
-  bookmarks UserBookmark[]
-  attempts QuestionAttempt[]
+  id                   String             @id @default(uuid()) @db.Uuid
+  paperId              String             @db.Uuid
+  subjectId            String?            @db.Uuid
+  topicId              String?            @db.Uuid
+  questionNumber       Int?
+  originalLanguage     Language           @default(EN)
+  format               QuestionFormat     @default(SINGLE_CORRECT)
+  structuredData       Json?
+  questionEn           String
+  questionHi           String?
+  explanationEn        String?
+  explanationHi        String?
+  correctOptionId      String?            @unique @db.Uuid
+  verificationStatus   VerificationStatus @default(DRAFT)
+  publicationStatus    PublicationStatus  @default(DRAFT)
+  sourceDocument       String?
+  marks                Int?
+  wordLimit            Int?
+  pageNumber           Int?
+  extractionMethod     ExtractionMethod   @default(MANUAL)
+  extractionConfidence Float?
+  reviewedById         String?            @db.Uuid
+  reviewedAt           DateTime?
+  contentHash          String?
+  reviewedBy           User?              @relation("ReviewedQuestions", fields: [reviewedById], references: [id])
+  judgments            EvalJudgment[]
+  paper                PYQPaper           @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  subject              Subject?           @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic                Topic?             @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  options              QuestionOption[]
+  correctOption        QuestionOption?    @relation("CorrectOption", fields: [correctOptionId], references: [id], onDelete: SetNull)
+  mappings             NewsPYQMapping[]
+  bookmarks            UserBookmark[]
+  attempts             QuestionAttempt[]
+
   @@index([paperId])
   @@index([subjectId])
   @@index([topicId])
+  @@index([contentHash])
 }
 
 model QuestionOption {
-  id String @id @default(uuid()) @db.Uuid
-  questionId String @db.Uuid
-  label String
-  textEn String
-  textHi String?
-  question PYQQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  id         String       @id @default(uuid()) @db.Uuid
+  questionId String       @db.Uuid
+  label      String
+  textEn     String
+  textHi     String?
+  question   PYQQuestion  @relation(fields: [questionId], references: [id], onDelete: Cascade)
   correctFor PYQQuestion? @relation("CorrectOption")
+
   @@unique([questionId, label])
 }
 
 model NewsPYQMapping {
-  currentAffairId String @db.Uuid
-  pyqQuestionId String @db.Uuid
-  examinationId String @db.Uuid
-  relevanceNote String?
+  currentAffairId   String            @db.Uuid
+  pyqQuestionId     String            @db.Uuid
+  examinationId     String            @db.Uuid
+  relevanceNote     String?
   relevanceStrength RelevanceStrength @default(MEDIUM)
-  createdAt DateTime @default(now())
-  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
-  pyqQuestion PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
-  examination Examination @relation(fields: [examinationId], references: [id])
+  createdAt         DateTime          @default(now())
+  currentAffair     CurrentAffair     @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  pyqQuestion       PYQQuestion       @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+  examination       Examination       @relation(fields: [examinationId], references: [id])
+
   @@id([currentAffairId, pyqQuestionId])
   @@index([examinationId])
 }
 
 model UserBookmark {
-  userId String @db.Uuid
-  pyqQuestionId String @db.Uuid
-  createdAt DateTime @default(now())
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pyqQuestion PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+  userId        String      @db.Uuid
+  pyqQuestionId String      @db.Uuid
+  createdAt     DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pyqQuestion   PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+
   @@id([userId, pyqQuestionId])
 }
 
 model CurrentAffairBookmark {
-  userId String @db.Uuid
-  currentAffairId String @db.Uuid
-  createdAt DateTime @default(now())
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  currentAffair CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  userId          String        @db.Uuid
+  currentAffairId String        @db.Uuid
+  createdAt       DateTime      @default(now())
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentAffair   CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+
   @@id([userId, currentAffairId])
   @@index([userId, createdAt])
 }
 
 model QuestionAttempt {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  pyqQuestionId String @db.Uuid
-  selectedOptionId String? @db.Uuid
-  isCorrect Boolean?
-  createdAt DateTime @default(now())
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pyqQuestion PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+  id               String      @id @default(uuid()) @db.Uuid
+  userId           String      @db.Uuid
+  pyqQuestionId    String      @db.Uuid
+  selectedOptionId String?     @db.Uuid
+  isCorrect        Boolean?
+  createdAt        DateTime    @default(now())
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pyqQuestion      PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt])
+}
+
+model Source {
+  id            String          @id @default(uuid()) @db.Uuid
+  name          String          @unique
+  kind          SourceKind
+  homepageUrl   String?
+  language      Language        @default(EN)
+  displayPolicy DisplayPolicy   @default(SUMMARY_WITH_LINK)
+  active        Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  articles      CurrentAffair[]
+  papers        PYQPaper[]
+}
+
+model ImportBatch {
+  id            String       @id @default(uuid()) @db.Uuid
+  kind          ImportKind
+  formatVersion Int
+  fileName      String?
+  fileSha256    String?
+  toolVersion   String?
+  createdById   String       @db.Uuid
+  itemCount     Int
+  createdAt     DateTime     @default(now())
+  createdBy     User         @relation("ImportBatches", fields: [createdById], references: [id])
+  items         ImportItem[]
+}
+
+model ImportItem {
+  id                    String           @id @default(uuid()) @db.Uuid
+  batchId               String           @db.Uuid
+  position              Int
+  payload               Json
+  status                ImportItemStatus @default(PENDING)
+  duplicateOfQuestionId String?          @db.Uuid
+  reviewNote            String?
+  reviewedById          String?          @db.Uuid
+  reviewedAt            DateTime?
+  createdRecordId       String?          @db.Uuid
+  batch                 ImportBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, position])
+  @@index([status])
+}
+
+model EvalJudgment {
+  currentAffairId String        @db.Uuid
+  pyqQuestionId   String        @db.Uuid
+  label           JudgmentLabel
+  judgedById      String        @db.Uuid
+  judgedAt        DateTime      @default(now())
+  note            String?
+  currentAffair   CurrentAffair @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+  pyqQuestion     PYQQuestion   @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
+  judgedBy        User          @relation("Judgments", fields: [judgedById], references: [id])
+
+  @@id([currentAffairId, pyqQuestionId])
+}
+
+model EvalRun {
+  id             String     @id @default(uuid()) @db.Uuid
+  kind           EvalKind
+  method         String
+  params         Json
+  gitSha         String?
+  datasetSummary Json
+  metrics        Json
+  createdAt      DateTime   @default(now())
+  misses         EvalMiss[]
+}
+
+model EvalMiss {
+  id     String  @id @default(uuid()) @db.Uuid
+  runId  String  @db.Uuid
+  detail Json
+  run    EvalRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 }

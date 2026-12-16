@@ -10,3 +10,4 @@ coverage/
 prisma/*.db
 playwright-report/
 test-results/
+data/
