@@ -207,6 +207,8 @@ def _fetch_and_post(run_fn, dry_run: bool) -> None:
         client = AffairzClient(load_settings())
         export = fetch_export(client)
         run = run_fn(export)
+        if getattr(run, "kind", None) == "LINKING" and run.metrics.get("articles_evaluated") == 0:
+            raise _fail("No judgments yet; label some article/question pairs first.")
         body = run.to_body()
         if dry_run:
             typer.echo(json.dumps(body, ensure_ascii=False, indent=2, default=str))
@@ -234,7 +236,10 @@ def eval_backtest(
     method: str = typer.Option(..., help="bm25 or frequency"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the run instead of posting it"),
 ) -> None:
-    """Backtest whether editorials published before an exam predicted its questions."""
+    """Backtest whether editorials published before an exam predicted its questions.
+
+    A run is posted even if every year is untestable (the rows say why).
+    """
     stage, method = stage.upper(), method.lower()
     if stage not in ("PRELIMS", "MAINS"):
         raise _fail("--stage must be PRELIMS or MAINS")

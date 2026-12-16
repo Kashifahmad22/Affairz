@@ -8,6 +8,20 @@ from .metrics import precision_at_k, roc_auc
 from .tokenize import tokens
 
 TOP_N_SCORES = 5
+MIN_SUBJECT_SHARE = 0.5
+
+__doc__ = """Predictability backtest.
+
+Definitions:
+- Window: 365 days strictly before the earliest heldOn among year Y's questions of the stage (ruling R3).
+- bm25 score: sum of the article's top 5 BM25 scores against earlier questions. This is length-biased
+  towards longer articles (longer text matches more terms); the formula is plan-mandated and unchanged.
+- Ties in score are broken by publishedAt descending, then id (neutral, deterministic) for both methods.
+- coverage@10: share of year-Y questions judged related to at least one CANDIDATE article that are linked
+  to a top-10 article. Questions whose only related articles fall outside the window are unreachable and are
+  reported separately as relatedOutsideWindow; they do not lower coverage.
+- frequency: candidatesWithSubject counts candidates whose subjects have history; below 50% a `note` is added.
+"""
 
 
 @dataclass
@@ -64,14 +78,21 @@ def run_backtest(export: dict, year: int, stage: str, method: Literal["bm25", "f
         if j["label"] != "NOT_RELATED" and j["pyqQuestionId"] in target_ids:
             links.setdefault(j["currentAffairId"], set()).add(j["pyqQuestionId"])
     positives = {aid for aid in links if aid in candidate_ids}
-    ranked = [aid for aid, _ in sorted(scores.items(), key=lambda item: (-item[1], item[0]))]
+    published = {a["id"]: parse_when(a["publishedAt"]).timestamp() for a in candidates}
+    ranked = sorted(scores, key=lambda aid: (-scores[aid], -published[aid], aid))
     row: dict = {"year": year, "stage": stage, "status": "ok", "candidates": len(candidates), "positives": len(positives)}
     for k in CUTOFFS:
         row[f"precision@{k}"] = precision_at_k(ranked, positives, k)
-    related_questions = set().union(*links.values()) if links else set()
-    top10 = set(ranked[:10])
-    covered = set().union(*(links[aid] for aid in top10 if aid in links)) if links else set()
-    row["coverage@10"] = len(covered) / len(related_questions) if related_questions else None
+    reachable = set().union(*(links[aid] for aid in positives)) if positives else set()
+    all_related = set().union(*links.values()) if links else set()
+    row["relatedOutsideWindow"] = len(all_related - reachable)
+    covered = set().union(*(links[aid] for aid in ranked[:10] if aid in positives)) if positives else set()
+    row["coverage@10"] = len(covered) / len(reachable) if reachable else None
+    if method == "frequency":
+        with_subject = sum(1 for a in candidates if any(sid in years_by_subject for sid in a.get("subjectIds", [])))
+        row["candidatesWithSubject"] = with_subject
+        if with_subject < MIN_SUBJECT_SHARE * len(candidates):
+            row["note"] = f"only {with_subject} of {len(candidates)} candidates have a subject with history; frequency scores are mostly ties"
     row["auc"] = roc_auc([scores[aid] for aid in ranked], [aid in positives for aid in ranked])
     row = {k: v for k, v in row.items() if v is not None}
     misses = [

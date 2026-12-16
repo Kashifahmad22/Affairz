@@ -74,3 +74,67 @@ def test_combine_serialises_years():
     r = run_backtest(export, 2024, "PRELIMS", "bm25")
     body = combine([r], "PRELIMS", "bm25", export).to_body()
     assert body["kind"] == "BACKTEST" and body["metrics"]["years"][0]["year"] == 2024
+
+
+def _rank_export(n_pos_ranks):
+    arts = _articles(30)
+    for i, a in enumerate(arts):
+        a["text"] = "Synthetic zorblax " * (30 - i)  # strictly decreasing scores: A00 rank 1 ...
+        a["publishedAt"] = (HELD - timedelta(days=10)).isoformat()
+    judgments = [{"currentAffairId": f"A{r - 1:02d}", "pyqQuestionId": "T1", "label": "HIGH"} for r in n_pos_ranks]
+    return _export(arts, judgments)
+
+
+def test_bm25_precision_and_miss_threshold_pinned():
+    result = run_backtest(_rank_export([6, 11]), 2024, "PRELIMS", "bm25")
+    row = result.row
+    assert row["positives"] == 2
+    assert row["precision@5"] == 0.0 and row["precision@10"] == 0.1
+    assert [m["rank"] for m in result.misses] == [11]
+    assert "relatedOutsideWindow" in row
+
+
+def test_backtest_misses_capped():
+    n = 2100
+    arts = [{"id": f"A{i:04d}", "publishedAt": (HELD - timedelta(days=10)).isoformat(), "text": "x", "subjectIds": ["S9"]} for i in range(n)]
+    judgments = [{"currentAffairId": a["id"], "pyqQuestionId": "T1", "label": "LOW"} for a in arts]
+    export = _export(arts, judgments)
+    body = combine([run_backtest(export, 2024, "PRELIMS", "frequency")], "PRELIMS", "frequency", export).to_body()
+    assert len(body["misses"]) == 2000
+    assert body["datasetSummary"]["missesTotal"] == n - 10 and body["datasetSummary"]["missesTruncated"] is True
+
+
+def test_coverage_ignores_out_of_window_articles_but_reports_them():
+    arts = _articles(20, subjects=("S9",))
+    arts.append({"id": "OLD", "publishedAt": (HELD - timedelta(days=400)).isoformat(), "text": "x", "subjectIds": []})
+    qs = [_q("H1", 2023, "S1"), _q("T1", 2024, "S1"), _q("T2", 2024, "S1")]
+    judgments = [
+        {"currentAffairId": "A00", "pyqQuestionId": "T1", "label": "HIGH"},
+        {"currentAffairId": "OLD", "pyqQuestionId": "T2", "label": "HIGH"},
+    ]
+    row = run_backtest(_export(arts, judgments, qs), 2024, "PRELIMS", "frequency").row
+    assert row["coverage@10"] == 1.0
+    assert row["relatedOutsideWindow"] == 1
+
+
+def test_ties_do_not_depend_on_id_order():
+    def build(newest_id):
+        arts = _articles(20, subjects=("S9",))
+        for i, a in enumerate(arts):
+            a["publishedAt"] = (HELD - timedelta(days=10 + i)).isoformat()
+        newest = arts[0]
+        newest["id"] = newest_id
+        j = [{"currentAffairId": newest_id, "pyqQuestionId": "T1", "label": "HIGH"}]
+        return run_backtest(_export(arts, j), 2024, "PRELIMS", "frequency").row
+
+    # all scores tie (0); the newest article wins whatever its id sorts like
+    assert build("A00")["precision@5"] == build("ZZZ")["precision@5"] == 0.2
+
+
+def test_frequency_degenerate_subjects_flagged():
+    arts = _articles(20, subjects=("S9",))
+    arts[0]["subjectIds"] = ["S1"]
+    row = run_backtest(_export(arts), 2024, "PRELIMS", "frequency").row
+    assert row["candidatesWithSubject"] == 1 and "note" in row
+    ok = run_backtest(_export(_articles(20)), 2024, "PRELIMS", "frequency").row
+    assert ok["candidatesWithSubject"] == 20 and "note" not in ok

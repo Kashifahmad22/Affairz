@@ -168,3 +168,12 @@ def test_eval_reports_api_error(monkeypatch):
     _patch_transport(monkeypatch, lambda r: httpx.Response(401, json={"success": False, "error": {"message": "Unauthorized"}}))
     result = runner.invoke(cli.app, ["eval", "linking"])
     assert result.exit_code == 1 and "Unauthorized" in result.output
+
+
+def test_eval_linking_without_judgments_fails_and_posts_nothing(monkeypatch):
+    payload = _export_payload()
+    payload["data"]["judgments"] = []
+    calls = _patch_transport(monkeypatch, lambda r: httpx.Response(200, json=payload))
+    result = runner.invoke(cli.app, ["eval", "linking"])
+    assert result.exit_code == 1 and "no judgments yet" in result.output.lower()
+    assert all(c.method == "GET" for c in calls)

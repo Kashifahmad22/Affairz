@@ -37,3 +37,20 @@ def test_bm25_rank_order_and_tie_break():
     ranked = index.rank("quokka")
     assert ranked[0][0] == "c"
     assert [r[0] for r in index.rank("nothing")] == ["a", "b", "c"]
+
+
+def test_ndcg_ideal_longer_than_k():
+    gains = {"a": 3, "b": 3, "c": 3}
+    expected = (3 + 3 / math.log2(3)) / (3 + 3 / math.log2(3))
+    assert math.isclose(ndcg_at_k(["a", "b"], gains, 2), expected)
+    assert ndcg_at_k(["c", "x"], gains, 2) < 1.0
+
+
+def test_bm25_numeric_score():
+    # d1 = "alpha beta", d2 = "beta gamma delta": N=2, n(alpha)=1, avgdl=2.5
+    index = Bm25Index({"d1": "alpha beta", "d2": "beta gamma delta"})
+    idf = math.log(1 + (2 - 1 + 0.5) / (1 + 0.5))
+    expected = idf * 1 * 2.5 / (1 + 1.5 * (1 - 0.75 + 0.75 * (2 / 2.5)))
+    score = dict(index.rank("alpha"))["d1"]
+    assert math.isclose(score, expected)
+    assert round(score, 4) == 0.7617  # hand-computed: 0.693147*2.5/2.275

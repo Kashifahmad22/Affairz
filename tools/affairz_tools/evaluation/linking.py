@@ -28,7 +28,8 @@ def run_linking(export: dict) -> RunResult:
             if pos > 10:
                 misses.append({"currentAffairId": article_id, "pyqQuestionId": qid, "label": labels[article_id][qid], "rank": pos, "score": round(score, 6)})
     n = len(labels)
-    metrics = {key: (value / n if n else 0.0) for key, value in sums.items()}
+    # With no judged articles there is nothing to score: omit the metric keys rather than report 0.0.
+    metrics = {key: value / n for key, value in sums.items()} if n else {}
     metrics["articles_evaluated"] = n
     summary = {"articles": len(articles), "questions": len(questions), "judgments": len(export["judgments"]), "articlesEvaluated": n}
     return RunResult("LINKING", "bm25", {"k1": K1, "b": B, "cutoffs": [5, 10]}, summary, metrics, misses)

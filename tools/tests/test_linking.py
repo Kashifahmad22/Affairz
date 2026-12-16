@@ -40,3 +40,22 @@ def test_linking_without_judgments_reports_zero_articles():
     export = _export()
     export["judgments"] = []
     assert run_linking(export).metrics["articles_evaluated"] == 0
+
+
+def test_linking_without_judgments_omits_metric_keys():
+    export = _export()
+    export["judgments"] = []
+    assert run_linking(export).metrics == {"articles_evaluated": 0}
+
+
+def test_linking_misses_capped_with_truncation_recorded():
+    export = _export()
+    export["questions"] = [{"id": f"Q{i:04d}", "textEn": "Synthetic filler", "textHi": ""} for i in range(2100)]
+    export["judgments"] = [{"currentAffairId": "A1", "pyqQuestionId": f"Q{i:04d}", "label": "LOW"} for i in range(2100)]
+    result = run_linking(export)
+    body = result.to_body()
+    assert len(result.misses) == 2090
+    assert len(body["misses"]) <= 2000
+    assert body["datasetSummary"]["missesTotal"] == 2090 and body["datasetSummary"]["missesTruncated"] is True
+    ranks = [m["rank"] for m in body["misses"]]
+    assert ranks == sorted(ranks, reverse=True)
