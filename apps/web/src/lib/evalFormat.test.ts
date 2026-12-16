@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMetric, isRateKey, missColumns, safeText, yearRows } from './evalFormat';
+import { MISS_CAP, formatMetric, isRateKey, isUntestable, missColumns, missView, safeText, yearCell, yearRows } from './evalFormat';
 
 describe('isRateKey', () => {
   it('detects rate-like keys', () => {
@@ -15,7 +15,7 @@ describe('isRateKey', () => {
 describe('formatMetric', () => {
   it('formats rates as percentages with one decimal', () => expect(formatMetric('recall@5', 0.5)).toBe('50.0%'));
   it('formats other numbers to three decimals', () => expect(formatMetric('mrr', 0.31234)).toBe('0.312'));
-  it('keeps integers readable', () => expect(formatMetric('articles_evaluated', 120)).toBe('120.000'));
+  it('renders counts as integers', () => expect(formatMetric('articles_evaluated', 120)).toBe('120'));
   it('stringifies non-numbers safely', () => {
     expect(formatMetric('x', null)).toBe('—');
     expect(formatMetric('x', undefined)).toBe('—');
@@ -49,4 +49,43 @@ describe('yearRows', () => {
 
 describe('missColumns', () => {
   it('returns the union of detail keys in first-seen order', () => expect(missColumns([{ detail: { a: 1, b: 2 } }, { detail: { b: 3, c: 4 } }, { detail: null }])).toEqual(['a', 'b', 'c']));
+});
+
+describe('insane values', () => {
+  it('never prints NaN/Infinity/undefined', () => {
+    for (const v of [Number.NaN, Infinity, -Infinity, 1e308, 1e21, null, undefined]) for (const k of ['recall@5', 'mrr', 'candidates']) {
+      expect(formatMetric(k, v)).toBe('—');
+    }
+    expect(safeText(Number.NaN)).toBe('—');
+    expect(safeText(Infinity)).toBe('—');
+  });
+  it('counts are integers, non-integer counts fall back to 3 decimals', () => { expect(formatMetric('candidates', 42)).toBe('42'); expect(formatMetric('positives', 2.5)).toBe('2.500'); });
+});
+
+describe('yearCell', () => {
+  const ok = { year: 2023, stage: 'PRELIMS', status: 'ok', candidates: 40, 'precision@5': 0.4, auc: 0.71234 };
+  it('formats ok rows', () => { expect(yearCell(ok, 'precision@5')).toBe('40.0%'); expect(yearCell(ok, 'auc')).toBe('0.712'); expect(yearCell(ok, 'candidates')).toBe('40'); expect(yearCell(ok, 'coverage@10')).toBe('—'); });
+  it('suppresses scores on untestable rows even when present', () => {
+    const bad = { year: 2022, status: 'untestable', reason: 'few', candidates: 3, 'precision@5': 0.9, auc: 0.8 };
+    expect(isUntestable(bad)).toBe(true);
+    for (const c of ['candidates', 'positives', 'precision@5', 'auc']) expect(yearCell(bad, c)).toBe('—');
+    expect(yearCell(bad, 'status')).toBe('untestable');
+  });
+});
+
+describe('missView', () => {
+  it('caps rows and reports the remainder', () => {
+    const v = missView(Array.from({ length: MISS_CAP + 7 }, (_, i) => ({ detail: { i } })));
+    expect(v.rows).toHaveLength(MISS_CAP); expect(v.hidden).toBe(7);
+  });
+  it('handles null/undefined misses', () => { expect(missView(undefined)).toEqual({ columns: [], rows: [], hidden: 0 }); expect(missView(null).hidden).toBe(0); });
+  it('falls back to a detail column for non-object detail', () => {
+    const v = missView([{ detail: 'plain' }, { detail: ['a', 1] }, { detail: { k: 'v' } }, { detail: null }]);
+    expect(v.columns).toEqual(['k', 'detail']);
+    expect(v.rows).toEqual([['—', 'plain'], ['—', '["a",1]'], ['v', '—'], ['—', '—']]);
+  });
+  it('never renders undefined/NaN', () => {
+    const v = missView([{ detail: { a: undefined, b: Number.NaN, c: Infinity } }]);
+    expect(v.rows.flat().join(' ')).not.toMatch(/undefined|NaN|Infinity/);
+  });
 });

@@ -1,6 +1,7 @@
 import { test, expect, request, type APIRequestContext, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PrismaClient } from '@prisma/client';
 
 function envValue(name: string) {
   const line = fs.readFileSync(path.resolve(process.cwd(), '.env'), 'utf8').split(/\r?\n/).find((entry) => entry.startsWith(`${name}=`));
@@ -8,7 +9,7 @@ function envValue(name: string) {
 }
 
 const adminEmail = envValue('ADMIN_EMAIL'); const adminPassword = envValue('ADMIN_PASSWORD'); const stamp = Date.now(); const sourceName = `E2E Source ${stamp}`; const articleTitle = `E2E Affairs ${stamp}`; const editedTitle = `${articleTitle} Edited`; const pyqText = `E2E PYQ ${stamp}`; const editedPyqText = `${pyqText} Edited`; const studentEmail = `e2e.student.${stamp}@example.test`; const studentPassword = 'E2eStudentPassword123!';
-let adminToken = ''; let studentToken = ''; let articleId = ''; let pyqId = ''; const runStart = Date.now();
+const evalMethod = `Synthetic E2E run ${stamp}`; let adminToken = ''; let studentToken = ''; let articleId = ''; let pyqId = ''; const runStart = Date.now();
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login'); await page.getByPlaceholder('Email').fill(email); await page.getByPlaceholder('Password').fill(password); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForURL((url) => url.pathname === '/' || url.pathname === '/admin'); await page.waitForFunction(() => Boolean(localStorage.getItem('affairz_token')));
@@ -33,6 +34,7 @@ test.describe.serial('authenticated Affairz workflows', () => {
     const synthetic = (await (await api.get('/api/v1/admin/pyqs?search=Synthetic%20E2E%20question')).json().catch(() => ({ data: [] }))).data ?? [];
     for (const q of synthetic) await api.delete(`/api/v1/admin/pyqs/${q.id}`).catch(() => undefined);
     await api.dispose();
+    const db = new PrismaClient({ datasourceUrl: envValue('DATABASE_URL') }); try { await db.evalRun.deleteMany({ where: { method: evalMethod } }); } finally { await db.$disconnect(); }
   });
 
   test('admin creates, edits, publishes, maps and removes content', async ({ page }) => {
@@ -44,8 +46,11 @@ test.describe.serial('authenticated Affairz workflows', () => {
     await page.locator('div.rounded-2xl.bg-white').filter({ hasText: pyqText }).last().getByRole('button', { name: 'Edit / preview' }).click(); await page.getByLabel('PYQ English question').fill(editedPyqText); await page.getByPlaceholder('A|Option text').fill('A|Edited first answer\nB|Edited second answer'); await page.getByRole('button', { name: 'Save PYQ' }).click(); await expect(page.getByRole('paragraph').filter({ hasText: editedPyqText }).last()).toBeVisible(); const pyqCard = page.locator('div.rounded-2xl.bg-white').filter({ hasText: editedPyqText }).last(); await pyqCard.getByRole('button', { name: 'Verify & publish' }).click(); await page.reload(); await page.getByRole('button', { name: 'PYQ editor' }).click(); await expect(page.getByRole('paragraph').filter({ hasText: editedPyqText }).last()).toBeVisible();
     await page.getByRole('button', { name: 'Mapping desk' }).click(); await page.getByLabel('Article').selectOption({ label: editedTitle }); await page.getByPlaceholder('Search question text').fill(editedPyqText); await page.getByText(editedPyqText).first().click(); await page.getByPlaceholder('Conceptual relevance explanation').fill('E2E relevance.'); await page.getByLabel('Article').selectOption({ label: editedTitle }); await page.getByRole('button', { name: 'Save mapping' }).click(); await expect(page.getByText('E2E relevance.')).toBeVisible(); await page.getByRole('button', { name: 'Edit', exact: true }).click(); await page.getByLabel('Relevance strength').selectOption('HIGH'); await page.getByRole('button', { name: 'Save mapping' }).click(); await expect(page.getByText('Mapping saved.')).toBeVisible(); await expect(page.getByText(/· HIGH/)).toBeVisible(); await page.reload(); await page.getByRole('button', { name: 'Mapping desk' }).click(); await page.getByLabel('Article').selectOption({ label: editedTitle }); await expect(page.getByText('E2E relevance.')).toBeVisible(); await page.getByRole('button', { name: 'Remove', exact: true }).click(); await expect(page.getByText('E2E relevance.')).not.toBeVisible();
     const otherText = `Synthetic E2E question not related ${stamp}`; const seedApi = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); const examList = await (await seedApi.get('/api/v1/catalog/examinations')).json(); expect((await seedApi.post('/api/v1/admin/pyqs', { data: { examinationId: examList.data[0].id, year: 2026, paperName: `E2E Paper ${stamp}`, questionEn: otherText, format: 'SINGLE_CORRECT', options: [{ label: 'A', textEn: 'One' }, { label: 'B', textEn: 'Two' }], correctLabel: 'A' } })).ok()).toBeTruthy(); await seedApi.dispose();
-    await page.getByPlaceholder('Search question text').fill(otherText); const candidate = page.locator('div.rounded-xl.border').filter({ hasText: otherText }).first(); await candidate.getByRole('button', { name: 'Not related', exact: true }).click(); await expect(candidate.getByTestId('judgment-label')).toHaveText(/Not related/);
-    await page.getByRole('button', { name: 'Evaluation' }).click(); await expect(page.getByText('No evaluation runs yet')).toBeVisible();
+    await page.getByPlaceholder('Search question text').fill(otherText); const candidate = page.getByTestId('candidate-row').filter({ hasText: otherText }).first(); await candidate.getByRole('button', { name: 'Not related', exact: true }).click(); await expect(candidate.getByTestId('judgment-label')).toHaveText(/Not related/);
+    const runApi = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); expect((await runApi.post('/api/v1/admin/eval/runs', { data: { kind: 'BACKTEST', method: evalMethod, params: {}, datasetSummary: {}, metrics: { years: [{ year: 2023, stage: 'PRELIMS', status: 'ok', candidates: 40, 'precision@5': 0.4, auc: 0.71234 }, { year: 2022, stage: 'PRELIMS', status: 'untestable', reason: 'Synthetic only 3 candidates', candidates: 3, 'precision@5': 0.9 }] }, misses: [{ note: 'Synthetic miss' }] } })).ok()).toBeTruthy(); await runApi.dispose();
+    await page.getByRole('button', { name: 'Evaluation' }).click(); await expect(page.getByRole('heading', { name: 'Evaluation runs' })).toBeVisible(); await page.getByRole('button', { name: new RegExp(evalMethod) }).click();
+    const okRow = page.getByTestId('year-row').filter({ hasText: '2023' }); await expect(okRow).toContainText('40.0%'); await expect(okRow).toContainText('0.712');
+    const skipped = page.getByTestId('year-row').filter({ hasText: 'untestable' }); await expect(skipped).toHaveClass(/text-slate-400/); await expect(skipped).toContainText('Synthetic only 3 candidates'); await expect(skipped).not.toContainText('90.0%'); await expect(page.getByText('Synthetic miss')).toBeVisible();
     const api = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); const news = await (await api.get(`/api/v1/admin/news?search=${encodeURIComponent(editedTitle)}`)).json(); const pyqs = await (await api.get(`/api/v1/admin/pyqs?search=${encodeURIComponent(editedPyqText)}`)).json(); articleId = news.data[0].id; pyqId = pyqs.data[0].id; await api.dispose();
   });
 
