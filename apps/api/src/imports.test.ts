@@ -203,7 +203,18 @@ describe('import format and staging', () => {
     expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(text) } })).toBe(1);
   });
 
-  it('a failure after the paper and question are written leaves nothing behind', async () => {
+  it('a failure after the question is created rolls back the paper, question and item', async () => {
+    const tag = uniq();
+    const doc = pyqDoc([pyqItem({ questionEn: `Synthetic atomic ${tag}` })]) as { paper: Record<string, unknown> };
+    doc.paper.paperCode = `SYN-${tag}`;
+    const [item] = await stage(doc);
+    await expect(approveItem(item.id, adminId, { subjectId }, { afterCreate: () => { throw new Error('Synthetic failure after create'); } })).rejects.toThrow('Synthetic failure after create');
+    expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(`Synthetic atomic ${tag}`) } })).toBe(0);
+    expect(await prisma.pYQPaper.count({ where: { paperName: `Prelims SYN-${tag}` } })).toBe(0);
+    expect((await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('PENDING');
+  });
+
+  it('an early failure (invalid topic FK) rolls back the paper upsert', async () => {
     const tag = uniq();
     const doc = pyqDoc([pyqItem({ questionEn: `Synthetic rollback ${tag}` })]) as { paper: Record<string, unknown> };
     doc.paper.paperCode = `SYN-${tag}`;

@@ -34,7 +34,10 @@ async function lockPending(tx: Prisma.TransactionClient, itemId: string) {
   return tx.importItem.findUniqueOrThrow({ where: { id: itemId } });
 }
 
-export async function approveItem(itemId: string, reviewerId: string, input: ApproveInput = {}): Promise<{ recordId: string }> {
+/** `afterCreate` is a test seam: it runs inside the transaction after the record is written and may throw to prove rollback. */
+export interface ApproveHooks { afterCreate?: () => void | Promise<void> }
+
+export async function approveItem(itemId: string, reviewerId: string, input: ApproveInput = {}, hooks: ApproveHooks = {}): Promise<{ recordId: string }> {
   return prisma.$transaction(async (tx) => {
     const item = await lockPending(tx, itemId);
     const stored = item.payload as Record<string, unknown>;
@@ -49,6 +52,7 @@ export async function approveItem(itemId: string, reviewerId: string, input: App
     const recordId = isPyq
       ? await createQuestion(tx, context, payload as PyqItem, input, reviewerId, now, storedHasEnglish ? 'EN' : 'HI')
       : await createArticle(tx, context, payload as ArticleItem, input, reviewerId, now);
+    await hooks.afterCreate?.();
     await tx.importItem.update({
       where: { id: itemId },
       data: { payload: { ...payload, [CONTEXT_KEY]: context } as Prisma.InputJsonValue, status: 'APPROVED', createdRecordId: recordId, reviewedById: reviewerId, reviewedAt: now },
