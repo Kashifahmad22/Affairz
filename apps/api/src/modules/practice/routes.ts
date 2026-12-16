@@ -5,7 +5,7 @@ import { requireAuth, type AuthRequest } from '../../middleware/auth';
 import { practicePyqSelect, publicPyqSelect, publishedPyqWhere } from '../../lib/publicProjections';
 
 const router = Router();
-const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' } } as const;
+const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' }, paper: { stage: 'PRELIMS' } } as const;
 const attempt = z.object({ pyqQuestionId: z.string().uuid(), selectedOptionId: z.string().uuid().nullable() });
 
 router.get('/questions', async (req, res, next) => {

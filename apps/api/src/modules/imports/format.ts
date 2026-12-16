@@ -86,7 +86,21 @@ export const articleDocumentSchema = z.object({
   items: z.array(articleItemSchema).min(1).max(200),
 });
 
-export const importDocumentSchema = z.discriminatedUnion('kind', [pyqDocumentSchema, articleDocumentSchema]);
+/** Mains papers are descriptive only; Prelims papers are objective only (a refinement, so it is enforced by the API, not in the JSON Schema). */
+export const STAGE_FORMAT_MESSAGES = { MAINS: 'Mains questions must be DESCRIPTIVE', PRELIMS: 'Prelims questions cannot be DESCRIPTIVE' } as const;
+export function stageFormatError(stage: 'PRELIMS' | 'MAINS', format: string): string | null {
+  if (stage === 'MAINS' && format !== 'DESCRIPTIVE') return STAGE_FORMAT_MESSAGES.MAINS;
+  if (stage === 'PRELIMS' && format === 'DESCRIPTIVE') return STAGE_FORMAT_MESSAGES.PRELIMS;
+  return null;
+}
+
+export const importDocumentSchema = z.discriminatedUnion('kind', [pyqDocumentSchema, articleDocumentSchema]).superRefine((doc, ctx) => {
+  if (doc.kind !== 'PYQ') return;
+  doc.items.forEach((item, index) => {
+    const message = stageFormatError(doc.paper.stage, item.format);
+    if (message) ctx.addIssue({ code: 'custom', path: ['items', index, 'format'], message });
+  });
+});
 
 export type ImportDocument = z.infer<typeof importDocumentSchema>;
 export type PyqItem = z.infer<typeof pyqItemSchema>;

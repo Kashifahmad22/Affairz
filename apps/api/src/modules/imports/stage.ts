@@ -25,6 +25,8 @@ export async function stageImport(doc: ImportDocument, userId: string): Promise<
       const source = await tx.source.findFirst({ where: { name: { equals: doc.source.name, mode: 'insensitive' } } });
       if (!source) throw new ImportError(`Unknown source "${doc.source.name}"`);
     } else {
+      const examination = await tx.examination.findUnique({ where: { code: doc.paper.examCode } });
+      if (!examination) throw new ImportError(`Unknown examination "${doc.paper.examCode}" in paper.examCode`);
       const hashes = doc.items.map((item) => contentHash((item.questionEn?.trim() || item.questionHi) as string));
       const existing = await tx.pYQQuestion.findMany({ where: { contentHash: { in: hashes } }, select: { id: true, contentHash: true }, orderBy: { id: 'asc' } });
       const byHash = new Map<string, string>();

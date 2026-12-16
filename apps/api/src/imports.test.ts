@@ -263,6 +263,61 @@ describe('import format and staging', () => {
     expect((await approve(item.id, { subjectId, payload: filled })).status).toBe(200);
   });
 
+  it('rejects a Mains paper with a non-descriptive item, naming the item, and stages nothing', async () => {
+    const tag = uniq();
+    const doc = { ...pyqDoc([pyqItem({ questionEn: `Synthetic mains ok ${tag}`, format: 'DESCRIPTIVE', options: [], answerLabel: undefined }), pyqItem({ questionNumber: 2, questionEn: `Synthetic mains bad ${tag}` })]) } as { paper: Record<string, unknown> };
+    doc.paper.stage = 'MAINS';
+    doc.paper.paperCode = `SYN-${tag}`;
+    const before = await prisma.importBatch.count({ where: { createdById: adminId } });
+    const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(doc);
+    expect(response.status).toBe(400);
+    const issues = response.body.error.issues as { path: unknown[]; message: string }[];
+    expect(issues.map((issue) => issue.path)).toContainEqual(['items', 1, 'format']);
+    expect(issues.map((issue) => issue.path)).not.toContainEqual(['items', 0, 'format']);
+    expect(issues.find((issue) => issue.path.join('.') === 'items.1.format')?.message).toMatch(/Mains/);
+    expect(await prisma.importBatch.count({ where: { createdById: adminId } })).toBe(before);
+  });
+
+  it('rejects a Prelims paper with a descriptive item', async () => {
+    const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(pyqDoc([pyqItem({ format: 'DESCRIPTIVE', options: [], answerLabel: undefined })]));
+    expect(response.status).toBe(400);
+    expect(response.body.error.issues.map((issue: { path: unknown[] }) => issue.path)).toContainEqual(['items', 0, 'format']);
+  });
+
+  it('rejects an unknown examCode at staging, naming the field, and stages nothing', async () => {
+    const doc = pyqDoc([pyqItem()]) as { paper: Record<string, unknown> };
+    doc.paper.examCode = `NOPE-${suffix}`;
+    const before = await prisma.importBatch.count({ where: { createdById: adminId } });
+    const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(doc);
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toContain('paper.examCode');
+    expect(response.body.error.message).toContain(`NOPE-${suffix}`);
+    expect(await prisma.importBatch.count({ where: { createdById: adminId } })).toBe(before);
+  });
+
+  it('a reviewer cannot turn a Mains item into a multiple-choice question (or the reverse) at approval; nothing is created', async () => {
+    const tag = uniq();
+    const mainsDoc = pyqDoc([pyqItem({ questionEn: `Synthetic mains edit ${tag}`, format: 'DESCRIPTIVE', options: [], answerLabel: undefined })]) as { paper: Record<string, unknown> };
+    mainsDoc.paper.stage = 'MAINS';
+    mainsDoc.paper.paperCode = `SYN-${tag}`;
+    const [mains] = await stage(mainsDoc);
+    const blocked = await approve(mains.id, { subjectId, payload: pyqItem({ questionEn: `Synthetic mains edit ${tag}` }) });
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error.message).toMatch(/Mains/);
+    expect(await prisma.pYQPaper.count({ where: { paperName: `Mains SYN-${tag}` } })).toBe(0);
+    expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(`Synthetic mains edit ${tag}`) } })).toBe(0);
+    expect((await prisma.importItem.findUniqueOrThrow({ where: { id: mains.id } })).status).toBe('PENDING');
+
+    const prelimsDoc = pyqDoc([pyqItem({ questionEn: `Synthetic prelims edit ${tag}` })]) as { paper: Record<string, unknown> };
+    prelimsDoc.paper.paperCode = `SYN-${tag}`;
+    const [prelims] = await stage(prelimsDoc);
+    const blockedToo = await approve(prelims.id, { subjectId, payload: pyqItem({ questionEn: `Synthetic prelims edit ${tag}`, format: 'DESCRIPTIVE', options: [], answerLabel: undefined }) });
+    expect(blockedToo.status).toBe(400);
+    expect(blockedToo.body.error.message).toMatch(/Prelims/);
+    expect(await prisma.pYQPaper.count({ where: { paperName: `Prelims SYN-${tag}` } })).toBe(0);
+    expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(`Synthetic prelims edit ${tag}`) } })).toBe(0);
+  });
+
   it('approval requires a subject', async () => {
     const [item] = await stage(pyqDoc([pyqItem({ questionEn: `Synthetic nosubject ${uniq()}` })]));
     const response = await approve(item.id);

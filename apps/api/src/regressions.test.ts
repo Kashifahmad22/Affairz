@@ -50,7 +50,7 @@ describe('phase 0 regressions', () => {
     await prisma.currentAffair.deleteMany({ where: { id: { in: newsIds } } });
     await prisma.pYQQuestion.deleteMany({ where: { id: { in: questionIds } } });
     await prisma.source.deleteMany({ where: { id: { in: sourceIds } } });
-    await prisma.pYQPaper.deleteMany({ where: { paperName } });
+    await prisma.pYQPaper.deleteMany({ where: { paperName: { in: [paperName, `${paperName} Mains`] } } });
     await prisma.user.deleteMany({ where: { id: { in: [adminId, studentId] } } });
     await prisma.$disconnect();
   });
@@ -155,6 +155,32 @@ describe('phase 0 regressions', () => {
     expect(practice.body.data.some((item: { id: string }) => item.id === question.id)).toBe(false);
     const attempt = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId: null });
     expect(attempt.status).toBe(404);
+  });
+
+  it('practice excludes any question from a Mains paper even if a legacy row is not descriptive', async () => {
+    const paper = await prisma.pYQPaper.create({ data: { examinationId, year: 2095, paperName: `${paperName} Mains`, stage: 'MAINS' } });
+    const legacy = await prisma.pYQQuestion.create({ data: { paperId: paper.id, questionEn: `Regression legacy mains ${suffix}`, format: 'SINGLE_CORRECT', verificationStatus: 'VERIFIED', publicationStatus: 'PUBLISHED', options: { create: [{ label: 'A', textEn: 'Option A' }, { label: 'B', textEn: 'Option B' }] } }, include: { options: true } });
+    questionIds.push(legacy.id);
+    await prisma.pYQQuestion.update({ where: { id: legacy.id }, data: { correctOptionId: legacy.options[0].id } });
+    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50');
+    expect(practice.body.data.some((item: { id: string }) => item.id === legacy.id)).toBe(false);
+    const attempt = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: legacy.id, selectedOptionId: legacy.options[0].id });
+    expect(attempt.status).toBe(404);
+  });
+
+  it('PATCH cannot drop the answer key of an already published multiple-choice question', async () => {
+    const mcq = await createQuestion(true);
+    const refused = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ options: [{ label: 'A', textEn: 'New A' }, { label: 'B', textEn: 'New B' }], correctLabel: 'Z' });
+    expect(refused.status).toBe(400);
+    const dropped = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ options: [{ label: 'C', textEn: 'New C' }, { label: 'D', textEn: 'New D' }] });
+    expect(dropped.status).toBe(409);
+    expect(dropped.body.error.message).toBe('Add the answer key before publishing');
+    const stored = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: mcq.id }, include: { options: true } });
+    expect(stored.correctOptionId).toBe(mcq.correctOptionId);
+    expect(stored.options.map((option) => option.label).sort()).toEqual(['A', 'B']);
+    const draft = await createQuestion(false);
+    const ok = await request(app).patch(`/api/v1/admin/pyqs/${draft.id}`).set(asAdmin()).send({ options: [{ label: 'C', textEn: 'New C' }, { label: 'D', textEn: 'New D' }] });
+    expect(ok.status).toBe(200);
   });
 
   it('refuses to publish a multiple-choice question without an answer key', async () => {

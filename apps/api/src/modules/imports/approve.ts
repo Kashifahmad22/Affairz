@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { contentHash } from './contentHash';
-import { articleItemSchema, pyqItemSchema, type ArticleItem, type PyqItem } from './format';
+import { articleItemSchema, pyqItemSchema, stageFormatError, type ArticleItem, type PyqItem } from './format';
 import { CONTEXT_KEY, ImportError, type ItemContext } from './stage';
 
 export interface ApproveInput {
@@ -84,6 +84,8 @@ async function createQuestion(tx: Prisma.TransactionClient, context: Extract<Ite
     throw new ImportError(`Question Q${item.questionNumber} has options with no text; edit or reject it`);
   }
   const { paper } = context;
+  const formatError = stageFormatError(paper.stage, item.format);
+  if (formatError) throw new ImportError(`Question Q${item.questionNumber}: ${formatError}`);
   const examination = await tx.examination.findUnique({ where: { code: paper.examCode } });
   if (!examination) throw new ImportError(`Unknown examination "${paper.examCode}"`);
   const paperName = `${paper.stage === 'PRELIMS' ? 'Prelims' : 'Mains'} ${paper.paperCode}`;
