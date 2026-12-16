@@ -1,0 +1,224 @@
+import bcrypt from 'bcryptjs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { prisma } from './lib/prisma';
+import { app } from './server';
+
+const suffix = `regression-${Date.now()}`;
+const paperName = `Regression Paper ${suffix}`;
+const password = 'regression-password-123';
+let examinationId = '';
+let adminId = '';
+let studentId = '';
+let adminToken = '';
+let studentToken = '';
+const newsIds: string[] = [];
+const questionIds: string[] = [];
+const sourceIds: string[] = [];
+
+const asAdmin = () => ({ Authorization: `Bearer ${adminToken}` });
+const asStudent = () => ({ Authorization: `Bearer ${studentToken}` });
+const forbiddenPyqKeys = ['correctOptionId', 'structuredData', 'verificationStatus', 'publicationStatus'];
+
+async function createNews(publish: boolean, extra: Record<string, unknown> = {}) {
+  const response = await request(app).post('/api/v1/admin/news').set(asAdmin()).send({ headlineEn: `Regression news ${suffix}`, summaryEn: 'Summary', contentEn: 'Content', sourceName: 'Regression source', publishedAt: new Date().toISOString(), ...extra });
+  expect(response.status).toBe(201);
+  newsIds.push(response.body.data.id);
+  if (publish) expect((await request(app).post(`/api/v1/admin/news/${response.body.data.id}/publish`).set(asAdmin())).status).toBe(200);
+  return response.body.data as { id: string };
+}
+
+async function createQuestion(publish: boolean, extra: Record<string, unknown> = {}) {
+  const response = await request(app).post('/api/v1/admin/pyqs').set(asAdmin()).send({ examinationId, year: 2096, paperName, questionEn: `Regression question ${suffix}`, structuredData: { hidden: true }, options: [{ label: 'A', textEn: 'Option A' }, { label: 'B', textEn: 'Option B' }], correctLabel: 'B', ...extra });
+  expect(response.status).toBe(201);
+  questionIds.push(response.body.data.id);
+  if (publish) expect((await request(app).post(`/api/v1/admin/pyqs/${response.body.data.id}/publish`).set(asAdmin())).status).toBe(200);
+  return response.body.data as { id: string; correctOptionId: string; options: { id: string; label: string }[] };
+}
+
+describe('phase 0 regressions', () => {
+  beforeAll(async () => {
+    examinationId = (await prisma.examination.findUniqueOrThrow({ where: { code: 'UPPCS' } })).id;
+    const passwordHash = await bcrypt.hash(password, 4);
+    adminId = (await prisma.user.create({ data: { email: `admin-${suffix}@example.com`, name: 'Regression Admin', passwordHash, role: 'ADMIN' } })).id;
+    studentId = (await prisma.user.create({ data: { email: `student-${suffix}@example.com`, name: 'Regression Student', passwordHash } })).id;
+    adminToken = (await request(app).post('/api/v1/auth/login').send({ email: `admin-${suffix}@example.com`, password })).body.data.token;
+    studentToken = (await request(app).post('/api/v1/auth/login').send({ email: `student-${suffix}@example.com`, password })).body.data.token;
+  });
+
+  afterAll(async () => {
+    await prisma.currentAffair.deleteMany({ where: { id: { in: newsIds } } });
+    await prisma.pYQQuestion.deleteMany({ where: { id: { in: questionIds } } });
+    await prisma.source.deleteMany({ where: { id: { in: sourceIds } } });
+    await prisma.pYQPaper.deleteMany({ where: { paperName: { in: [paperName, `${paperName} Mains`] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [adminId, studentId] } } });
+    await prisma.$disconnect();
+  });
+
+  it('redacts answer keys from news detail and related PYQs', async () => {
+    const news = await createNews(true);
+    const question = await createQuestion(true);
+    expect((await request(app).post(`/api/v1/admin/news/${news.id}/mappings`).set(asAdmin()).send({ pyqQuestionId: question.id, examinationId, relevanceNote: 'Regression mapping' })).status).toBe(201);
+
+    const detail = await request(app).get(`/api/v1/news/${news.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.mappings).toHaveLength(1);
+    for (const key of forbiddenPyqKeys) expect(detail.body.data.mappings[0].pyqQuestion).not.toHaveProperty(key);
+
+    const related = await request(app).get(`/api/v1/news/${news.id}/related-pyqs`);
+    expect(related.status).toBe(200);
+    expect(related.body.data).toHaveLength(1);
+    for (const key of forbiddenPyqKeys) expect(related.body.data[0].pyqQuestion).not.toHaveProperty(key);
+  });
+
+  it('only replaces the relation types sent in a news update', async () => {
+    const news = await createNews(false, { examinationIds: [examinationId] });
+    const updated = await request(app).patch(`/api/v1/admin/news/${news.id}`).set(asAdmin()).send({ subjectIds: [] });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.examinations).toHaveLength(1);
+  });
+
+  it('keeps the correct answer when PYQ options are replaced without a correct label', async () => {
+    const question = await createQuestion(false);
+    const updated = await request(app).patch(`/api/v1/admin/pyqs/${question.id}`).set(asAdmin()).send({ options: [{ label: 'A', textEn: 'Edited A' }, { label: 'B', textEn: 'Edited B' }] });
+    expect(updated.status).toBe(200);
+    const correct = updated.body.data.options.find((option: { id: string }) => option.id === updated.body.data.correctOptionId);
+    expect(correct?.label).toBe('B');
+  });
+
+  it('rejects bookmarks for unpublished content and redacts bookmarked PYQs', async () => {
+    const draftNews = await createNews(false);
+    const draftQuestion = await createQuestion(false);
+    expect((await request(app).post('/api/v1/bookmarks').set(asStudent()).send({ type: 'news', id: draftNews.id })).status).toBe(404);
+    expect((await request(app).post('/api/v1/bookmarks').set(asStudent()).send({ type: 'pyq', id: draftQuestion.id })).status).toBe(404);
+
+    const question = await createQuestion(true);
+    expect((await request(app).post('/api/v1/bookmarks').set(asStudent()).send({ type: 'pyq', id: question.id })).status).toBe(201);
+    const bookmarks = await request(app).get('/api/v1/bookmarks').set(asStudent());
+    const saved = bookmarks.body.data.pyqs.find((item: { pyqQuestionId: string }) => item.pyqQuestionId === question.id);
+    expect(saved).toBeTruthy();
+    for (const key of forbiddenPyqKeys) expect(saved.pyqQuestion).not.toHaveProperty(key);
+  });
+
+  it('rejects practice attempts with an option from another question', async () => {
+    const question = await createQuestion(true);
+    const other = await createQuestion(true);
+    const foreignOption = other.options[0].id;
+    const response = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId: foreignOption });
+    expect(response.status).toBe(400);
+    const attempts = await request(app).get('/api/v1/practice/attempts').set(asStudent());
+    for (const attempt of attempts.body.data) expect(attempt.pyqQuestion).not.toHaveProperty('correctOptionId');
+  });
+
+  it('never returns sourceText for summary-with-link sources', async () => {
+    const source = await request(app).post('/api/v1/admin/sources').set(asAdmin()).send({ name: `Synthetic source ${suffix}`, kind: 'NEWSPAPER_EDITORIAL' });
+    expect(source.status).toBe(201);
+    sourceIds.push(source.body.data.id);
+    const news = await createNews(true, { sourceId: source.body.data.id, sourceText: 'Synthetic private text' });
+    expect((await request(app).post('/api/v1/bookmarks').set(asStudent()).send({ type: 'news', id: news.id })).status).toBe(201);
+    const list = await request(app).get('/api/v1/news?pageSize=50');
+    const detail = await request(app).get(`/api/v1/news/${news.id}`);
+    const bookmarks = await request(app).get('/api/v1/bookmarks').set(asStudent());
+    for (const response of [list, detail, bookmarks]) {
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(response.body)).not.toContain('Synthetic private text');
+    }
+    expect(detail.body.data).not.toHaveProperty('fullText');
+    for (const key of ['sourceText', 'reviewedById', 'aiDrafted', 'retrievedAt', 'status', 'publicationStatus']) expect(detail.body.data).not.toHaveProperty(key);
+  });
+
+  it('returns fullText only for licensed sources', async () => {
+    const source = await request(app).post('/api/v1/admin/sources').set(asAdmin()).send({ name: `Synthetic licensed ${suffix}`, kind: 'NEWSPAPER_EDITORIAL', displayPolicy: 'FULL_TEXT_LICENSED' });
+    expect(source.status).toBe(201);
+    sourceIds.push(source.body.data.id);
+    const news = await createNews(true, { sourceId: source.body.data.id, sourceText: 'Synthetic private text' });
+    expect((await request(app).post('/api/v1/bookmarks').set(asStudent()).send({ type: 'news', id: news.id })).status).toBe(201);
+    const detail = await request(app).get(`/api/v1/news/${news.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.fullText).toBe('Synthetic private text');
+    const list = await request(app).get('/api/v1/news?pageSize=50');
+    const bookmarks = await request(app).get('/api/v1/bookmarks').set(asStudent());
+    for (const response of [list, bookmarks]) {
+      expect(JSON.stringify(response.body)).not.toContain('Synthetic private text');
+      expect(JSON.stringify(response.body)).not.toContain('sourceText');
+      expect(JSON.stringify(response.body)).not.toContain('fullText');
+    }
+  });
+
+  it('excludes descriptive questions from practice and shows marks', async () => {
+    const question = await createQuestion(true, { format: 'DESCRIPTIVE', options: [], correctLabel: undefined, marks: 8, wordLimit: 125 });
+    const detail = await request(app).get(`/api/v1/pyqs/${question.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.marks).toBe(8);
+    expect(detail.body.data.wordLimit).toBe(125);
+    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50');
+    expect(practice.body.data.some((item: { id: string }) => item.id === question.id)).toBe(false);
+    const attempt = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId: null });
+    expect(attempt.status).toBe(404);
+  });
+
+  it('practice excludes any question from a Mains paper even if a legacy row is not descriptive', async () => {
+    const paper = await prisma.pYQPaper.create({ data: { examinationId, year: 2095, paperName: `${paperName} Mains`, stage: 'MAINS' } });
+    const legacy = await prisma.pYQQuestion.create({ data: { paperId: paper.id, questionEn: `Regression legacy mains ${suffix}`, format: 'SINGLE_CORRECT', verificationStatus: 'VERIFIED', publicationStatus: 'PUBLISHED', options: { create: [{ label: 'A', textEn: 'Option A' }, { label: 'B', textEn: 'Option B' }] } }, include: { options: true } });
+    questionIds.push(legacy.id);
+    await prisma.pYQQuestion.update({ where: { id: legacy.id }, data: { correctOptionId: legacy.options[0].id } });
+    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50');
+    expect(practice.body.data.some((item: { id: string }) => item.id === legacy.id)).toBe(false);
+    const attempt = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: legacy.id, selectedOptionId: legacy.options[0].id });
+    expect(attempt.status).toBe(404);
+  });
+
+  it('PATCH cannot drop the answer key of an already published multiple-choice question', async () => {
+    const mcq = await createQuestion(true);
+    const refused = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ options: [{ label: 'A', textEn: 'New A' }, { label: 'B', textEn: 'New B' }], correctLabel: 'Z' });
+    expect(refused.status).toBe(400);
+    const dropped = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ options: [{ label: 'C', textEn: 'New C' }, { label: 'D', textEn: 'New D' }] });
+    expect(dropped.status).toBe(409);
+    expect(dropped.body.error.message).toBe('Add the answer key before publishing');
+    const stored = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: mcq.id }, include: { options: true } });
+    expect(stored.correctOptionId).toBe(mcq.correctOptionId);
+    expect(stored.options.map((option) => option.label).sort()).toEqual(['A', 'B']);
+    const draft = await createQuestion(false);
+    const ok = await request(app).patch(`/api/v1/admin/pyqs/${draft.id}`).set(asAdmin()).send({ options: [{ label: 'C', textEn: 'New C' }, { label: 'D', textEn: 'New D' }] });
+    expect(ok.status).toBe(200);
+  });
+
+  it('refuses to publish a multiple-choice question without an answer key', async () => {
+    const mcq = await createQuestion(false, { correctLabel: undefined });
+    const refused = await request(app).post(`/api/v1/admin/pyqs/${mcq.id}/publish`).set(asAdmin());
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toBe('Add the answer key before publishing');
+    const patched = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ publicationStatus: 'PUBLISHED' });
+    expect(patched.status).toBe(409);
+    expect(patched.body.error.message).toBe('Add the answer key before publishing');
+    const stillDraft = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: mcq.id } });
+    expect(stillDraft.publicationStatus).toBe('DRAFT');
+    const created = await request(app).post('/api/v1/admin/pyqs').set(asAdmin()).send({ examinationId, year: 2096, paperName, questionEn: `Regression question ${suffix}`, options: [{ label: 'A', textEn: 'Option A' }], publicationStatus: 'PUBLISHED' });
+    expect(created.status).toBe(409);
+    expect(created.body.error.message).toBe('Add the answer key before publishing');
+    const withKey = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ options: [{ label: 'A', textEn: 'Option A' }, { label: 'B', textEn: 'Option B' }], correctLabel: 'B', publicationStatus: 'PUBLISHED' });
+    expect(withKey.status).toBe(200);
+    const descriptive = await createQuestion(false, { format: 'DESCRIPTIVE', options: [], correctLabel: undefined });
+    expect((await request(app).post(`/api/v1/admin/pyqs/${descriptive.id}/publish`).set(asAdmin())).status).toBe(200);
+  });
+
+  it('uses the current database role instead of the role inside the token', async () => {
+    const email = `demoted-${suffix}@example.com`;
+    const demoted = await prisma.user.create({ data: { email, name: 'Demoted Admin', passwordHash: await bcrypt.hash(password, 4), role: 'ADMIN' } });
+    try {
+      const token = (await request(app).post('/api/v1/auth/login').send({ email, password })).body.data.token;
+      expect((await request(app).get('/api/v1/admin/dashboard').set('Authorization', `Bearer ${token}`)).status).toBe(200);
+      await prisma.user.update({ where: { id: demoted.id }, data: { role: 'STUDENT' } });
+      expect((await request(app).get('/api/v1/admin/dashboard').set('Authorization', `Bearer ${token}`)).status).toBe(403);
+      await prisma.user.delete({ where: { id: demoted.id } });
+      expect((await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`)).status).toBe(401);
+    } finally {
+      await prisma.user.deleteMany({ where: { id: demoted.id } });
+    }
+  });
+
+  it('returns 404 for unknown API routes instead of an auth error', async () => {
+    const response = await request(app).get('/api/v1/does-not-exist');
+    expect(response.status).toBe(404);
+  });
+});

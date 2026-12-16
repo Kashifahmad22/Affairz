@@ -1,0 +1,333 @@
+import csv
+from datetime import datetime
+import json
+from pathlib import Path
+
+import httpx
+import typer
+
+from .api_client import AffairzClient, ApiError
+from .config import load_settings
+from .csv_import import ANSWER_KEY_KINDS, CsvImportError, pyq_csv_to_document
+from .hashing import sha256_file
+from .ai.base import AiOutputError, AiProviderError
+from .ai.registry import get_provider
+from .article.draft import build_article_document, build_article_item, now_iso, read_source_text
+from .config import ConfigError
+from .pdf.ocr import OcrUnavailable, PdfUnreadable, page_count, render_pages_png
+from .pdf.text import read_pages
+from .pyq.answer_key import has_answer_entries, parse_answer_key_full
+from .pyq.build import build_document, extract_with_ai
+from .pyq.parse import parse_mains, parse_prelims
+from .evaluation.backtest import combine, run_backtest
+from .evaluation.export import fetch_export
+from .evaluation.linking import run_linking
+from .schema import validate_document
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # the API's express.json limit
+
+app = typer.Typer(help="Affairz extraction, drafting and evaluation toolkit.", no_args_is_help=True, pretty_exceptions_show_locals=False)
+pyq_app = typer.Typer(help="PYQ helpers.", no_args_is_help=True, pretty_exceptions_show_locals=False)
+app.add_typer(pyq_app, name="pyq")
+eval_app = typer.Typer(help="Linking and backtest evaluation.", no_args_is_help=True, pretty_exceptions_show_locals=False)
+app.add_typer(eval_app, name="eval")
+
+
+def _fail(message: str) -> "typer.Exit":
+    typer.echo(message, err=True)
+    return typer.Exit(1)
+
+
+@app.command("import")
+def import_cmd(file: Path = typer.Argument(..., exists=True, dir_okay=False)) -> None:
+    """Validate an import document and upload it to the admin review queue."""
+    try:
+        raw = file.read_bytes()
+        doc = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError) as error:
+        raise _fail(f"Cannot read {file}: {type(error).__name__}: {error}")
+    errors = validate_document(doc)
+    if errors:
+        for error in errors:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise _fail(f"{file} is {len(raw)} bytes; the API accepts at most {MAX_UPLOAD_BYTES} bytes. Split the document.")
+    try:
+        result = AffairzClient(load_settings()).post_import(doc)
+        batch_id, duplicates = result["batch"]["id"], result["flaggedDuplicates"]
+    except ApiError as error:
+        raise _fail(f"Upload failed: {error}")
+    except httpx.HTTPError as error:
+        raise _fail(f"Cannot reach the API: {type(error).__name__}")
+    except (KeyError, TypeError):
+        raise _fail("Upload failed: unexpected response shape from API")
+    typer.echo(f"Batch: {batch_id}")
+    typer.echo(f"Items: {len(doc['items'])}")
+    typer.echo(f"Duplicates: {duplicates}")
+
+
+@pyq_app.command("from-csv")
+def from_csv(
+    csv_file: Path = typer.Argument(..., exists=True, dir_okay=False),
+    year: int = typer.Option(...),
+    stage: str = typer.Option(..., help="PRELIMS or MAINS"),
+    paper_code: str = typer.Option(...),
+    held_on: str = typer.Option(..., help="YYYY-MM-DD"),
+    answer_key_kind: str = typer.Option("NONE", help="PROVISIONAL, FINAL or NONE (required when the CSV has answers)"),
+    out: Path = typer.Option(..., "-o", "--out"),
+) -> None:
+    """Convert a PYQ CSV to an import document."""
+    kind, stage = answer_key_kind.upper(), stage.upper()
+    if kind not in ANSWER_KEY_KINDS:
+        raise _fail(f"--answer-key-kind must be one of {', '.join(ANSWER_KEY_KINDS)}")
+    paper = {"year": year, "stage": stage, "paperCode": paper_code, "heldOn": held_on, "answerKeyKind": kind}
+    try:
+        doc = pyq_csv_to_document(csv_file, paper)
+    except (CsvImportError, UnicodeDecodeError, csv.Error) as error:
+        for line in getattr(error, "errors", [f"{csv_file}: {error}"]):
+            typer.echo(line, err=True)
+        raise typer.Exit(1)
+    errors = validate_document(doc)
+    if errors:
+        for error in errors:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"Wrote {len(doc['items'])} items to {out}")
+
+
+
+def _require_provider():
+    try:
+        provider = get_provider(load_settings())
+    except (ConfigError, AiProviderError) as error:
+        raise _fail(f"AI configuration error: {error}")
+    if provider is None:
+        raise _fail("AI_PROVIDER is none (the default). Set AI_PROVIDER=gemini and GEMINI_API_KEY to use AI features.")
+    return provider
+
+
+def _read(pdf: Path, ocr: bool, warnings: list[str], keep_text=None):
+    try:
+        pages, skipped = read_pages(pdf, ocr=ocr, keep_text=keep_text)
+    except Exception as error:  # pypdf raises assorted errors on corrupt files
+        raise _fail(f"Cannot read PDF {pdf}: {type(error).__name__}: {error}")
+    warnings.extend(f"{pdf.name}: {message}" for message in skipped)
+    if not pages:
+        for message in warnings:
+            typer.echo(f"Warning: {message}", err=True)
+        raise _fail(f"No readable pages in {pdf}")
+    return pages
+
+
+@pyq_app.command("extract")
+def extract(
+    pdf: Path = typer.Argument(..., exists=True, dir_okay=False),
+    year: int = typer.Option(...),
+    stage: str = typer.Option(..., help="PRELIMS or MAINS"),
+    paper_code: str = typer.Option(...),
+    held_on: str = typer.Option(..., help="YYYY-MM-DD"),
+    series: str = typer.Option(None, help="Booklet series, e.g. A; also selects the series in a multi-series answer key"),
+    answer_key: Path = typer.Option(None, "--answer-key", exists=True, dir_okay=False, help="Answer key PDF (Prelims)"),
+    key_kind: str = typer.Option("NONE", "--key-kind", help="PROVISIONAL, FINAL or NONE (required with --answer-key)"),
+    max_pages: int = typer.Option(60, "--max-pages", min=1, help="Page limit for --extractor ai (each page is one model call)"),
+    extractor: str = typer.Option("text", help="text (PDF text layer, OCR fallback) or ai"),
+    ocr: bool = typer.Option(True, "--ocr/--no-ocr", help="OCR pages that have little or no text layer"),
+    out: Path = typer.Option(..., "-o", "--out"),
+) -> None:
+    """Extract PYQs from an official PDF into an import document for review."""
+    stage, kind, extractor = stage.upper(), key_kind.upper(), extractor.lower()
+    series = series.strip().upper() if series else None
+    if stage not in ("PRELIMS", "MAINS"):
+        raise _fail("--stage must be PRELIMS or MAINS")
+    if kind not in ANSWER_KEY_KINDS:
+        raise _fail(f"--key-kind must be one of {', '.join(ANSWER_KEY_KINDS)}")
+    if extractor not in ("text", "ai"):
+        raise _fail("--extractor must be text or ai")
+    provider = None
+    if extractor == "ai":
+        provider = _require_provider()
+    if answer_key and kind == "NONE":
+        raise _fail("--answer-key requires --key-kind PROVISIONAL or FINAL")
+    if answer_key and stage == "MAINS":
+        raise _fail("Mains papers have no answer key")
+    paper = {"year": year, "stage": stage, "paperCode": paper_code, "heldOn": held_on, "answerKeyKind": kind if answer_key else "NONE"}
+    if series:
+        paper["bookletSeries"] = series
+    general: list[str] = []
+    pages = _read(pdf, ocr, general) if provider is None else []
+    key: dict[int, str] | None = None
+    key_notes: list[str] = []
+    if answer_key:
+        parsed = parse_answer_key_full(_read(answer_key, ocr, general, keep_text=has_answer_entries))
+        chosen = None
+        if not parsed.series:
+            raise _fail(f"No answers found in {answer_key}")
+        if parsed.labels() and series is None:
+            raise _fail(f"{answer_key} has several answer-key series ({', '.join(parsed.labels())}); pass --series")
+        if series in parsed.series:
+            chosen = parsed.series[series]
+        elif parsed.labels():
+            raise _fail(f"Series {series} not found in {answer_key}; found {', '.join(parsed.labels())}")
+        else:  # a key without series headers
+            chosen = parsed.series[None]
+            if series:
+                general.append(f"{answer_key.name}: key has no series headers; applied to series {series}")
+        key, key_notes = chosen.answers, chosen.warnings
+        key_entries = len(chosen.answers) + len(chosen.withdrawn) + len(chosen.conflicts)
+        if parsed.unrecognised:
+            shown = "; ".join(repr(line) for line in parsed.unrecognised[:3])
+            general.append(f"{answer_key.name}: {len(parsed.unrecognised)} line(s) with digits not recognised as answers, e.g. {shown}")
+        paper["answerKeySha256"] = sha256_file(answer_key)
+    if provider is not None:
+        try:
+            pages_total = page_count(pdf)
+            if pages_total > max_pages:
+                raise _fail(f"{pdf} has {pages_total} pages, more than --max-pages {max_pages}. Pass a larger --max-pages or split the PDF.")
+            questions = extract_with_ai(provider, render_pages_png(pdf), stage)
+        except (AiOutputError, AiProviderError, OcrUnavailable, PdfUnreadable) as error:
+            raise _fail(f"AI extraction failed: {error}")
+        general.append("AI-extracted: every item is marked AI and needs careful human review")
+    else:
+        questions = parse_prelims(pages) if stage == "PRELIMS" else parse_mains(pages)
+    if not questions:
+        raise _fail(f"No questions found in {pdf}")
+    build_notes: list[str] = []
+    doc = build_document(questions, paper, pdf, key, build_notes)
+    errors = validate_document(doc)
+    if errors:
+        for error in errors:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    per_question: dict[int, list[str]] = {q.number: list(q.warnings) for q in questions}
+    for note in key_notes:
+        number = int(note[1 : note.index(":")])
+        if number in per_question:
+            per_question[number].append(note)
+        else:
+            general.append(f"{answer_key.name}: {note}")
+    for note in build_notes:
+        per_question[int(note[1 : note.index(":")])].append(note)
+    if key is not None:
+        highest = max(per_question)
+        if key_entries < highest:
+            general.append(f"answer key has {key_entries} entries but the paper has questions up to Q{highest}")
+        extracted = set(per_question)
+        stray = sorted((set(key) | {int(n[1 : n.index(":")]) for n in key_notes}) - extracted)
+        if stray:
+            general.append(f"answer key has entries for questions that were not extracted: {stray}")
+        covered = set(key) | {int(n[1 : n.index(":")]) for n in key_notes}
+        for number in sorted(extracted - covered):
+            per_question[number].append(f"Q{number}: no answer found in key")
+    flagged = {q.number for q in questions if per_question[q.number] or (q.confidence is None or q.confidence < 0.6)}
+    for message in general:
+        typer.echo(f"Warning: {message}", err=True)
+    for number in sorted(per_question):
+        for message in per_question[number]:
+            typer.echo(f"Warning: {message}", err=True)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"Wrote {len(doc['items'])} items to {out} ({len(flagged)} flagged for review)")
+
+
+article_app = typer.Typer(help="Article drafting.", no_args_is_help=True, pretty_exceptions_show_locals=False)
+app.add_typer(article_app, name="article")
+
+
+@article_app.command("draft")
+def article_draft(
+    files: list[Path] = typer.Argument(..., exists=True, dir_okay=False, help="Source article files (.txt, .html)"),
+    source: str = typer.Option(..., "--source", help="Source name as registered in the admin"),
+    url: list[str] = typer.Option(..., "--url", help="Original URL; repeat once per FILE, in order"),
+    published_at: str = typer.Option(..., "--published-at", help="ISO date-time with offset, e.g. 2026-01-05T06:00:00Z"),
+    kind: str = typer.Option("EDITORIAL", "--kind", help="EDITORIAL, NEWS or EXPLAINER"),
+    subject: list[str] = typer.Option([], "--subject", help="Subject names the AI may suggest from (repeatable)"),
+    out: Path = typer.Option(..., "-o", "--out"),
+) -> None:
+    """Draft an article import document. With AI_PROVIDER=gemini the draft is AI-written and marked; otherwise placeholders."""
+    kind = kind.upper()
+    if kind not in ("EDITORIAL", "NEWS", "EXPLAINER"):
+        raise _fail("--kind must be EDITORIAL, NEWS or EXPLAINER")
+    try:
+        if datetime.fromisoformat(published_at.replace("Z", "+00:00")).tzinfo is None:
+            raise ValueError
+    except ValueError:
+        raise _fail("--published-at must be an ISO date-time with a timezone, e.g. 2026-01-05T06:00:00Z")
+    if len(url) != len(files):
+        raise _fail(f"Give one --url per file ({len(files)} files, {len(url)} URLs)")
+    try:
+        provider = get_provider(load_settings())
+    except (ConfigError, AiProviderError) as error:
+        raise _fail(f"AI configuration error: {error}")
+    if provider is None:
+        typer.echo("Warning: AI_PROVIDER is none; writing placeholder drafts to be written by hand.", err=True)
+    items = []
+    retrieved = now_iso()
+    for file, link in zip(files, url):
+        try:
+            text = read_source_text(file)
+            items.append(build_article_item(text, source_name=source, original_url=link, published_at=published_at, retrieved_at=retrieved, content_kind=kind, provider=provider, subjects=subject))
+        except (OSError, UnicodeDecodeError, ValueError, AiProviderError) as error:  # AiOutputError is a ValueError
+            raise _fail(f"{file}: {error}")
+    doc = build_article_document(source, items)
+    errors = validate_document(doc)
+    if errors:
+        for error in errors:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if provider is None:
+        typer.echo(f"Wrote {len(items)} items to {out} (placeholder drafts, not AI-written; must be edited before approval)")
+    else:
+        typer.echo(f"Wrote {len(items)} items to {out} (AI-drafted; review before approval)")
+
+
+def _fetch_and_post(run_fn, dry_run: bool) -> None:
+    try:
+        client = AffairzClient(load_settings())
+        export = fetch_export(client)
+        run = run_fn(export)
+        if getattr(run, "kind", None) == "LINKING" and run.metrics.get("articles_evaluated") == 0:
+            raise _fail("No judgments yet; label some article/question pairs first.")
+        body = run.to_body()
+        if dry_run:
+            typer.echo(json.dumps(body, ensure_ascii=False, indent=2, default=str))
+            return
+        run_id = client.post_run(body)
+    except ApiError as error:
+        raise _fail(f"Evaluation failed: {error}")
+    except httpx.HTTPError as error:
+        raise _fail(f"Cannot reach the API: {type(error).__name__}")
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
+        raise _fail(f"Evaluation failed: unexpected data ({type(error).__name__}: {error})")
+    typer.echo(f"Run: {run_id}")
+
+
+@eval_app.command("linking")
+def eval_linking(dry_run: bool = typer.Option(False, "--dry-run", help="Print the run instead of posting it")) -> None:
+    """Evaluate BM25 article-to-question linking against admin judgments."""
+    _fetch_and_post(run_linking, dry_run)
+
+
+@eval_app.command("backtest")
+def eval_backtest(
+    stage: str = typer.Option(..., help="PRELIMS or MAINS"),
+    year: list[int] = typer.Option(..., "--year", help="Exam year; repeat for several"),
+    method: str = typer.Option(..., help="bm25 or frequency"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the run instead of posting it"),
+) -> None:
+    """Backtest whether editorials published before an exam predicted its questions.
+
+    A run is posted even if every year is untestable (the rows say why).
+    """
+    stage, method = stage.upper(), method.lower()
+    if stage not in ("PRELIMS", "MAINS"):
+        raise _fail("--stage must be PRELIMS or MAINS")
+    if method not in ("bm25", "frequency"):
+        raise _fail("--method must be bm25 or frequency")
+    years = sorted(set(year))
+
+    def run(export: dict):
+        return combine([run_backtest(export, y, stage, method) for y in years], stage, method, export)
+
+    _fetch_and_post(run, dry_run)

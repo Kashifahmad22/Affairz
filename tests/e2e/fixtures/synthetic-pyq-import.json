@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "kind": "PYQ",
+  "paper": {
+    "examCode": "UPPCS",
+    "year": 2091,
+    "stage": "PRELIMS",
+    "paperCode": "SYN-E2E",
+    "heldOn": "2091-01-15",
+    "answerKeyKind": "NONE"
+  },
+  "items": [
+    {
+      "questionNumber": 1,
+      "pageNumber": 1,
+      "questionEn": "Synthetic E2E question one: which option is the first?",
+      "format": "SINGLE_CORRECT",
+      "options": [
+        { "label": "A", "textEn": "Synthetic first option" },
+        { "label": "B", "textEn": "Synthetic second option" }
+      ],
+      "answerLabel": "A",
+      "extractionMethod": "PDF_TEXT",
+      "extractionConfidence": 0.93
+    },
+    {
+      "questionNumber": 2,
+      "pageNumber": 1,
+      "questionHi": "सिंथेटिक ई2ई प्रश्न दो: पहला विकल्प कौन सा है?",
+      "format": "SINGLE_CORRECT",
+      "options": [
+        { "label": "A", "textHi": "सिंथेटिक पहला विकल्प" },
+        { "label": "B", "textHi": "सिंथेटिक दूसरा विकल्प" }
+      ],
+      "extractionMethod": "OCR",
+      "extractionConfidence": 0.61
+    }
+  ]
+}

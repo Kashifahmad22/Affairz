@@ -10,3 +10,9 @@ coverage/
 prisma/*.db
 playwright-report/
 test-results/
+data/
+tools/.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+playwright.local.config.ts

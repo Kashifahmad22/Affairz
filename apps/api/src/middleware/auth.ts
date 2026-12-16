@@ -1,7 +1,40 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { prisma } from '../lib/prisma';
+
 export type AuthUser = { id: string; role: 'STUDENT' | 'ADMIN' };
 export type AuthRequest = Request & { user?: AuthUser };
-export function requireAuth(req: AuthRequest, res: Response, next: NextFunction) { const token = req.headers.authorization?.replace('Bearer ', ''); if (!token) return res.status(401).json({ success: false, error: { message: 'Authentication required' } }); try { req.user = jwt.verify(token, env.JWT_SECRET) as AuthUser; next(); } catch { return res.status(401).json({ success: false, error: { message: 'Invalid or expired token' } }); } }
-export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction) { if (req.user?.role !== 'ADMIN') return res.status(403).json({ success: false, error: { message: 'Administrator access required' } }); next(); }
+
+const unauthorized = (res: Response, message: string) => res.status(401).json({ success: false, error: { message } });
+
+/**
+ * Verifies the bearer token, then loads the user so that the role and existence
+ * are taken from the database, not from the token. A demoted or deleted account
+ * loses access immediately instead of when its token expires.
+ */
+export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
+  if (!token) return unauthorized(res, 'Authentication required');
+  let payload: { id?: unknown };
+  try {
+    payload = jwt.verify(token, env.JWT_SECRET) as { id?: unknown };
+  } catch {
+    return unauthorized(res, 'Invalid or expired token');
+  }
+  if (typeof payload.id !== 'string') return unauthorized(res, 'Invalid or expired token');
+  try {
+    const user = await prisma.user.findUnique({ where: { id: payload.id }, select: { id: true, role: true } });
+    if (!user) return unauthorized(res, 'Invalid or expired token');
+    req.user = user;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction) {
+  if (req.user?.role !== 'ADMIN') return res.status(403).json({ success: false, error: { message: 'Administrator access required' } });
+  next();
+}

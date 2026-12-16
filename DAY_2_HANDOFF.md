@@ -73,7 +73,7 @@ Required tools:
 - Node.js 22.x was used for validation.
 - pnpm 11.25.0.
 - PostgreSQL available at the configured `DATABASE_URL`.
-- Chromium for Playwright browser tests.
+- Chromium for Playwright browser tests. If the repo's pinned Playwright does not match the installed browser (for example `/opt/pw-browsers/chromium` in the sandbox), run e2e with a throwaway `playwright.local.config.ts` that spreads the base config and sets `use.launchOptions.executablePath` to that browser, then run `pnpm exec playwright test -c playwright.local.config.ts --trace off`. The file is gitignored; never commit it.
 
 Install dependencies:
 
@@ -145,6 +145,22 @@ Known technical debt:
 - Test data cleanup is intentionally conservative; review local E2E records when reusing a development database.
 - Editorial quality and dataset provenance still require human review.
 
+## Day 2 Phase 0: correctness and security fixes
+
+Before starting the Intelligence Engine, a review found and fixed these defects. Each has a regression test in `apps/api/src/regressions.test.ts`.
+
+- Public news detail and related-PYQ responses leaked `correctOptionId` and `structuredData` of mapped questions. All public PYQ embeds now use a shared redacted projection.
+- A news PATCH that sent one relation list (for example `subjectIds`) wiped the others (topics, examinations).
+- Replacing PYQ options without resending `correctLabel` silently cleared the answer key; the previous correct label is now kept. A `correctLabel` that matches no option returns 400 instead of 500.
+- Students could bookmark unpublished content, and the bookmark list exposed answer keys.
+- Practice attempts accepted an option belonging to another question.
+- The JWT's embedded role was trusted until expiry; the role is now read from the database on each request.
+- Unknown `/api/v1` paths returned 401 because admin catalog routes were mounted on `/api/v1`; they now live under `/api/v1/admin` and unknown paths return 404.
+- `pnpm db:seed` did not load `.env` and failed with a missing `DATABASE_URL`.
+- `apps/web/index.html` had no `<head>`: no viewport meta, title or favicon. The missing favicon's 404 failed every responsive smoke test.
+
+After Phase 0: API tests 15 passed, frontend 1, Playwright 10 (8 responsive, 2 authenticated); typecheck, lint and build pass.
+
 ## Day 2 starting point: Affairz Intelligence Engine
 
 The recommended next milestone is the Affairz Intelligence Engine. Do not begin with embeddings or RAG implementation. Progress in this order:
@@ -157,3 +173,25 @@ The recommended next milestone is the Affairz Intelligence Engine. Do not begin 
 6. Introduce RAG after retrieval quality can be measured and reviewed.
 
 The evaluation set, provenance, relevance labels, and failure analysis should be treated as first-class deliverables of Day 2.
+
+## Phase 1 status: Intelligence Engine foundation
+
+Built (branch `claude/admiring-wozniak-19rjx7`, tasks 1-14): `Source` tracking and provenance fields; one new migration (`phase1_intelligence_foundation`); a versioned import format; an admin review queue (approve/reject creates `VERIFIED` + `DRAFT` records); admin Sources, Review queue and Evaluation desks; mains (`DESCRIPTIVE`) questions that are never practised; the Python toolkit in `tools/` (see `tools/README.md`) with `affairz import`, `pyq from-csv`, `pyq extract` (`--series`, `--no-ocr`, `--extractor ai`, `--max-pages`), `article draft`, `eval linking` and `eval backtest` (both with `--dry-run`); and stored evaluation runs. Design: `docs/superpowers/specs/2026-12-16-intelligence-engine-phase-1-design.md`.
+
+Guards: blank-option questions and articles with the placeholder text `TODO: write summary` cannot be approved; provenance is server-authoritative; AI output is always marked and reviewed. Decision: no student-facing score until it beats the baselines.
+
+Not verified: live Gemini calls, real OCR (Tesseract/Poppler not installed in the sandbox), real UPPSC PDF layouts, and `affairz import` against a live API from the toolkit. Known limitations (partial blank options approvable, Hindi option labels unsupported, miss truncation keeps worst-ranked misses across years, etc.) are listed in `tools/README.md`.
+
+Model routing: the repo has a lowercase `claude.md` containing the owner's Model Routing Protocol. Do not rename it.
+
+## Roadmap (owner-confirmed direction)
+
+The product goal is to fetch daily current affairs from owner-provided sources and offer PYQ-based questions, MCQs, quizzes, flash notes, summaries and more. Phase 1 is only the foundation: daily fetching, MCQ/quiz generation and flash notes are **not** in Phase 1. When built they must be AI-marked, human-reviewed and never presented as real PYQs. Suggested order:
+
+1. Load real data and read the baseline measurements.
+2. Daily ingest pipeline for owner-provided sources.
+3. Question generation (AI-marked, reviewed).
+4. Flash notes and summaries.
+5. Embeddings/RAG and a predictability signal, compared against the Phase 1 baselines.
+
+See `docs/DEVELOPMENT_ROADMAP.md`. The earlier Day 2 starting-point list above still applies: do not begin with embeddings before real data is loaded and measured.
