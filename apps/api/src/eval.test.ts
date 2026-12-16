@@ -70,6 +70,23 @@ describe('evaluation judgments, export and runs', () => {
     expect(await prisma.evalJudgment.findUnique({ where: key })).toBeNull();
   });
 
+  it('rejects re-pointing a mapping and keeps the judgment when strength is omitted', async () => {
+    const newsId = await createNews();
+    const q1 = await createQuestion(true);
+    const q2 = await createQuestion(true);
+    const base = `/api/v1/admin/news/${newsId}/mappings`;
+    await request(app).post(base).set(asAdmin()).send({ pyqQuestionId: q1, examinationId, relevanceNote: 'Synthetic', relevanceStrength: 'HIGH' });
+    const key = { currentAffairId_pyqQuestionId: { currentAffairId: newsId, pyqQuestionId: q1 } };
+    const bad = await request(app).patch(`${base}/${q1}`).set(asAdmin()).send({ pyqQuestionId: q2, relevanceStrength: 'LOW' });
+    expect(bad.status).toBe(400);
+    expect((await prisma.evalJudgment.findUniqueOrThrow({ where: key })).label).toBe('HIGH');
+    expect((await prisma.newsPYQMapping.findUniqueOrThrow({ where: key })).relevanceStrength).toBe('HIGH');
+    expect(await prisma.newsPYQMapping.count({ where: { currentAffairId: newsId, pyqQuestionId: q2 } })).toBe(0);
+    expect(await prisma.evalJudgment.count({ where: { currentAffairId: newsId, pyqQuestionId: q2 } })).toBe(0);
+    expect((await request(app).patch(`${base}/${q1}`).set(asAdmin()).send({ relevanceNote: 'Synthetic edited' })).status).toBe(200);
+    expect((await prisma.evalJudgment.findUniqueOrThrow({ where: key })).label).toBe('HIGH');
+  });
+
   it('marking not related removes the mapping', async () => {
     const newsId = await createNews();
     const questionId = await createQuestion(true);
