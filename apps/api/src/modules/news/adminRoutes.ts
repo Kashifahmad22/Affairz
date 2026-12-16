@@ -10,7 +10,9 @@ const articleSchema = z.object({
   summaryEn: z.string().min(1), summaryHi: z.string().optional().nullable(),
   contentEn: z.string().min(1), contentHi: z.string().optional().nullable(),
   importantFacts: z.array(z.string()).optional().nullable(), category: z.string().max(100).optional().nullable(),
-  sourceName: z.string().min(1).max(200), sourceUrl: z.string().url().optional().nullable(),
+  sourceName: z.string().min(1).max(200).optional(), sourceUrl: z.string().url().optional().nullable(),
+  sourceId: z.string().uuid().optional().nullable(), originalUrl: z.string().url().optional().nullable(),
+  contentKind: z.enum(['EDITORIAL', 'NEWS', 'EXPLAINER']).optional(),
   publishedAt: z.coerce.date(), status: z.enum(['DRAFT', 'PENDING_REVIEW', 'VERIFIED', 'REJECTED']).optional(),
   publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
   subjectIds: z.array(id).default([]), topicIds: z.array(id).default([]), examinationIds: z.array(id).default([]),
@@ -29,12 +31,20 @@ const updateRelationData = (input: { subjectIds?: string[]; topicIds?: string[];
   ...(input.examinationIds ? { examinations: { deleteMany: {}, create: input.examinationIds.map((examinationId) => ({ examinationId })) } } : {}),
 });
 
+// sourceName is required unless a sourceId is given, in which case it defaults to the source's name.
+async function resolveSourceName(input: { sourceId?: string | null; sourceName?: string }) {
+  if (input.sourceName) return input.sourceName;
+  if (!input.sourceId) throw new z.ZodError([{ code: 'custom', path: ['sourceName'], message: 'sourceName or sourceId is required' }]);
+  return (await prisma.source.findUniqueOrThrow({ where: { id: input.sourceId } })).name;
+}
+
 router.get('/', async (req, res, next) => { try { const search = typeof req.query.search === 'string' ? req.query.search : undefined; const status = typeof req.query.status === 'string' ? req.query.status as 'DRAFT' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED' : undefined; const publicationStatus = typeof req.query.publicationStatus === 'string' ? req.query.publicationStatus as 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' : undefined; const category = typeof req.query.category === 'string' ? req.query.category : undefined; const examinationId = typeof req.query.examinationId === 'string' ? req.query.examinationId : undefined; const items = await prisma.currentAffair.findMany({ where: { status, publicationStatus, category, examinations: examinationId ? { some: { examinationId } } : undefined, OR: search ? [{ headlineEn: { contains: search, mode: 'insensitive' } }, { headlineHi: { contains: search, mode: 'insensitive' } }] : undefined }, orderBy: { updatedAt: 'desc' }, include }); res.json({ success: true, data: items }); } catch (error) { next(error); } });
-router.post('/', async (req, res, next) => { try { const input = articleSchema.parse(req.body); const item = await prisma.currentAffair.create({ data: { headlineEn: input.headlineEn, headlineHi: input.headlineHi, summaryEn: input.summaryEn, summaryHi: input.summaryHi, contentEn: input.contentEn, contentHi: input.contentHi, importantFacts: input.importantFacts ?? undefined, category: input.category, sourceName: input.sourceName, sourceUrl: input.sourceUrl, publishedAt: input.publishedAt, status: input.status ?? 'DRAFT', publicationStatus: input.publicationStatus ?? 'DRAFT', ...createRelationData(input) }, include }); res.status(201).json({ success: true, data: item }); } catch (error) { next(error); } });
+router.post('/', async (req, res, next) => { try { const input = articleSchema.parse(req.body); const sourceName = await resolveSourceName(input); const item = await prisma.currentAffair.create({ data: { headlineEn: input.headlineEn, headlineHi: input.headlineHi, summaryEn: input.summaryEn, summaryHi: input.summaryHi, contentEn: input.contentEn, contentHi: input.contentHi, importantFacts: input.importantFacts ?? undefined, category: input.category, sourceName, sourceId: input.sourceId, originalUrl: input.originalUrl, ...(input.contentKind ? { contentKind: input.contentKind } : {}), sourceUrl: input.sourceUrl, publishedAt: input.publishedAt, status: input.status ?? 'DRAFT', publicationStatus: input.publicationStatus ?? 'DRAFT', ...createRelationData(input) }, include }); res.status(201).json({ success: true, data: item }); } catch (error) { next(error); } });
 router.patch('/:id', async (req, res, next) => {
   try {
     const input = articleSchema.partial().parse(req.body);
     const { subjectIds, topicIds, examinationIds, importantFacts, ...fields } = input;
+    if (fields.sourceId && !fields.sourceName) fields.sourceName = await resolveSourceName(fields);
     const data = { ...fields, ...(importantFacts !== undefined ? { importantFacts: importantFacts ?? Prisma.DbNull } : {}), ...updateRelationData({ subjectIds, topicIds, examinationIds }) };
     const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data, include });
     res.json({ success: true, data: item });
