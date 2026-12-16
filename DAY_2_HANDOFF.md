@@ -73,7 +73,7 @@ Required tools:
 - Node.js 22.x was used for validation.
 - pnpm 11.25.0.
 - PostgreSQL available at the configured `DATABASE_URL`.
-- Chromium for Playwright browser tests.
+- Chromium for Playwright browser tests. If the repo's pinned Playwright does not match the installed browser (for example `/opt/pw-browsers/chromium` in the sandbox), run e2e with a throwaway `playwright.local.config.ts` that spreads the base config and sets `use.launchOptions.executablePath` to that browser, then run `pnpm exec playwright test -c playwright.local.config.ts --trace off`. The file is gitignored; never commit it.
 
 Install dependencies:
 

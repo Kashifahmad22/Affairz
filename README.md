@@ -24,7 +24,7 @@ The web app runs at `http://localhost:5173`; the API health check is `http://loc
 
 To create or promote an administrator, set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `ADMIN_NAME` in the root `.env`, then run `pnpm db:seed`. Admin creation is intentionally not exposed as a public registration endpoint.
 
-Useful checks: `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm build`.
+Useful checks: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:tools` (Python toolkit), and `pnpm build`. The toolkit is documented in [tools/README.md](tools/README.md).
 
 ## Environment
 
