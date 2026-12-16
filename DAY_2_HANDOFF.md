@@ -145,6 +145,22 @@ Known technical debt:
 - Test data cleanup is intentionally conservative; review local E2E records when reusing a development database.
 - Editorial quality and dataset provenance still require human review.
 
+## Day 2 Phase 0: correctness and security fixes
+
+Before starting the Intelligence Engine, a review found and fixed these defects. Each has a regression test in `apps/api/src/regressions.test.ts`.
+
+- Public news detail and related-PYQ responses leaked `correctOptionId` and `structuredData` of mapped questions. All public PYQ embeds now use a shared redacted projection.
+- A news PATCH that sent one relation list (for example `subjectIds`) wiped the others (topics, examinations).
+- Replacing PYQ options without resending `correctLabel` silently cleared the answer key; the previous correct label is now kept. A `correctLabel` that matches no option returns 400 instead of 500.
+- Students could bookmark unpublished content, and the bookmark list exposed answer keys.
+- Practice attempts accepted an option belonging to another question.
+- The JWT's embedded role was trusted until expiry; the role is now read from the database on each request.
+- Unknown `/api/v1` paths returned 401 because admin catalog routes were mounted on `/api/v1`; they now live under `/api/v1/admin` and unknown paths return 404.
+- `pnpm db:seed` did not load `.env` and failed with a missing `DATABASE_URL`.
+- `apps/web/index.html` had no `<head>`: no viewport meta, title or favicon. The missing favicon's 404 failed every responsive smoke test.
+
+After Phase 0: API tests 15 passed, frontend 1, Playwright 10 (8 responsive, 2 authenticated); typecheck, lint and build pass.
+
 ## Day 2 starting point: Affairz Intelligence Engine
 
 The recommended next milestone is the Affairz Intelligence Engine. Do not begin with embeddings or RAG implementation. Progress in this order:

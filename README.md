@@ -4,8 +4,8 @@ Affairz is a mobile-first current affairs and PYQ intelligence platform for Stat
 
 ## Prerequisites
 
-- Node.js 20+
-- pnpm 9+
+- Node.js 20.12+ (22.x was used for validation)
+- pnpm 11+
 - Docker Desktop (for local PostgreSQL)
 
 ## Setup
@@ -15,7 +15,7 @@ pnpm install
 copy .env.example .env
 docker compose up -d postgres
 pnpm db:generate
-pnpm db:migrate --name initial_foundation
+pnpm exec prisma migrate deploy
 pnpm db:seed
 pnpm dev
 ```
