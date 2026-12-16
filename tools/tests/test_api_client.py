@@ -1,6 +1,8 @@
 import httpx
 import pytest
 
+from affairz_tools import api_client
+
 from affairz_tools.api_client import AffairzClient, ApiError
 from affairz_tools.config import Settings
 
@@ -41,3 +43,28 @@ def test_post_run_returns_id():
         return httpx.Response(201, json={"success": True, "data": {"id": "run1"}})
 
     assert _client(handler).post_run({"kind": "LINKING"}) == "run1"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="<html>not json</html>"),
+        httpx.Response(200, json={"success": False, "data": {}}),
+        httpx.Response(200, json={"success": True}),
+        httpx.Response(302, headers={"location": "http://elsewhere"}),
+    ],
+)
+def test_unexpected_success_shapes_and_redirects_raise(response):
+    with pytest.raises(ApiError) as exc:
+        _client(lambda request: response).export()
+    assert "tok" not in str(exc.value) and "authorization" not in str(exc.value).lower()
+
+
+def test_client_timeout_is_set():
+    assert api_client.TIMEOUT_SECONDS > 0
+    assert _client(lambda r: httpx.Response(200, json={"success": True, "data": {}}))._http.timeout.read == api_client.TIMEOUT_SECONDS
+
+
+def test_settings_repr_hides_secrets():
+    s = Settings(ai_provider="none", gemini_api_key="gem-secret", gemini_model="m", api_url="u", admin_token="adm-secret")
+    assert "gem-secret" not in repr(s) and "adm-secret" not in repr(s)

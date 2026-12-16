@@ -1,14 +1,14 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
 class Settings:
     ai_provider: str
-    gemini_api_key: str | None
+    gemini_api_key: str | None = field(repr=False)
     gemini_model: str
     api_url: str
-    admin_token: str | None
+    admin_token: str | None = field(repr=False)
 
 
 def load_settings() -> Settings:
