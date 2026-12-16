@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MISS_CAP, formatMetric, isRateKey, isUntestable, missColumns, missView, safeText, yearCell, yearRows } from './evalFormat';
+import { MISS_CAP, formatMetric, isRateKey, isUntestable, missColumns, missView, safeText, yearCell, yearDetails, yearRows, truncationNotice } from './evalFormat';
 
 describe('isRateKey', () => {
   it('detects rate-like keys', () => {
@@ -87,5 +87,38 @@ describe('missView', () => {
   it('never renders undefined/NaN', () => {
     const v = missView([{ detail: { a: undefined, b: Number.NaN, c: Infinity } }]);
     expect(v.rows.flat().join(' ')).not.toMatch(/undefined|NaN|Infinity/);
+  });
+});
+
+describe('yearDetails', () => {
+  it('returns note and plain-integer counts when present', () => {
+    expect(yearDetails({ note: 'Synthetic note', candidatesWithSubject: 12, relatedOutsideWindow: 3 })).toEqual({ note: 'Synthetic note', counts: [['candidatesWithSubject', '12'], ['relatedOutsideWindow', '3']] });
+  });
+  it('omits absent, non-integer, NaN and unknown values', () => {
+    expect(yearDetails({ candidatesWithSubject: 1.5, relatedOutsideWindow: Number.NaN, other: 5 })).toEqual({ note: '', counts: [] });
+    expect(yearDetails({ candidatesWithSubject: '7', relatedOutsideWindow: -1 })).toEqual({ note: '', counts: [] });
+    expect(yearDetails({})).toEqual({ note: '', counts: [] });
+  });
+  it('never renders undefined or null notes', () => {
+    expect(yearDetails({ note: undefined }).note).toBe('');
+    expect(yearDetails({ note: null }).note).toBe('');
+    expect(yearDetails({ note: { a: 1 } }).note).toBe('{"a":1}');
+  });
+});
+
+describe('truncationNotice', () => {
+  it('describes truncation with shown and total counts', () => {
+    expect(truncationNotice({ missesTruncated: true, missesTotal: 2500 }, 2000)).toBe('Showing 2000 of 2500 misses');
+  });
+  it('is null when not truncated or malformed', () => {
+    expect(truncationNotice({ missesTruncated: false, missesTotal: 5 }, 5)).toBeNull();
+    expect(truncationNotice({ missesTruncated: 'yes', missesTotal: 5 }, 2)).toBeNull();
+    expect(truncationNotice(null, 2)).toBeNull();
+    expect(truncationNotice(undefined, 2)).toBeNull();
+    expect(truncationNotice([], 2)).toBeNull();
+  });
+  it('omits the total when it is not a sane integer', () => {
+    expect(truncationNotice({ missesTruncated: true, missesTotal: Number.NaN }, 2000)).toBe('Showing 2000 misses (truncated)');
+    expect(truncationNotice({ missesTruncated: true }, 2000)).toBe('Showing 2000 misses (truncated)');
   });
 });

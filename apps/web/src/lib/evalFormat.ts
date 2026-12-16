@@ -68,3 +68,22 @@ export function missView(misses: { detail: unknown }[] | null | undefined, cap =
   const rows = shown.map((m) => columns.map((c) => isObj(m.detail) ? (c === 'detail' && !(c in m.detail) ? '—' : safeText(m.detail[c])) : c === 'detail' ? safeText(m.detail) : '—'));
   return { columns, rows, hidden: Math.max(0, list.length - cap) };
 }
+
+const YEAR_COUNT_KEYS = ['candidatesWithSubject', 'relatedOutsideWindow'] as const;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_SANE;
+
+/** Optional per-year extras: free-text note and plain-integer counts. Anything else is ignored. */
+export function yearDetails(row: YearRow): { note: string; counts: [string, string][] } {
+  const raw = row.note;
+  const note = raw === undefined || raw === null ? '' : safeText(raw);
+  const counts = YEAR_COUNT_KEYS.filter((k) => isCount(row[k])).map((k): [string, string] => [k, String(row[k])]);
+  return { note, counts };
+}
+
+/** 'Showing N of M misses' when the run's miss list was capped; null otherwise. */
+export function truncationNotice(summary: unknown, shown: number): string | null {
+  if (typeof summary !== 'object' || summary === null || Array.isArray(summary)) return null;
+  const s = summary as Record<string, unknown>;
+  if (s.missesTruncated !== true) return null;
+  return isCount(s.missesTotal) ? `Showing ${shown} of ${s.missesTotal} misses` : `Showing ${shown} misses (truncated)`;
+}
