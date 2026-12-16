@@ -13,6 +13,9 @@ from .pdf.text import read_pages
 from .pyq.answer_key import has_answer_entries, parse_answer_key_full
 from .pyq.build import build_document
 from .pyq.parse import parse_mains, parse_prelims
+from .evaluation.backtest import combine, run_backtest
+from .evaluation.export import fetch_export
+from .evaluation.linking import run_linking
 from .schema import validate_document
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # the API's express.json limit
@@ -20,6 +23,8 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # the API's express.json limit
 app = typer.Typer(help="Affairz extraction, drafting and evaluation toolkit.", no_args_is_help=True, pretty_exceptions_show_locals=False)
 pyq_app = typer.Typer(help="PYQ helpers.", no_args_is_help=True, pretty_exceptions_show_locals=False)
 app.add_typer(pyq_app, name="pyq")
+eval_app = typer.Typer(help="Linking and backtest evaluation.", no_args_is_help=True, pretty_exceptions_show_locals=False)
+app.add_typer(eval_app, name="eval")
 
 
 def _fail(message: str) -> "typer.Exit":
@@ -195,3 +200,49 @@ def extract(
             typer.echo(f"Warning: {message}", err=True)
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     typer.echo(f"Wrote {len(doc['items'])} items to {out} ({len(flagged)} flagged for review)")
+
+
+def _fetch_and_post(run_fn, dry_run: bool) -> None:
+    try:
+        client = AffairzClient(load_settings())
+        export = fetch_export(client)
+        run = run_fn(export)
+        body = run.to_body()
+        if dry_run:
+            typer.echo(json.dumps(body, ensure_ascii=False, indent=2, default=str))
+            return
+        run_id = client.post_run(body)
+    except ApiError as error:
+        raise _fail(f"Evaluation failed: {error}")
+    except httpx.HTTPError as error:
+        raise _fail(f"Cannot reach the API: {type(error).__name__}")
+    except (KeyError, TypeError, ValueError) as error:
+        raise _fail(f"Evaluation failed: unexpected data ({type(error).__name__}: {error})")
+    typer.echo(f"Run: {run_id}")
+
+
+@eval_app.command("linking")
+def eval_linking(dry_run: bool = typer.Option(False, "--dry-run", help="Print the run instead of posting it")) -> None:
+    """Evaluate BM25 article-to-question linking against admin judgments."""
+    _fetch_and_post(run_linking, dry_run)
+
+
+@eval_app.command("backtest")
+def eval_backtest(
+    stage: str = typer.Option(..., help="PRELIMS or MAINS"),
+    year: list[int] = typer.Option(..., "--year", help="Exam year; repeat for several"),
+    method: str = typer.Option(..., help="bm25 or frequency"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the run instead of posting it"),
+) -> None:
+    """Backtest whether editorials published before an exam predicted its questions."""
+    stage, method = stage.upper(), method.lower()
+    if stage not in ("PRELIMS", "MAINS"):
+        raise _fail("--stage must be PRELIMS or MAINS")
+    if method not in ("bm25", "frequency"):
+        raise _fail("--method must be bm25 or frequency")
+    years = sorted(set(year))
+
+    def run(export: dict):
+        return combine([run_backtest(export, y, stage, method) for y in years], stage, method, export)
+
+    _fetch_and_post(run, dry_run)

@@ -119,3 +119,52 @@ def test_from_csv_row_error_writes_nothing(tmp_path):
     out = tmp_path / "o.json"
     result = runner.invoke(cli.app, _args(_csv(tmp_path, "x,,SINGLE_CORRECT,Q,,,,,,,,,,,,\n"), out))
     assert result.exit_code == 1 and "row 2 (question_number)" in result.output and not out.exists()
+
+
+def _export_payload():
+    from datetime import datetime, timedelta, timezone
+
+    held = datetime(2024, 6, 1, tzinfo=timezone.utc)
+    articles = [{"id": f"A{i:02d}", "publishedAt": (held - timedelta(days=5 + i)).isoformat(), "text": "Synthetic editorial", "subjectIds": ["S1"]} for i in range(20)]
+    questions = [
+        {"id": "H1", "stage": "PRELIMS", "year": 2023, "heldOn": "2023-06-01T00:00:00Z", "subjectId": "S1", "textEn": "Synthetic history", "textHi": ""},
+        {"id": "T1", "stage": "PRELIMS", "year": 2024, "heldOn": held.isoformat(), "subjectId": "S1", "textEn": "Synthetic target", "textHi": ""},
+    ]
+    return {"success": True, "data": {"articles": articles, "questions": questions, "judgments": [{"currentAffairId": "A00", "pyqQuestionId": "T1", "label": "HIGH"}]}}
+
+
+def test_eval_backtest_posts_one_run_with_year_rows(monkeypatch):
+    def handler(request):
+        if request.method == "GET":
+            return httpx.Response(200, json=_export_payload())
+        return httpx.Response(201, json={"success": True, "data": {"id": "run-1"}})
+
+    calls = _patch_transport(monkeypatch, handler)
+    result = runner.invoke(cli.app, ["eval", "backtest", "--stage", "prelims", "--year", "2024", "--year", "2030", "--method", "frequency"])
+    assert result.exit_code == 0 and "Run: run-1" in result.output
+    posts = [c for c in calls if c.method == "POST"]
+    assert len(posts) == 1
+    body = json.loads(posts[0].content)
+    assert body["kind"] == "BACKTEST"
+    rows = {r["year"]: r for r in body["metrics"]["years"]}
+    assert rows[2024]["status"] == "ok" and rows[2030]["status"] == "untestable"
+    assert "super-secret-token" not in result.output
+
+
+def test_eval_linking_dry_run_does_not_post(monkeypatch):
+    calls = _patch_transport(monkeypatch, lambda r: httpx.Response(200, json=_export_payload()))
+    result = runner.invoke(cli.app, ["eval", "linking", "--dry-run"])
+    assert result.exit_code == 0
+    assert json.loads(result.output)["kind"] == "LINKING"
+    assert all(c.method == "GET" for c in calls)
+
+
+def test_eval_backtest_rejects_bad_method():
+    result = runner.invoke(cli.app, ["eval", "backtest", "--stage", "PRELIMS", "--year", "2024", "--method", "nope"])
+    assert result.exit_code == 1
+
+
+def test_eval_reports_api_error(monkeypatch):
+    _patch_transport(monkeypatch, lambda r: httpx.Response(401, json={"success": False, "error": {"message": "Unauthorized"}}))
+    result = runner.invoke(cli.app, ["eval", "linking"])
+    assert result.exit_code == 1 and "Unauthorized" in result.output
