@@ -271,6 +271,19 @@ describe('import format and staging', () => {
     expect((await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('PENDING');
   });
 
+  it('an article with placeholder text cannot be approved until it is replaced; nothing is written', async () => {
+    const tag = uniq();
+    const article = { headlineEn: `Synthetic placeholder ${tag}`, summaryEn: 'TODO: write summary', contentEn: 'TODO: write summary', contentKind: 'EDITORIAL', originalUrl: 'https://example.com/p', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', sourceText: `Synthetic private text ${tag}`, aiDrafted: false };
+    const [item] = await stage({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [article] });
+    const blocked = await approve(item.id, { subjectIds: [subjectId] });
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error.message).toBe('Article still has placeholder text; write the summary and body or reject it');
+    expect(await prisma.currentAffair.count({ where: { headlineEn: article.headlineEn } })).toBe(0);
+    expect((await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('PENDING');
+    const fixed = { ...article, summaryEn: 'Synthetic written summary', contentEn: 'Synthetic written body' };
+    expect((await approve(item.id, { subjectIds: [subjectId], payload: fixed })).status).toBe(200);
+  });
+
   it('approving an article creates a draft linked to its source and keeps sourceText private', async () => {
     const tag = uniq();
     const article = { headlineEn: `Synthetic headline ${tag}`, summaryEn: 's', contentEn: 'c', contentKind: 'EDITORIAL', originalUrl: 'https://example.com/a', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', sourceText: `Synthetic private text ${tag}`, aiDrafted: true };

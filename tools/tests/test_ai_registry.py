@@ -94,6 +94,8 @@ def test_invalid_article_drafts_rejected(draft):
     ([{"questionNumber": 1, "format": "SINGLE_CORRECT", "confidence": 0.9}], "PRELIMS"),
     ([{"questionNumber": 1, "format": "SINGLE_CORRECT", "options": [{"textEn": "no label"}]}], "PRELIMS"),
     ({"questionNumber": 1}, "PRELIMS"),
+    ([{"questionNumber": 1, "format": "SINGLE_CORRECT", "answerLabel": "A"}], "PRELIMS"),
+    ([{"questionNumber": 1, "format": "DESCRIPTIVE", "options": [{"label": "A"}]}], "MAINS"),
 ])
 def test_invalid_question_lists_rejected(questions, stage):
     with pytest.raises(AiOutputError):

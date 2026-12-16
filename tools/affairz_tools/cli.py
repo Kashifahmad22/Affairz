@@ -14,7 +14,7 @@ from .ai.base import AiOutputError, AiProviderError
 from .ai.registry import get_provider
 from .article.draft import build_article_document, build_article_item, now_iso, read_source_text
 from .config import ConfigError
-from .pdf.ocr import OcrUnavailable, render_pages_png
+from .pdf.ocr import OcrUnavailable, PdfUnreadable, page_count, render_pages_png
 from .pdf.text import read_pages
 from .pyq.answer_key import has_answer_entries, parse_answer_key_full
 from .pyq.build import build_document, extract_with_ai
@@ -101,7 +101,7 @@ def from_csv(
 def _require_provider():
     try:
         provider = get_provider(load_settings())
-    except ConfigError as error:
+    except (ConfigError, AiProviderError) as error:
         raise _fail(f"AI configuration error: {error}")
     if provider is None:
         raise _fail("AI_PROVIDER is none (the default). Set AI_PROVIDER=gemini and GEMINI_API_KEY to use AI features.")
@@ -131,6 +131,7 @@ def extract(
     series: str = typer.Option(None, help="Booklet series, e.g. A; also selects the series in a multi-series answer key"),
     answer_key: Path = typer.Option(None, "--answer-key", exists=True, dir_okay=False, help="Answer key PDF (Prelims)"),
     key_kind: str = typer.Option("NONE", "--key-kind", help="PROVISIONAL, FINAL or NONE (required with --answer-key)"),
+    max_pages: int = typer.Option(60, "--max-pages", min=1, help="Page limit for --extractor ai (each page is one model call)"),
     extractor: str = typer.Option("text", help="text (PDF text layer, OCR fallback) or ai"),
     ocr: bool = typer.Option(True, "--ocr/--no-ocr", help="OCR pages that have little or no text layer"),
     out: Path = typer.Option(..., "-o", "--out"),
@@ -181,8 +182,11 @@ def extract(
         paper["answerKeySha256"] = sha256_file(answer_key)
     if provider is not None:
         try:
+            pages_total = page_count(pdf)
+            if pages_total > max_pages:
+                raise _fail(f"{pdf} has {pages_total} pages, more than --max-pages {max_pages}. Pass a larger --max-pages or split the PDF.")
             questions = extract_with_ai(provider, render_pages_png(pdf), stage)
-        except (AiOutputError, AiProviderError, OcrUnavailable) as error:
+        except (AiOutputError, AiProviderError, OcrUnavailable, PdfUnreadable) as error:
             raise _fail(f"AI extraction failed: {error}")
         general.append("AI-extracted: every item is marked AI and needs careful human review")
     else:
@@ -253,7 +257,7 @@ def article_draft(
         raise _fail(f"Give one --url per file ({len(files)} files, {len(url)} URLs)")
     try:
         provider = get_provider(load_settings())
-    except ConfigError as error:
+    except (ConfigError, AiProviderError) as error:
         raise _fail(f"AI configuration error: {error}")
     if provider is None:
         typer.echo("Warning: AI_PROVIDER is none; writing placeholder drafts to be written by hand.", err=True)
@@ -272,7 +276,10 @@ def article_draft(
             typer.echo(error, err=True)
         raise typer.Exit(1)
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    typer.echo(f"Wrote {len(items)} items to {out}")
+    if provider is None:
+        typer.echo(f"Wrote {len(items)} items to {out} (placeholder drafts, not AI-written; must be edited before approval)")
+    else:
+        typer.echo(f"Wrote {len(items)} items to {out} (AI-drafted; review before approval)")
 
 
 def _fetch_and_post(run_fn, dry_run: bool) -> None:

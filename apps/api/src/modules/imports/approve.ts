@@ -25,6 +25,9 @@ export const approveInputSchema = z.object({
 });
 export const rejectInputSchema = z.object({ note: z.string().trim().min(1).max(500) });
 
+/** Written by the Python toolkit's placeholder drafts (tools/affairz_tools/article/draft.py PLACEHOLDER); keep in sync. */
+export const ARTICLE_PLACEHOLDER = 'TODO: write summary';
+
 const NOT_PENDING = 'Item has already been reviewed';
 
 async function lockPending(tx: Prisma.TransactionClient, itemId: string) {
@@ -138,6 +141,7 @@ async function createQuestion(tx: Prisma.TransactionClient, context: Extract<Ite
 async function createArticle(tx: Prisma.TransactionClient, context: Extract<ItemContext, { kind: 'ARTICLE' }>, item: ArticleItem, input: ApproveInput, reviewerId: string, now: Date): Promise<string> {
   const source = await tx.source.findFirst({ where: { name: { equals: context.sourceName, mode: 'insensitive' } } });
   if (!source) throw new ImportError(`Unknown source "${context.sourceName}"`);
+  if ([item.summaryEn, item.contentEn, item.headlineEn].some((text) => text.includes(ARTICLE_PLACEHOLDER))) throw new ImportError('Article still has placeholder text; write the summary and body or reject it');
   let examinationIds = input.examinationIds;
   if (!examinationIds?.length) examinationIds = [(await tx.examination.findUniqueOrThrow({ where: { code: 'UPPCS' } })).id];
   const article = await tx.currentAffair.create({

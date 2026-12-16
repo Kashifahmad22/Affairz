@@ -33,16 +33,31 @@ def ocr_page(pdf: Path, number: int, lang: str = "hin+eng") -> str:
         raise OcrUnavailable(f"tesseract failed for language {lang!r} ({error}). {INSTALL_HINT}") from error
 
 
+class PdfUnreadable(RuntimeError):
+    """The PDF could not be opened or rendered."""
+
+
+def page_count(pdf: Path) -> int:
+    from pdf2image import pdfinfo_from_path
+    from pdf2image.exceptions import PDFInfoNotInstalledError, PDFPageCountError, PDFSyntaxError
+
+    try:
+        return int(pdfinfo_from_path(str(pdf))["Pages"])
+    except PDFInfoNotInstalledError as error:
+        raise OcrUnavailable(f"poppler not found on PATH. {INSTALL_HINT}") from error
+    except (PDFPageCountError, PDFSyntaxError, KeyError, ValueError) as error:
+        raise PdfUnreadable(f"Cannot read PDF {Path(pdf).name}: {type(error).__name__}") from None
+
+
 def render_pages_png(pdf: Path, dpi: int = 200):
     """Yield (1-based page number, PNG bytes) for every page. Needs poppler."""
     import io
 
-    from pdf2image import convert_from_path, pdfinfo_from_path
-    from pdf2image.exceptions import PDFInfoNotInstalledError
+    from pdf2image import convert_from_path
+    from pdf2image.exceptions import PDFInfoNotInstalledError, PDFPageCountError, PDFSyntaxError
 
     try:
-        count = int(pdfinfo_from_path(str(pdf))["Pages"])
-        for number in range(1, count + 1):
+        for number in range(1, page_count(pdf) + 1):
             images = convert_from_path(str(pdf), dpi=dpi, first_page=number, last_page=number)
             if images:
                 buffer = io.BytesIO()
@@ -50,3 +65,5 @@ def render_pages_png(pdf: Path, dpi: int = 200):
                 yield number, buffer.getvalue()
     except PDFInfoNotInstalledError as error:
         raise OcrUnavailable(f"poppler not found on PATH. {INSTALL_HINT}") from error
+    except (PDFPageCountError, PDFSyntaxError) as error:
+        raise PdfUnreadable(f"Cannot read PDF {Path(pdf).name}: {type(error).__name__}") from None

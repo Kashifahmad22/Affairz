@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ..ai.base import AiProvider, check_article_draft
 
+# Single shared marker; the API refuses to approve articles containing it (apps/api/src/modules/imports/approve.ts ARTICLE_PLACEHOLDER).
 PLACEHOLDER = "TODO: write summary"
 SKIP_TAGS = {"script", "style", "head", "noscript"}
 BLOCK_TAGS = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article", "blockquote"}
@@ -69,7 +70,7 @@ def build_article_item(
     if provider is None:
         first = next(line.strip() for line in text.splitlines() if line.strip())
         return {"headlineEn": first[:300], "summaryEn": PLACEHOLDER, "contentEn": PLACEHOLDER, **base, "aiDrafted": False}
-    draft = check_article_draft(provider.draft_article(text, source_name, subjects))  # re-checked even for custom providers
+    draft = check_article_draft(provider.draft_article(text, source_name, subjects), subjects)  # re-checked even for custom providers
     return {**draft, **base, "aiDrafted": True}
 
 

@@ -12,12 +12,9 @@ def questions_from_ai(raw: list[dict], page: int, mains: bool = False) -> list[P
         options = [ParsedOption(o["label"], o.get("textEn"), o.get("textHi")) for o in q.get("options", [])]
         if not mains and len(options) < 2:
             raise AiOutputError(f"question {q['questionNumber']} on page {page}: fewer than 2 options; rejected rather than completed by guessing")
-        answer = q.get("answerLabel")
-        if answer and answer not in [o.label for o in options]:
-            raise AiOutputError(f"question {q['questionNumber']}: the model's answerLabel {answer!r} is not among its options")
         out.append(ParsedQuestion(
             number=q["questionNumber"], page=page, question_en=q.get("questionEn"), question_hi=q.get("questionHi"),
-            options=options, marks=q.get("marks"), word_limit=q.get("wordLimit"), method="AI", confidence=None, answer=answer,
+            options=options, marks=q.get("marks"), word_limit=q.get("wordLimit"), method="AI", confidence=None,
         ))
     return out
 
@@ -54,7 +51,7 @@ def _item(q: ParsedQuestion, mains: bool, key: dict[int, str] | None, warnings: 
         options += [{"label": label} for label in "ABCD" if label not in [o["label"] for o in options]]
         options.sort(key=lambda o: o["label"])
     item["options"] = options
-    answer = q.answer or (key or {}).get(q.number)
+    answer = (key or {}).get(q.number)
     if answer and answer not in parsed_labels:
         reason = "no options parsed" if not q.options else f"key answer {answer} is not among the parsed options"
         warnings.append(f"Q{q.number}: answer not applied, {reason}")
