@@ -1,6 +1,6 @@
 # Intelligence Engine — Phase 1 design: verified dataset, ingestion and measurement
 
-Status: draft for approval · 2026-12-16
+Status: draft for approval · 2026-12-16 · product owner's answers incorporated
 
 ## Intent
 
@@ -32,7 +32,7 @@ Phase 1 delivers the first two steps and the means to measure the third honestly
 - Embeddings, pgvector, any vector store, or RAG.
 - Any predictability number or label shown to students.
 - Automated crawling of newspaper sites. Editorials enter by an admin saving the article (text or HTML) and running the draft command, or by the existing CMS form.
-- Mains (descriptive) questions, unless the product owner includes them (open question 2).
+- Practice, answer-writing or evaluation for Mains questions. Mains questions are imported, reviewed, browsed and linked in Phase 1, not practised.
 - Migrating auth from bearer tokens to cookies.
 
 ## Anti-goals (failure even if it works)
@@ -42,6 +42,12 @@ Phase 1 delivers the first two steps and the means to measure the third honestly
 - Republishing a newspaper's full editorial where the source's policy is "summary with link".
 - Answer keys or private source text leaking through any student-facing route (Phase 0's `publicPyqSelect` rule extends to new fields).
 - Invented questions, editorials, answers or labels in the real dataset. Test fixtures are clearly synthetic and live only in tests.
+
+## Scope decisions by the product owner
+
+- **Prelims and Mains.** Both stages are in scope. Prelims General Studies is multiple choice; Mains is descriptive (no options, no answer key). CSAT (Prelims Paper II) is out of scope, as an aptitude paper unrelated to current affairs.
+- **Editorials are provided by the product owner.** The product owner fetches editorials and names their sources; those are the source of truth for current affairs. Phase 1 does not crawl sites.
+- **History depends on what is provided.** The backtest runs on whatever dated editorials exist. If editorials dated before past exams are provided, past years can be tested at once. Otherwise the first testable year is the first exam held after collection began. The linking evaluation works from day one.
 
 ## Constraints
 
@@ -67,9 +73,11 @@ The product owner picked **B with Gemini or other AI integration**.
 
 **CurrentAffair** gains: `sourceId` (required for new records; the existing `sourceName` stays for old rows), `originalUrl`, `retrievedAt`, `sourceText` (private full text), `contentKind` (`EDITORIAL`, `NEWS`, `EXPLAINER`), `reviewedById`, `reviewedAt`, `aiDrafted` (boolean).
 
-**PYQPaper** gains: `sourceId` (UPPSC), `stage` (`PRELIMS`, `MAINS`), `paperCode` (e.g. GS-I), `heldOn` (exam date, used by the backtest window), `bookletSeries` (UPPSC prints shuffled series; one series is used consistently per paper), `fileName`, `fileSha256`, `officialUrl`, `answerKeyKind` (`PROVISIONAL`, `FINAL`, `NONE`), `answerKeyFileSha256`.
+**PYQPaper** gains: `sourceId` (UPPSC), `stage` (`PRELIMS`, `MAINS`), `paperCode` (e.g. `GS-I`; Mains papers include the GS papers and the UP-specific GS papers), `heldOn` (exam date, used by the backtest window), `bookletSeries` (UPPSC prints shuffled series; one series is used consistently per paper), `fileName`, `fileSha256`, `officialUrl`, `answerKeyKind` (`PROVISIONAL`, `FINAL`, `NONE`), `answerKeyFileSha256`.
 
-**PYQQuestion** gains: `pageNumber`, `extractionMethod` (`MANUAL`, `PDF_TEXT`, `OCR`, `AI`), `extractionConfidence` (0–1), `reviewedById`, `reviewedAt`, `contentHash` (normalised text hash, for duplicate detection).
+**PYQQuestion** gains: `marks` and `wordLimit` (Mains), `pageNumber`, `extractionMethod` (`MANUAL`, `PDF_TEXT`, `OCR`, `AI`), `extractionConfidence` (0–1), `reviewedById`, `reviewedAt`, `contentHash` (normalised text hash, for duplicate detection).
+
+**QuestionFormat** gains `DESCRIPTIVE`, used for Mains: no options and no answer key. Student practice routes exclude `DESCRIPTIVE` questions; the PYQ library and article pages show them with marks and word limit.
 
 **ImportBatch**: `kind` (`PYQ`, `ARTICLE`), `formatVersion`, `fileName`, `fileSha256`, `createdById`, `toolVersion`, counts, `createdAt`.
 **ImportItem**: `batchId`, `payload` (JSON as submitted), `status` (`PENDING`, `APPROVED`, `REJECTED`, `DUPLICATE`), `duplicateOfId`, `reviewNote`, `reviewedById`, `reviewedAt`, `createdRecordId`.
@@ -87,13 +95,13 @@ A JSON document `{ formatVersion: 1, kind, source, items: [...] }`, specified as
 - Upload an import file, or receive one from the toolkit over the admin API.
 - Queue lists pending items per batch. Each item shows the extracted fields next to its provenance: file, page and extraction method for PYQs; source and link for articles. AI-produced fields are badged. Items are flagged when their `contentHash` matches an existing question.
 - Approve creates the live record as `VERIFIED`, publication `DRAFT`, with reviewer and time recorded; publishing stays a separate step, as today. Approve with edits is allowed. Reject needs a reason.
-- An item without an answer key can be approved but cannot be published.
+- A multiple-choice item without an answer key can be approved but cannot be published. Descriptive (Mains) items need no key.
 
 ### Python toolkit (`tools/`)
 
 A Python 3.12+ package with a single CLI, `affairz`:
 
-- `affairz pyq extract <pdf> --year --paper --series` reads the text layer, falls back to Tesseract OCR (`hin+eng`) for pages without text, splits questions and options, pairs the Hindi and English versions, and writes import JSON with page numbers and confidence. `--extractor ai` uses the configured AI provider instead.
+- `affairz pyq extract <pdf> --year --paper --series` reads the text layer, falls back to Tesseract OCR (`hin+eng`) for pages without text, splits questions and options (Prelims) or questions with marks and word limits (Mains), pairs the Hindi and English versions, and writes import JSON with page numbers and confidence. `--extractor ai` uses the configured AI provider instead.
 - `affairz pyq answer-key <pdf> --series` parses the key and merges it into an import file by question number.
 - `affairz article draft <file-or-url> --source` turns a saved editorial into an article import item; with an AI provider configured it drafts the summary, Hindi translation, key facts and topic suggestions.
 - `affairz import <file>` validates, then uploads to the admin API using an admin token from the environment.
@@ -103,7 +111,7 @@ A Python 3.12+ package with a single CLI, `affairz`:
 ### Measurement definitions
 
 - **Linking:** for each editorial with at least one positive judgment, rank all verified PYQs. Report recall@5, recall@10, MRR and nDCG@10, with HIGH/MEDIUM/LOW as graded relevance. Misses list relevant PYQs outside the top 10.
-- **Backtest for year Y:** history = PYQs from papers held before year Y; candidates = editorials published in the 12 months before Y's `heldOn`. A method scores each candidate using only history. Ground truth = the Y-paper questions a human judged related to each candidate. Report how many of Y's related questions are covered by the top-k candidates, precision@k, and ROC AUC, against a naive baseline (how often the candidate's subject/topic appeared in the history). Years are held out one at a time, never shuffled.
+- **Backtest for year Y** (Prelims and Mains reported separately and combined): history = PYQs from papers held before year Y; candidates = editorials published in the 12 months before Y's `heldOn` (the stage's own exam date). A year is skipped, and reported as untestable, when fewer than a minimum number of candidate editorials exist (the builder sets the number). A method scores each candidate using only history. Ground truth = the Y-paper questions a human judged related to each candidate. Report how many of Y's related questions are covered by the top-k candidates, precision@k, and ROC AUC, against a naive baseline (how often the candidate's subject/topic appeared in the history). Years are held out one at a time, never shuffled.
 - A method may feed a student-facing score in Phase 2 only if it beats the BM25 and frequency baselines on the backtest across several held-out years. That bar is set with the product owner when results exist.
 
 ### Admin pages
