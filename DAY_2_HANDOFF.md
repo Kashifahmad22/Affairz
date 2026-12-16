@@ -195,3 +195,13 @@ The product goal is to fetch daily current affairs from owner-provided sources a
 5. Embeddings/RAG and a predictability signal, compared against the Phase 1 baselines.
 
 See `docs/DEVELOPMENT_ROADMAP.md`. The earlier Day 2 starting-point list above still applies: do not begin with embeddings before real data is loaded and measured.
+
+## Next session (product direction, 2026-12-16)
+
+Read first: `docs/PRD_MVP.md`, `docs/SOP.md`, `docs/SOURCES_RESEARCH.md`, `docs/MAGAZINE_PATTERN_ANALYSIS.md`.
+
+Owner decisions: the owner reviews and publishes daily content; English first, Hindi later; The Hindu editorial is the intended main source of truth, but see the licensing constraint in `docs/SOURCES_RESEARCH.md` (restricted text is not uploaded or sent to the AI; own-words notes plus link are). The owner confirmed that the institute magazines shared are paid products; the copies carry free-PDF-site watermarks, so get legitimate copies and keep them in `data/` only.
+
+The owner will bring in the next session: the real UPPSC PYQ PDFs (10–15 years), the older weekly institute magazines, and The Hindu's terms page text.
+
+Suggested first steps: (1) load the PYQs with the Phase 1 toolkit and review them; (2) build the pattern miner (flag current-affairs questions, parse structure, tag subjects) to produce the PYQ pattern spec; (3) build the own-notes daily workflow on top of the existing News desk; (4) only then generation.
