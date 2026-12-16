@@ -1,27 +1,31 @@
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '../../lib/api';
+import { ApiError, apiRequest } from '../../lib/api';
+import { formatIssues } from '../../lib/formatIssues';
+
+const maxBytes = 10 * 1024 * 1024;
 import { ReviewItem, type Examination, type ImportItemRow, type Subject } from './ReviewItem';
 
 type Batch = { id: string; kind: string; fileName?: string | null; itemCount: number; createdAt: string; counts: { PENDING: number; APPROVED: number; REJECTED: number } };
 
 export function ReviewQueue({ onMessage }: { onMessage: (message: string) => void }) {
-  const client = useQueryClient(); const [batchId, setBatchId] = React.useState<string>(); const [status, setStatus] = React.useState(''); const [uploadError, setUploadError] = React.useState('');
+  const client = useQueryClient(); const [batchId, setBatchId] = React.useState<string>(); const [status, setStatus] = React.useState(''); const [uploadError, setUploadError] = React.useState<string[]>([]);
   const batches = useQuery({ queryKey: ['import-batches'], queryFn: () => apiRequest<Batch[]>('/admin/imports') });
   const items = useQuery({ queryKey: ['import-items', batchId, status], enabled: Boolean(batchId), queryFn: () => apiRequest<ImportItemRow[]>(`/admin/imports/${batchId}/items${status ? `?status=${status}` : ''}`) });
   const subjects = useQuery({ queryKey: ['catalog-subjects'], queryFn: () => apiRequest<Subject[]>('/catalog/subjects') });
   const exams = useQuery({ queryKey: ['catalog-exams'], queryFn: () => apiRequest<Examination[]>('/catalog/examinations') });
   const refresh = () => { client.invalidateQueries({ queryKey: ['import-batches'] }); client.invalidateQueries({ queryKey: ['import-items'] }); };
   async function upload(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; setUploadError('');
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; setUploadError([]);
+    if (file.size > maxBytes) { setUploadError([`That file is ${(file.size / 1048576).toFixed(1)} MB; the limit is 10 MB. Split it into smaller imports.`]); return; }
     try {
       const body = JSON.parse(await file.text());
       const result = await apiRequest<{ batch: Batch; flaggedDuplicates: number }>('/admin/imports', { method: 'POST', body: JSON.stringify(body) });
       onMessage(`Import staged: ${result.data.batch.itemCount} items, ${result.data.flaggedDuplicates} possible duplicates.`); setBatchId(result.data.batch.id); refresh();
-    } catch (error) { setUploadError(error instanceof SyntaxError ? 'That file is not valid JSON.' : (error as Error).message); }
+    } catch (error) { setUploadError(error instanceof SyntaxError ? ['That file is not valid JSON.'] : [(error as Error).message, ...formatIssues(error instanceof ApiError ? error.issues : undefined)]); }
   }
   return <div className="space-y-6">
-    <section className="space-y-3 rounded-2xl bg-white p-6"><h2 className="text-2xl">Import a document</h2><p className="text-sm text-slate-500">Upload an import JSON (format v1). Nothing goes live until you approve each item; approved items are created as drafts.</p><input type="file" accept=".json,application/json" aria-label="Import file" onChange={upload} className="block text-sm" />{uploadError && <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{uploadError}</p>}</section>
+    <section className="space-y-3 rounded-2xl bg-white p-6"><h2 className="text-2xl">Import a document</h2><p className="text-sm text-slate-500">Upload an import JSON (format v1). Nothing goes live until you approve each item; approved items are created as drafts.</p><input type="file" accept=".json,application/json" aria-label="Import file" onChange={upload} className="block text-sm" />{uploadError.length > 0 && <div role="alert" className="space-y-1 rounded-lg bg-red-50 p-2 text-sm text-red-700">{uploadError.map((line, i) => <p key={i}>{line}</p>)}</div>}</section>
     <section><h2 className="mb-3 text-2xl">Batches</h2><div className="space-y-3">{batches.data?.data.map((batch) => <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 ${batch.id === batchId ? 'ring-2 ring-saffron' : ''}`} key={batch.id}><div><h3 className="text-lg">{batch.kind} · {batch.fileName ?? 'unnamed file'}</h3><p className="text-sm text-slate-500">{new Date(batch.createdAt).toLocaleString()} · {batch.itemCount} items · {batch.counts.PENDING} pending · {batch.counts.APPROVED} approved · {batch.counts.REJECTED} rejected</p></div><button onClick={() => setBatchId(batch.id === batchId ? undefined : batch.id)} className="rounded-full border px-3 py-1 text-sm">{batch.id === batchId ? 'Hide items' : 'Review items'}</button></div>)}{batches.data && !batches.data.data.length && <p className="text-sm text-slate-500">No imports yet.</p>}</div></section>
     {batchId && <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-2xl">Items</h2><select aria-label="Item status filter" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border p-2 text-sm"><option value="">All</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></div>{items.data?.data.map((item) => <ReviewItem key={item.id} item={item} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onChanged={refresh} />)}</section>}
   </div>;

@@ -282,6 +282,38 @@ describe('import format and staging', () => {
     expect(JSON.stringify(detail.body)).not.toContain(`Synthetic private text ${tag}`);
   });
 
+  it('provenance fields in an edited payload are ignored in favour of the stored item', async () => {
+    const tag = uniq();
+    const [item] = await stage(pyqDoc([pyqItem({ questionEn: `Synthetic prov ${tag}`, pageNumber: 7, extractionMethod: 'OCR', extractionConfidence: 0.5 })]));
+    const response = await approve(item.id, { subjectId, payload: pyqItem({ questionEn: `Synthetic prov ${tag}`, pageNumber: 99, extractionMethod: 'MANUAL', extractionConfidence: 1 }) });
+    expect(response.status).toBe(200);
+    const question = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: response.body.data.recordId } });
+    expect(question.extractionMethod).toBe('OCR');
+    expect(question.pageNumber).toBe(7);
+    expect(question.extractionConfidence).toBe(0.5);
+  });
+
+  it('aiDrafted and retrievedAt in an edited article payload are ignored', async () => {
+    const tag = uniq();
+    const article = { headlineEn: `Synthetic prov headline ${tag}`, summaryEn: 's', contentEn: 'c', contentKind: 'EDITORIAL', originalUrl: 'https://example.com/p', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', aiDrafted: true };
+    const [item] = await stage({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [article] });
+    const response = await approve(item.id, { payload: { ...article, aiDrafted: false, retrievedAt: '2091-05-05T00:00:00Z', summaryEn: 'edited' } });
+    expect(response.status).toBe(200);
+    const record = await prisma.currentAffair.findUniqueOrThrow({ where: { id: response.body.data.recordId } });
+    expect(record.aiDrafted).toBe(true);
+    expect(record.retrievedAt?.toISOString()).toBe('2090-01-02T00:00:00.000Z');
+    expect(record.summaryEn).toBe('edited');
+  });
+
+  it('returns 413 for a body over the 10 MB limit and 400 for malformed JSON', async () => {
+    const big = await request(app).post('/api/v1/admin/imports').set(asAdmin()).set('Content-Type', 'application/json').send(`{"x":"${'a'.repeat(11 * 1024 * 1024)}"}`);
+    expect(big.status).toBe(413);
+    expect(big.body).toEqual({ success: false, error: { message: 'Request body too large' } });
+    const bad = await request(app).post('/api/v1/admin/imports').set(asAdmin()).set('Content-Type', 'application/json').send('{not json');
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.message).toBe('Malformed JSON body');
+  });
+
   it('reject records the note and blocks later approval (409)', async () => {
     const [item] = await stage(pyqDoc([pyqItem({ questionEn: `Synthetic reject ${uniq()}` })]));
     const bad = await request(app).post(`/api/v1/admin/imports/items/${item.id}/reject`).set(asAdmin()).send({});

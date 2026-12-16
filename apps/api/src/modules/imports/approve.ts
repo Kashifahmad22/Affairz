@@ -47,11 +47,15 @@ export async function approveItem(itemId: string, reviewerId: string, input: App
     const itemSchema = isPyq ? pyqItemSchema : articleItemSchema;
     const { [CONTEXT_KEY]: _ignored, ...storedItem } = stored;
     const storedHasEnglish = isPyq && Boolean((storedItem as { questionEn?: string }).questionEn?.trim());
-    const payload = itemSchema.parse(input.payload ?? storedItem);
+    // Provenance is server-authoritative: whatever the client sends, the stored values win (and are filled in when omitted).
+    const provenance = isPyq ? ['pageNumber', 'extractionMethod', 'extractionConfidence'] : ['aiDrafted', 'retrievedAt'];
+    const candidate = { ...((input.payload ?? storedItem) as Record<string, unknown>) };
+    for (const key of provenance) { const value = (storedItem as Record<string, unknown>)[key]; if (value === undefined) delete candidate[key]; else candidate[key] = value; }
+    const payload = itemSchema.parse(candidate);
     const now = new Date();
     const recordId = isPyq
-      ? await createQuestion(tx, context, payload as PyqItem, input, reviewerId, now, storedHasEnglish ? 'EN' : 'HI')
-      : await createArticle(tx, context, payload as ArticleItem, input, reviewerId, now);
+      ? await createQuestion(tx, context, payload as unknown as PyqItem, input, reviewerId, now, storedHasEnglish ? 'EN' : 'HI')
+      : await createArticle(tx, context, payload as unknown as ArticleItem, input, reviewerId, now);
     await hooks.afterCreate?.();
     await tx.importItem.update({
       where: { id: itemId },

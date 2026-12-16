@@ -8,7 +8,7 @@ function envValue(name: string) {
 }
 
 const adminEmail = envValue('ADMIN_EMAIL'); const adminPassword = envValue('ADMIN_PASSWORD'); const stamp = Date.now(); const sourceName = `E2E Source ${stamp}`; const articleTitle = `E2E Affairs ${stamp}`; const editedTitle = `${articleTitle} Edited`; const pyqText = `E2E PYQ ${stamp}`; const editedPyqText = `${pyqText} Edited`; const studentEmail = `e2e.student.${stamp}@example.test`; const studentPassword = 'E2eStudentPassword123!';
-let adminToken = ''; let studentToken = ''; let articleId = ''; let pyqId = ''; const importedQuestionIds: string[] = [];
+let adminToken = ''; let studentToken = ''; let articleId = ''; let pyqId = ''; const runStart = Date.now();
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login'); await page.getByPlaceholder('Email').fill(email); await page.getByPlaceholder('Password').fill(password); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForURL((url) => url.pathname === '/' || url.pathname === '/admin'); await page.waitForFunction(() => Boolean(localStorage.getItem('affairz_token')));
@@ -21,10 +21,17 @@ test.describe.serial('authenticated Affairz workflows', () => {
     const student = await api.post('/api/v1/auth/register', { data: { email: studentEmail, password: studentPassword, name: 'E2E Student' } }); expect(student.ok()).toBeTruthy(); studentToken = (await student.json()).data.token; await api.dispose();
   });
 
-  test.afterAll(async ({ baseURL }) => {
-    if (!adminToken) return; const api: APIRequestContext = await request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } });
+  test.afterAll(async () => {
+    if (!adminToken) return; const api: APIRequestContext = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } });
     if (articleId && pyqId) await api.delete(`/api/v1/admin/news/${articleId}/mappings/${pyqId}`).catch(() => undefined);
-    for (const id of importedQuestionIds) await api.delete(`/api/v1/admin/pyqs/${id}`).catch(() => undefined);
+    // Import cleanup works from whatever exists, so it also runs after a mid-test failure.
+    const batches: { id: string; createdAt: string }[] = (await (await api.get('/api/v1/admin/imports')).json().catch(() => ({ data: [] }))).data ?? [];
+    for (const batch of batches.filter((b) => new Date(b.createdAt).getTime() >= runStart - 5000)) {
+      const items: { id: string; status: string; payload: { _context?: { paper?: { paperCode?: string } } } }[] = (await (await api.get(`/api/v1/admin/imports/${batch.id}/items`)).json().catch(() => ({ data: [] }))).data ?? [];
+      for (const item of items.filter((i) => i.status === 'PENDING' && i.payload._context?.paper?.paperCode === 'SYN-E2E')) await api.post(`/api/v1/admin/imports/items/${item.id}/reject`, { data: { note: 'E2E cleanup' } }).catch(() => undefined);
+    }
+    const synthetic = (await (await api.get('/api/v1/admin/pyqs?search=Synthetic%20E2E%20question')).json().catch(() => ({ data: [] }))).data ?? [];
+    for (const q of synthetic) await api.delete(`/api/v1/admin/pyqs/${q.id}`).catch(() => undefined);
     await api.dispose();
   });
 
@@ -54,6 +61,5 @@ test.describe.serial('authenticated Affairz workflows', () => {
     const second = page.locator('[data-testid="import-item"]').nth(1);
     await second.getByLabel('Subject').selectOption({ label: subjectName }); await second.getByRole('button', { name: 'Approve' }).click(); await expect(second.getByText('English text is required')).toBeVisible();
     await second.getByLabel('Question English').fill('Synthetic E2E question two translated.'); await second.getByRole('button', { name: 'Approve' }).click(); await expect(second.getByText('Approved', { exact: true })).toBeVisible();
-    const api = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); const found = await (await api.get('/api/v1/admin/pyqs?search=Synthetic%20E2E%20question')).json(); for (const q of found.data) importedQuestionIds.push(q.id); await api.dispose();
   });
 });

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { apiRequest } from '../../lib/api';
+import { ApiError, apiRequest } from '../../lib/api';
 
 export type Subject = { id: string; nameEn: string; topics: { id: string; nameEn: string }[] };
 export type Examination = { id: string; code: string; name: string };
@@ -14,11 +14,11 @@ const str = (value: unknown) => (typeof value === 'string' && value.trim() ? val
 const lines = (value: unknown) => (Array.isArray(value) ? value.join('\n') : '');
 const toLines = (value: string) => { const list = value.split('\n').map((line) => line.trim()).filter(Boolean); return list.length ? list : undefined; };
 
-/** Builds the API payload from the edited draft. `_context` is never sent: the API re-attaches it. */
+/** Builds the API payload from the edited draft. `_context` and the provenance fields (pageNumber, extractionMethod, extractionConfidence, aiDrafted, retrievedAt) are never sent: the server owns them. */
 export function buildPayload(kind: 'PYQ' | 'ARTICLE', d: Draft): Draft {
-  if (kind === 'ARTICLE') return { headlineEn: d.headlineEn, headlineHi: str(d.headlineHi), summaryEn: d.summaryEn, summaryHi: str(d.summaryHi), contentEn: d.contentEn, contentHi: str(d.contentHi), importantFacts: toLines(d.importantFactsText ?? ''), contentKind: d.contentKind, originalUrl: d.originalUrl, publishedAt: d.publishedAt, retrievedAt: d.retrievedAt, sourceText: str(d.sourceText), suggestedSubjects: d.suggestedSubjects, suggestedTopics: d.suggestedTopics, aiDrafted: d.aiDrafted };
+  if (kind === 'ARTICLE') return { headlineEn: d.headlineEn, headlineHi: str(d.headlineHi), summaryEn: d.summaryEn, summaryHi: str(d.summaryHi), contentEn: d.contentEn, contentHi: str(d.contentHi), importantFacts: toLines(d.importantFactsText ?? ''), contentKind: d.contentKind, originalUrl: d.originalUrl, publishedAt: d.publishedAt, sourceText: str(d.sourceText), suggestedSubjects: d.suggestedSubjects, suggestedTopics: d.suggestedTopics };
   const structured = String(d.structuredText ?? '').trim();
-  return { questionNumber: num(d.questionNumber), pageNumber: num(d.pageNumber), questionEn: str(d.questionEn), questionHi: str(d.questionHi), format: d.format, options: (d.options ?? []).map((o: Draft) => ({ label: o.label, textEn: str(o.textEn), textHi: str(o.textHi) })), answerLabel: str(d.answerLabel), marks: num(d.marks), wordLimit: num(d.wordLimit), extractionMethod: d.extractionMethod, extractionConfidence: d.extractionConfidence, structuredData: structured ? JSON.parse(structured) : undefined };
+  return { questionNumber: num(d.questionNumber), questionEn: str(d.questionEn), questionHi: str(d.questionHi), format: d.format, options: (d.options ?? []).map((o: Draft) => ({ label: o.label, textEn: str(o.textEn), textHi: str(o.textHi) })), answerLabel: str(d.answerLabel), marks: num(d.marks), wordLimit: num(d.wordLimit), structuredData: structured ? JSON.parse(structured) : undefined };
 }
 
 function initialDraft(payload: Draft): Draft {
@@ -41,19 +41,20 @@ export function ReviewItem({ item, subjects, exams, onChanged }: { item: ImportI
       const body = kind === 'PYQ' ? { payload, subjectId: subjectId || undefined, topicId: topicIds[0] || undefined } : { payload, subjectIds, topicIds, examinationIds };
       return apiRequest(`/admin/imports/items/${item.id}/approve`, { method: 'POST', body: JSON.stringify(body) });
     },
-    onSuccess: () => { setError(''); onChanged(); }, onError: (e) => setError(e.message),
+    onSuccess: () => { setError(''); onChanged(); }, onError: (e) => { setError(e.message); if (e instanceof ApiError && e.status === 409) onChanged(); },
   });
-  const reject = useMutation({ mutationFn: () => apiRequest(`/admin/imports/items/${item.id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }), onSuccess: () => { setError(''); setRejecting(false); onChanged(); }, onError: (e) => setError(e.message) });
+  const reject = useMutation({ mutationFn: () => apiRequest(`/admin/imports/items/${item.id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }), onSuccess: () => { setError(''); setRejecting(false); onChanged(); }, onError: (e) => { setError(e.message); if (e instanceof ApiError && e.status === 409) onChanged(); } });
   const picks = (label: string, options: { id: string; name: string }[], value: string[], setValue: (v: string[]) => void) => <label className="block text-xs text-slate-500">{label}<select aria-label={label} multiple disabled={!pending} value={value} onChange={(e) => setValue(Array.from(e.target.selectedOptions, (o) => o.value))} className={`${input} h-24`}>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>;
   const conf = kind === 'PYQ' && typeof item.payload.extractionConfidence === 'number' ? `${Math.round(item.payload.extractionConfidence * 100)}%` : undefined;
+  const article = kind === 'ARTICLE';
   const ai = item.payload.extractionMethod === 'AI' || item.payload.aiDrafted === true;
   const badge = item.status === 'APPROVED' ? 'bg-sage/20 text-sage' : item.status === 'REJECTED' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600';
 
   return <div data-testid="import-item" className="space-y-3 rounded-2xl bg-white p-5">
     <div className="flex flex-wrap items-center gap-2 text-sm"><strong>Item {item.position + 1}</strong><span className={`rounded-full px-2 py-0.5 text-xs ${badge}`}>{item.status === 'APPROVED' ? 'Approved' : item.status === 'REJECTED' ? 'Rejected' : 'Pending'}</span>{ai && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700">AI</span>}{item.duplicateOfQuestionId && <a href={`/pyqs/${item.duplicateOfQuestionId}`} target="_blank" rel="noreferrer" title="Opens the public page if the question is published" className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800 underline">Possible duplicate</a>}</div>
-    <p className="text-xs text-slate-500">{[context?.file?.name && `File ${context.file.name}`, kind === 'PYQ' && item.payload.pageNumber && `page ${item.payload.pageNumber}`, kind === 'PYQ' && `method ${item.payload.extractionMethod}`, conf && `confidence ${conf}`, context?.paper && `${context.paper.examCode} ${context.paper.year} ${context.paper.stage} ${context.paper.paperCode}`, context?.sourceName && `source ${context.sourceName}`].filter(Boolean).join(' · ')}</p>
+    <p className="text-xs text-slate-500">{[article && item.payload.retrievedAt && `retrieved ${item.payload.retrievedAt}`, context?.file?.name && `File ${context.file.name}`, kind === 'PYQ' && item.payload.pageNumber && `page ${item.payload.pageNumber}`, kind === 'PYQ' && `method ${item.payload.extractionMethod}`, conf && `confidence ${conf}`, context?.paper && `${context.paper.examCode} ${context.paper.year} ${context.paper.stage} ${context.paper.paperCode}`, context?.sourceName && `source ${context.sourceName}`].filter(Boolean).join(' · ')}</p>
     {kind === 'PYQ' ? <div className="grid gap-2 md:grid-cols-2">
-      {text('questionNumber', 'Question number')}{text('pageNumber', 'Page number')}
+      {text('questionNumber', 'Question number')}
       {text('questionEn', 'Question English', true)}{text('questionHi', 'Question Hindi', true)}
       <label className="block text-xs text-slate-500">Format<select aria-label="Format" disabled={!pending} value={draft.format} onChange={(e) => set('format', e.target.value)} className={input}>{formats.map((f) => <option key={f}>{f}</option>)}</select></label>
       {text('answerLabel', 'Answer label')}{text('marks', 'Marks')}{text('wordLimit', 'Word limit')}
@@ -62,9 +63,8 @@ export function ReviewItem({ item, subjects, exams, onChanged }: { item: ImportI
       {pending && <><label className="block text-xs text-slate-500">Subject (required)<select aria-label="Subject" value={subjectId} onChange={(e) => { setSubjectIds(e.target.value ? [e.target.value] : []); setTopicIds([]); }} className={input}><option value="">Select subject</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.nameEn}</option>)}</select></label><label className="block text-xs text-slate-500">Topic<select aria-label="Topic" value={topicIds[0] ?? ''} onChange={(e) => setTopicIds(e.target.value ? [e.target.value] : [])} className={input}><option value="">No topic</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.nameEn}</option>)}</select></label></>}
     </div> : <div className="grid gap-2 md:grid-cols-2">
       {text('headlineEn', 'Headline English')}{text('headlineHi', 'Headline Hindi')}{text('summaryEn', 'Summary English', true)}{text('summaryHi', 'Summary Hindi', true)}{text('contentEn', 'Content English', true)}{text('contentHi', 'Content Hindi', true)}
-      {text('importantFactsText', 'Important facts (one per line)', true)}{text('sourceText', 'Source text', true)}{text('originalUrl', 'Original URL')}{text('publishedAt', 'Published at')}{text('retrievedAt', 'Retrieved at')}
+      {text('importantFactsText', 'Important facts (one per line)', true)}{text('sourceText', 'Source text', true)}{text('originalUrl', 'Original URL')}{text('publishedAt', 'Published at')}
       <label className="block text-xs text-slate-500">Content kind<select aria-label="Content kind" disabled={!pending} value={draft.contentKind} onChange={(e) => set('contentKind', e.target.value)} className={input}>{kinds.map((k) => <option key={k}>{k}</option>)}</select></label>
-      <label className="flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" disabled={!pending} checked={Boolean(draft.aiDrafted)} onChange={(e) => set('aiDrafted', e.target.checked)} />AI drafted</label>
       {(draft.suggestedSubjects?.length || draft.suggestedTopics?.length) ? <p className="text-xs text-slate-500 md:col-span-2">Suggested: {[...(draft.suggestedSubjects ?? []), ...(draft.suggestedTopics ?? [])].join(', ')}</p> : null}
       {pending && <>{picks('Subjects', subjects.map((s) => ({ id: s.id, name: s.nameEn })), subjectIds, setSubjectIds)}{picks('Topics', subjects.flatMap((s) => s.topics).map((t) => ({ id: t.id, name: t.nameEn })), topicIds, setTopicIds)}{picks('Examinations', exams.map((e) => ({ id: e.id, name: e.code })), examinationIds, setExaminationIds)}</>}
     </div>}
