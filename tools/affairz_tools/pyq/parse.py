@@ -9,6 +9,10 @@ OPTION_START = re.compile(r"^\s*\(?([a-dA-D])[.)](?:\s+(.*))?$")
 MARKS = re.compile(r"(\d+)\s*(?:marks|अंक)", re.IGNORECASE)
 WORDS = re.compile(r"(\d+)\s*(?:words|शब्द)", re.IGNORECASE)
 
+# Largest forward jump in question numbers accepted as "some numbers are missing".
+MAX_GAP = 5
+NO_OPTIONS_CONFIDENCE_CAP = 0.2
+
 
 @dataclass
 class ParsedOption:
@@ -28,6 +32,7 @@ class ParsedQuestion:
     word_limit: int | None = None
     method: str = "PDF_TEXT"
     confidence: float = 1.0
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -37,6 +42,31 @@ class _Draft:
     method: str
     text: list[str]
     options: list[tuple[str, list[str]]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+def _has_numbered_line(lines: list[str], number: int) -> bool:
+    return any((m := QUESTION_START.match(line)) and int(m.group(1)) == number for line in lines)
+
+
+def _is_question_start(current: _Draft | None, number: int, text: str) -> bool:
+    """Decide whether a 'N. text' line begins a new question.
+
+    Heuristic: the line needs real text (a letter), and N must be greater than the current
+    question's number by at most MAX_GAP, so a missing or garbled number or a question without
+    options does not swallow later questions (gaps are reported as warnings). A line is a
+    statement-list item, not a question, when the current question's text already holds item
+    N-1 but not yet item N ('1.' then '2.'); a repeated N means the list ended. Stray 'N.' lines elsewhere in option text can still be misread;
+    the numbering-gap warning is what surfaces that.
+    """
+    if not any(c.isalpha() for c in text):
+        return False
+    if current is None:
+        return True
+    if not current.number < number <= current.number + MAX_GAP:
+        return False
+    continues_list = _has_numbered_line(current.text, number - 1) and not _has_numbered_line(current.text, number)
+    return not continues_list
 
 
 def _drafts(pages: list[PageText], with_options: bool) -> list[_Draft]:
@@ -47,8 +77,12 @@ def _drafts(pages: list[PageText], with_options: bool) -> list[_Draft]:
             if not line.strip():
                 continue
             start = QUESTION_START.match(line)
-            if start and _may_start(current, int(start.group(1)), with_options):
-                current = _Draft(int(start.group(1)), page.number, page.method, [start.group(2)])
+            if start and _is_question_start(current, int(start.group(1)), start.group(2)):
+                number = int(start.group(1))
+                current = _Draft(number, page.number, page.method, [start.group(2)])
+                expected = drafts[-1].number + 1 if drafts else 1
+                if number != expected:
+                    current.warnings.append(f"Q{number}: numbering gap: expected {expected} found {number}")
                 drafts.append(current)
                 continue
             if current is None:
@@ -63,15 +97,6 @@ def _drafts(pages: list[PageText], with_options: bool) -> list[_Draft]:
     return drafts
 
 
-def _may_start(current: _Draft | None, number: int, with_options: bool) -> bool:
-    """Questions are numbered in sequence; statement lists ('1.', '2.') inside a question are not new questions."""
-    if current is None:
-        return True
-    if number != current.number + 1:
-        return False
-    return bool(current.options) or not with_options
-
-
 def _finish(draft: _Draft, prelims: bool) -> ParsedQuestion:
     block = "\n".join(draft.text)
     hindi, english = split_languages(block)
@@ -81,6 +106,7 @@ def _finish(draft: _Draft, prelims: bool) -> ParsedQuestion:
         options.append(ParsedOption(label, option_en, option_hi))
     marks = MARKS.search(block)
     words = WORDS.search(block)
+    warnings = list(draft.warnings)
     confidence = 1.0
     if draft.method == "OCR":
         confidence *= 0.7
@@ -88,6 +114,12 @@ def _finish(draft: _Draft, prelims: bool) -> ParsedQuestion:
         confidence *= 0.5
     if hindi is None or english is None:
         confidence *= 0.6
+    if prelims and not options:
+        confidence = min(confidence, NO_OPTIONS_CONFIDENCE_CAP)
+        warnings.append(f"Q{draft.number}: no options parsed (placeholder option labels A-D added; fill in the option text)")
+    elif prelims and len(options) != 4:
+        note = " (placeholder option labels added; fill in the option text)" if len(options) < 2 else ""
+        warnings.append(f"Q{draft.number}: expected 4 options, found {len(options)}{note}")
     return ParsedQuestion(
         number=draft.number,
         page=draft.page,
@@ -98,6 +130,7 @@ def _finish(draft: _Draft, prelims: bool) -> ParsedQuestion:
         word_limit=int(words.group(1)) if words and not prelims else None,
         method=draft.method,
         confidence=round(confidence, 2),
+        warnings=warnings,
     )
 
 

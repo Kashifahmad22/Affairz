@@ -1,17 +1,19 @@
 HINDI_SHARE = 0.3
+_DEVANAGARI_START, _DEVANAGARI_END = "ऀ", "ॿ"
+_DANDA = "।॥"  # sentence punctuation, not letters
 
 
 def _is_devanagari(c: str) -> bool:
-    # Includes vowel signs (matras), excludes the danda punctuation U+0964-0965.
-    return "\u0900" <= c <= "\u097f" and c not in "\u0964\u0965"
+    # Includes vowel signs (matras) and Devanagari digits.
+    return _DEVANAGARI_START <= c <= _DEVANAGARI_END and c not in _DANDA
 
 
 def _is_hindi(line: str) -> bool:
-    letters = [c for c in line if c.isalpha() or "ऀ" <= c <= "ॿ" and c.isalnum()]
+    """A line is Hindi when at least 30% of its letters are Devanagari."""
+    letters = [c for c in line if c.isalpha() or _is_devanagari(c)]
     if not letters:
         return False
-    devanagari = sum(1 for c in letters if "ऀ" <= c <= "ॿ")
-    return devanagari / len(letters) >= HINDI_SHARE
+    return sum(1 for c in letters if _is_devanagari(c)) / len(letters) >= HINDI_SHARE
 
 
 def split_languages(block: str) -> tuple[str | None, str | None]:

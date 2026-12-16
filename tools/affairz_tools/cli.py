@@ -9,9 +9,8 @@ from .api_client import AffairzClient, ApiError
 from .config import load_settings
 from .csv_import import ANSWER_KEY_KINDS, CsvImportError, pyq_csv_to_document
 from .hashing import sha256_file
-from .pdf.ocr import OcrUnavailable
-from .pdf.text import page_texts
-from .pyq.answer_key import parse_answer_key
+from .pdf.text import read_pages
+from .pyq.answer_key import parse_answer_key_full
 from .pyq.build import build_document
 from .pyq.parse import parse_mains, parse_prelims
 from .schema import validate_document
@@ -88,6 +87,19 @@ def from_csv(
 
 
 
+def _read(pdf: Path, ocr: bool, warnings: list[str]):
+    try:
+        pages, skipped = read_pages(pdf, ocr=ocr)
+    except Exception as error:  # pypdf raises assorted errors on corrupt files
+        raise _fail(f"Cannot read PDF {pdf}: {type(error).__name__}: {error}")
+    warnings.extend(f"{pdf.name}: {message}" for message in skipped)
+    if not pages:
+        for message in warnings:
+            typer.echo(f"Warning: {message}", err=True)
+        raise _fail(f"No readable pages in {pdf}")
+    return pages
+
+
 @pyq_app.command("extract")
 def extract(
     pdf: Path = typer.Argument(..., exists=True, dir_okay=False),
@@ -95,14 +107,16 @@ def extract(
     stage: str = typer.Option(..., help="PRELIMS or MAINS"),
     paper_code: str = typer.Option(...),
     held_on: str = typer.Option(..., help="YYYY-MM-DD"),
-    series: str = typer.Option(None, help="Booklet series, e.g. A"),
+    series: str = typer.Option(None, help="Booklet series, e.g. A; also selects the series in a multi-series answer key"),
     answer_key: Path = typer.Option(None, "--answer-key", exists=True, dir_okay=False, help="Answer key PDF (Prelims)"),
     key_kind: str = typer.Option("NONE", "--key-kind", help="PROVISIONAL, FINAL or NONE (required with --answer-key)"),
     extractor: str = typer.Option("text", help="text (PDF text layer, OCR fallback) or ai"),
+    ocr: bool = typer.Option(True, "--ocr/--no-ocr", help="OCR pages that have little or no text layer"),
     out: Path = typer.Option(..., "-o", "--out"),
 ) -> None:
     """Extract PYQs from an official PDF into an import document for review."""
     stage, kind, extractor = stage.upper(), key_kind.upper(), extractor.lower()
+    series = series.strip().upper() if series else None
     if stage not in ("PRELIMS", "MAINS"):
         raise _fail("--stage must be PRELIMS or MAINS")
     if kind not in ANSWER_KEY_KINDS:
@@ -118,16 +132,27 @@ def extract(
     paper = {"year": year, "stage": stage, "paperCode": paper_code, "heldOn": held_on, "answerKeyKind": kind if answer_key else "NONE"}
     if series:
         paper["bookletSeries"] = series
-    try:
-        pages = page_texts(pdf)
-        key = None
-        if answer_key:
-            key = parse_answer_key(page_texts(answer_key))
-            paper["answerKeySha256"] = sha256_file(answer_key)
-    except OcrUnavailable as error:
-        raise _fail(f"OCR unavailable: {error}")
-    except Exception as error:  # pypdf raises assorted errors on corrupt files
-        raise _fail(f"Cannot read PDF: {type(error).__name__}: {error}")
+    general: list[str] = []
+    pages = _read(pdf, ocr, general)
+    key: dict[int, str] | None = None
+    key_notes: list[str] = []
+    if answer_key:
+        parsed = parse_answer_key_full(_read(answer_key, ocr, general))
+        chosen = None
+        if not parsed.series:
+            raise _fail(f"No answers found in {answer_key}")
+        if parsed.labels() and series is None:
+            raise _fail(f"{answer_key} has several answer-key series ({', '.join(parsed.labels())}); pass --series")
+        if series in parsed.series:
+            chosen = parsed.series[series]
+        elif parsed.labels():
+            raise _fail(f"Series {series} not found in {answer_key}; found {', '.join(parsed.labels())}")
+        else:  # a key without series headers
+            chosen = parsed.series[None]
+            if series:
+                general.append(f"{answer_key.name}: key has no series headers; applied to series {series}")
+        key, key_notes = chosen.answers, chosen.warnings
+        paper["answerKeySha256"] = sha256_file(answer_key)
     questions = parse_prelims(pages) if stage == "PRELIMS" else parse_mains(pages)
     if not questions:
         raise _fail(f"No questions found in {pdf}")
@@ -137,10 +162,26 @@ def extract(
         for error in errors:
             typer.echo(error, err=True)
         raise typer.Exit(1)
-    if key:
-        unmatched = sorted(set(key) - {q.number for q in questions})
-        if unmatched:
-            typer.echo(f"Warning: answer key has entries for questions not extracted: {unmatched}", err=True)
+    per_question: dict[int, list[str]] = {q.number: list(q.warnings) for q in questions}
+    for note in key_notes:
+        number = int(note[1 : note.index(":")])
+        if number in per_question:
+            per_question[number].append(note)
+        else:
+            general.append(f"{answer_key.name}: {note}")
+    if key is not None:
+        extracted = set(per_question)
+        stray = sorted((set(key) | {int(n[1 : n.index(":")]) for n in key_notes}) - extracted)
+        if stray:
+            general.append(f"answer key has entries for questions that were not extracted: {stray}")
+        covered = set(key) | {int(n[1 : n.index(":")]) for n in key_notes}
+        for number in sorted(extracted - covered):
+            per_question[number].append(f"Q{number}: no answer found in key")
+    flagged = {q.number for q in questions if per_question[q.number] or q.confidence < 0.6}
+    for message in general:
+        typer.echo(f"Warning: {message}", err=True)
+    for number in sorted(per_question):
+        for message in per_question[number]:
+            typer.echo(f"Warning: {message}", err=True)
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    low = sum(1 for q in questions if q.confidence < 0.7)
-    typer.echo(f"Wrote {len(doc['items'])} items to {out} ({low} low-confidence)")
+    typer.echo(f"Wrote {len(doc['items'])} items to {out} ({len(flagged)} flagged for review)")

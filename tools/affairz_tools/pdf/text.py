@@ -4,7 +4,7 @@ from typing import Literal
 
 from pypdf import PdfReader
 
-from .ocr import ocr_page
+from .ocr import OcrUnavailable, ocr_page
 
 
 @dataclass(frozen=True)
@@ -28,3 +28,29 @@ def page_texts(pdf: Path, ocr: bool = True, min_chars: int = 40, lang: str = "hi
         else:
             pages.append(PageText(index, text, "PDF_TEXT"))
     return pages
+
+
+def read_pages(pdf: Path, ocr: bool = True, min_chars: int = 40, lang: str = "hin+eng") -> tuple[list[PageText], list[str]]:
+    """Like page_texts, but a sparse page that cannot be read is skipped and named in a warning.
+
+    A sparse page is skipped when OCR is disabled and it has no text, or when OCR is unavailable.
+    Returns (readable pages, warnings); the caller decides what to do when no page is readable.
+    """
+    reader = PdfReader(str(pdf))
+    pages: list[PageText] = []
+    warnings: list[str] = []
+    for index, page in enumerate(reader.pages, start=1):
+        text = page.extract_text() or ""
+        if len(text.strip()) >= min_chars:
+            pages.append(PageText(index, text, "PDF_TEXT"))
+        elif not ocr:
+            if text.strip():
+                pages.append(PageText(index, text, "PDF_TEXT"))
+            else:
+                warnings.append(f"page {index}: no text layer and OCR is disabled; page skipped")
+        else:
+            try:
+                pages.append(PageText(index, ocr_page(pdf, index, lang=lang), "OCR"))
+            except OcrUnavailable as error:
+                warnings.append(f"page {index}: sparse text and OCR unavailable; page skipped ({error})")
+    return pages, warnings

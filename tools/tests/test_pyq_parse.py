@@ -151,3 +151,180 @@ def test_cli_extract_requires_key_kind_with_key(tmp_path):
             "--answer-key", str(pdf), "-o", str(tmp_path / "o.json")]
     result = CliRunner().invoke(cli.app, args)
     assert result.exit_code == 1 and "--key-kind" in result.output
+
+
+def _prelims_block(number, options=4, question="Synthetic question"):
+    lines = [f"{number}. {question} {number}?"]
+    lines += [f"({chr(97 + i)}) Synthetic option {chr(65 + i)}" for i in range(options)]
+    return lines
+
+
+def test_optionless_question_in_the_middle_does_not_swallow_later_ones():
+    lines = _prelims_block(1) + ["2. Synthetic question two, options lost?"] + sum((_prelims_block(n) for n in (3, 4, 5)), [])
+    questions = parse_prelims([_page("\n".join(lines))])
+    assert [q.number for q in questions] == [1, 2, 3, 4, 5]
+    second = questions[1]
+    assert second.options == [] and second.confidence <= 0.2
+    assert any(w.startswith("Q2: no options parsed") for w in second.warnings)
+    assert "Synthetic question 3" not in (second.question_en or "")
+    assert all(len(q.options) == 4 and not q.warnings for q in (questions[0], questions[2], questions[3], questions[4]))
+
+
+def test_missing_number_in_prelims_is_reported_as_gap_without_merging():
+    lines = _prelims_block(1) + _prelims_block(2) + _prelims_block(4)
+    questions = parse_prelims([_page("\n".join(lines))])
+    assert [q.number for q in questions] == [1, 2, 4]
+    assert "Q4: numbering gap: expected 3 found 4" in questions[2].warnings
+
+
+def test_missing_number_in_mains_does_not_merge_neighbours():
+    text = "1. Synthetic mains one (8 marks, 125 words)\n2. Synthetic mains two (10 marks, 150 words)\n4. Synthetic mains four (15 marks, 200 words)"
+    questions = parse_mains([_page(text)])
+    assert [q.number for q in questions] == [1, 2, 4]
+    assert "Q4: numbering gap: expected 3 found 4" in questions[2].warnings
+    assert questions[1].marks == 10 and "four" not in questions[1].question_en
+    assert (questions[2].marks, questions[2].word_limit) == (15, 200)
+
+
+def test_three_option_question_is_flagged_and_not_merged():
+    lines = _prelims_block(1, options=3) + _prelims_block(2)
+    questions = parse_prelims([_page("\n".join(lines))])
+    assert [q.number for q in questions] == [1, 2]
+    assert "Q1: expected 4 options, found 3" in questions[0].warnings
+    assert questions[1].warnings == []
+
+
+def test_preamble_numbered_line_without_text_does_not_start_a_question():
+    lines = ["Synthetic header", "1. ", "2. ---"] + _prelims_block(1)
+    questions = parse_prelims([_page("\n".join(lines))])
+    assert [q.number for q in questions] == [1]
+    assert questions[0].warnings == []
+
+
+def test_statement_items_do_not_start_questions_even_when_options_are_missing():
+    lines = ["1. Synthetic question one with statements:", "1. Synthetic statement one", "2. Synthetic statement two", "3. Synthetic statement three"]
+    questions = parse_prelims([_page("\n".join(lines + _prelims_block(2)))])
+    assert [q.number for q in questions] == [1, 2]
+
+
+def test_optionless_item_is_still_a_valid_document_with_placeholder_labels():
+    lines = _prelims_block(1) + ["2. Synthetic question two, options lost?"]
+    doc = build_document(parse_prelims([_page("\n".join(lines))]), PAPER, Path(__file__), None)
+    assert validate_document(doc) == []
+    assert doc["items"][1]["options"] == [{"label": c} for c in "ABCD"]
+    assert doc["items"][1]["extractionConfidence"] <= 0.2
+
+
+def _cli(args):
+    from typer.testing import CliRunner
+
+    from affairz_tools import cli
+
+    return CliRunner().invoke(cli.app, args)
+
+
+def _extract_args(pdf, out, *extra, stage="PRELIMS"):
+    return ["pyq", "extract", str(pdf), "--year", "2024", "--stage", stage, "--paper-code", "GS1", "--held-on", "2024-01-01", *extra, "-o", str(out)]
+
+
+def test_cli_prints_per_question_warnings_and_flagged_count(tmp_path):
+    lines = _prelims_block(1) + ["2. Synthetic question two, options lost?"] + _prelims_block(4)
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only"] + lines)
+    result = _cli(_extract_args(pdf, tmp_path / "o.json"))
+    assert result.exit_code == 0, result.output
+    assert "Warning: Q2: no options parsed" in result.output
+    assert "Warning: Q4: numbering gap: expected 3 found 4" in result.output
+    assert "(2 flagged for review)" in result.output
+
+
+def test_cli_does_not_flag_english_only_questions(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only"] + _prelims_block(1) + _prelims_block(2))
+    result = _cli(_extract_args(pdf, tmp_path / "o.json"))
+    assert result.exit_code == 0, result.output
+    assert "Warning" not in result.output and "(0 flagged for review)" in result.output
+
+
+def test_cli_ai_extractor_is_refused_cleanly(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", _prelims_block(1))
+    result = _cli(_extract_args(pdf, tmp_path / "o.json", "--extractor", "ai"))
+    assert result.exit_code == 1 and "not available" in result.output and "Traceback" not in result.output
+
+
+def test_cli_rejects_invalid_stage(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", _prelims_block(1))
+    result = _cli(_extract_args(pdf, tmp_path / "o.json", stage="CSAT"))
+    assert result.exit_code == 1 and "--stage must be PRELIMS or MAINS" in result.output
+
+
+def test_cli_corrupt_pdf_gives_clean_message(tmp_path):
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(b"this is not a pdf, synthetic corrupt fixture")
+    result = _cli(_extract_args(bad, tmp_path / "o.json"))
+    assert result.exit_code == 1 and "Cannot read PDF" in result.output
+    assert "Traceback" not in result.output and not (tmp_path / "o.json").exists()
+
+
+KEY_PDF = ["Synthetic Answer Key - fixture only", "Series A", "1 (c)  2 (b)", "3 (a)", "Series B", "1 (d)  2 (a)", "3 (b)"]
+FOUR = _prelims_block(1) + _prelims_block(2) + _prelims_block(3)
+
+
+def test_cli_multi_series_key_requires_series(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only"] + FOUR)
+    key = _synthetic_pdf(tmp_path / "k.pdf", KEY_PDF)
+    result = _cli(_extract_args(pdf, tmp_path / "o.json", "--answer-key", str(key), "--key-kind", "FINAL"))
+    assert result.exit_code == 1 and "A, B" in result.output and "--series" in result.output
+
+
+def test_cli_multi_series_key_selects_series(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only"] + FOUR)
+    key = _synthetic_pdf(tmp_path / "k.pdf", KEY_PDF)
+    out = tmp_path / "o.json"
+    result = _cli(_extract_args(pdf, out, "--answer-key", str(key), "--key-kind", "FINAL", "--series", "b"))
+    assert result.exit_code == 0, result.output
+    items = json.loads(out.read_text(encoding="utf-8"))["items"]
+    assert [i["answerLabel"] for i in items] == ["D", "A", "B"]
+    missing = _cli(_extract_args(pdf, out, "--answer-key", str(key), "--key-kind", "FINAL", "--series", "C"))
+    assert missing.exit_code == 1 and "Series C not found" in missing.output
+
+
+def test_cli_withdrawn_and_conflicting_answers_apply_no_label(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only"] + FOUR)
+    key = _synthetic_pdf(tmp_path / "k.pdf", ["Synthetic Answer Key - fixture only", "1 (c)", "2 *", "3 (a)  3 (b)", "9 (a)"])
+    out = tmp_path / "o.json"
+    result = _cli(_extract_args(pdf, out, "--answer-key", str(key), "--key-kind", "FINAL"))
+    assert result.exit_code == 0, result.output
+    items = json.loads(out.read_text(encoding="utf-8"))["items"]
+    assert items[0]["answerLabel"] == "C" and "answerLabel" not in items[1] and "answerLabel" not in items[2]
+    assert "Q2: answer withdrawn/dropped in key" in result.output
+    assert "Q3: conflicting answers in key" in result.output
+    assert "[9]" in result.output  # key entry outside the extracted questions
+
+
+def test_cli_no_ocr_skips_blank_pages_and_aborts_when_nothing_readable(tmp_path):
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.add_page()
+    blank = tmp_path / "blank.pdf"
+    pdf.output(str(blank))
+    result = _cli(_extract_args(blank, tmp_path / "o.json", "--no-ocr"))
+    assert result.exit_code == 1 and "No readable pages" in result.output and "page 1" in result.output
+
+
+def test_cli_sparse_page_skipped_with_warning_when_ocr_unavailable(tmp_path, monkeypatch):
+    from fpdf import FPDF
+
+    from affairz_tools.pdf import ocr
+
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: None)
+    doc = FPDF()
+    doc.add_page()
+    doc.add_page()
+    doc.set_font("Helvetica", size=11)
+    for line in ["Synthetic fixture only, not a real exam paper"] + FOUR:
+        doc.multi_cell(0, 7, line, new_x="LMARGIN", new_y="NEXT")
+    path = tmp_path / "two.pdf"
+    doc.output(str(path))
+    result = _cli(_extract_args(path, tmp_path / "o.json"))
+    assert result.exit_code == 0, result.output
+    assert "page 1: sparse text and OCR unavailable; page skipped" in result.output

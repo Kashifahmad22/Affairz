@@ -30,6 +30,9 @@ def _item(q: ParsedQuestion, mains: bool, key: dict[int, str] | None) -> dict:
         if o.text_hi:
             option["textHi"] = o.text_hi
         options.append(option)
+    if len(options) < 2:  # the import format needs 2-6 options; pad with label-only placeholders (no text invented)
+        options += [{"label": label} for label in "ABCD" if label not in [o["label"] for o in options]]
+        options.sort(key=lambda o: o["label"])
     item["options"] = options
     answer = (key or {}).get(q.number)
     if answer and answer in [o["label"] for o in options]:  # never invent or force an answer
