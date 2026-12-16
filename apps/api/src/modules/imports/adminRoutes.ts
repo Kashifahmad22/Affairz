@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AuthRequest } from '../../middleware/auth';
 import { prisma } from '../../lib/prisma';
+import { approveInputSchema, approveItem, rejectInputSchema, rejectItem } from './approve';
 import { importDocumentSchema } from './format';
 import { ImportError, stageImport } from './stage';
 
@@ -38,6 +39,29 @@ router.get('/:batchId/items', async (req, res, next) => {
     const items = await prisma.importItem.findMany({ where: { batchId: batchId.parse(req.params.batchId), ...(status ? { status } : {}) }, orderBy: { position: 'asc' } });
     res.json({ success: true, data: items });
   } catch (error) { next(error); }
+});
+
+const itemId = z.string().uuid();
+
+router.post('/items/:itemId/approve', async (req, res, next) => {
+  try {
+    const result = await approveItem(itemId.parse(req.params.itemId), (req as AuthRequest).user!.id, approveInputSchema.parse(req.body ?? {}));
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof ImportError) return res.status(error.statusCode).json({ success: false, error: { message: error.message } });
+    next(error);
+  }
+});
+
+router.post('/items/:itemId/reject', async (req, res, next) => {
+  try {
+    const { note } = rejectInputSchema.parse(req.body ?? {});
+    await rejectItem(itemId.parse(req.params.itemId), (req as AuthRequest).user!.id, note);
+    res.json({ success: true });
+  } catch (error) {
+    if (error instanceof ImportError) return res.status(error.statusCode).json({ success: false, error: { message: error.message } });
+    next(error);
+  }
 });
 
 export default router;

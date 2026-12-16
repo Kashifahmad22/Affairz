@@ -3,6 +3,17 @@ import { prisma } from '../../lib/prisma';
 import { contentHash } from './contentHash';
 import type { ImportDocument } from './format';
 
+/** Reserved payload key holding the document-level context (paper/file/source) an item needs at approval time. */
+export const CONTEXT_KEY = '_context';
+
+export type ItemContext =
+  | { kind: 'PYQ'; paper: Extract<ImportDocument, { kind: 'PYQ' }>['paper']; file?: { name: string; sha256: string } }
+  | { kind: 'ARTICLE'; sourceName: string; file?: { name: string; sha256: string } };
+
+function contextFor(doc: ImportDocument): ItemContext {
+  return doc.kind === 'PYQ' ? { kind: 'PYQ', paper: doc.paper, file: doc.file } : { kind: 'ARTICLE', sourceName: doc.source.name, file: doc.file };
+}
+
 export class ImportError extends Error {
   constructor(message: string, readonly statusCode = 400) { super(message); }
 }
@@ -14,7 +25,7 @@ export async function stageImport(doc: ImportDocument, userId: string): Promise<
       const source = await tx.source.findFirst({ where: { name: { equals: doc.source.name, mode: 'insensitive' } } });
       if (!source) throw new ImportError(`Unknown source "${doc.source.name}"`);
     } else {
-      const hashes = doc.items.map((item) => contentHash((item.questionEn ?? item.questionHi) as string));
+      const hashes = doc.items.map((item) => contentHash((item.questionEn?.trim() || item.questionHi) as string));
       const existing = await tx.pYQQuestion.findMany({ where: { contentHash: { in: hashes } }, select: { id: true, contentHash: true }, orderBy: { id: 'asc' } });
       const byHash = new Map<string, string>();
       for (const row of existing) if (row.contentHash && !byHash.has(row.contentHash)) byHash.set(row.contentHash, row.id);
@@ -22,7 +33,7 @@ export async function stageImport(doc: ImportDocument, userId: string): Promise<
     }
     const batch = await tx.importBatch.create({ data: { kind: doc.kind, formatVersion: doc.formatVersion, fileName: doc.file?.name, fileSha256: doc.file?.sha256, toolVersion: doc.toolVersion, createdById: userId, itemCount: doc.items.length } });
     await tx.importItem.createMany({
-      data: doc.items.map((item, position) => ({ batchId: batch.id, position, payload: item as Prisma.InputJsonValue, duplicateOfQuestionId: duplicates[position] })),
+      data: doc.items.map((item, position) => ({ batchId: batch.id, position, payload: { ...item, [CONTEXT_KEY]: contextFor(doc) } as Prisma.InputJsonValue, duplicateOfQuestionId: duplicates[position] })),
     });
     return { batch, flaggedDuplicates: duplicates.filter(Boolean).length };
   });

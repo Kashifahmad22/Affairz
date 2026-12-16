@@ -15,6 +15,7 @@ let studentId = '';
 let adminToken = '';
 let studentToken = '';
 let examinationId = '';
+let subjectId = '';
 const sourceName = `Synthetic Source ${suffix}`;
 const asAdmin = () => ({ Authorization: `Bearer ${adminToken}` });
 const asStudent = () => ({ Authorization: `Bearer ${studentToken}` });
@@ -33,6 +34,7 @@ const pyqItem = (extra: Record<string, unknown> = {}) => ({
 describe('import format and staging', () => {
   beforeAll(async () => {
     examinationId = (await prisma.examination.findUniqueOrThrow({ where: { code: 'UPPCS' } })).id;
+    subjectId = (await prisma.subject.create({ data: { nameEn: `Synthetic Subject ${suffix}` } })).id;
     const passwordHash = await bcrypt.hash(password, 4);
     adminId = (await prisma.user.create({ data: { email: `admin-${suffix}@example.com`, name: 'Imports Admin', passwordHash, role: 'ADMIN' } })).id;
     studentId = (await prisma.user.create({ data: { email: `student-${suffix}@example.com`, name: 'Imports Student', passwordHash } })).id;
@@ -42,10 +44,12 @@ describe('import format and staging', () => {
   });
 
   afterAll(async () => {
+    await prisma.currentAffair.deleteMany({ where: { source: { name: { endsWith: suffix } } } });
     await prisma.importBatch.deleteMany({ where: { createdById: adminId } });
     await prisma.pYQQuestion.deleteMany({ where: { paper: { paperName: { contains: suffix } } } });
     await prisma.pYQPaper.deleteMany({ where: { paperName: { contains: suffix } } });
     await prisma.source.deleteMany({ where: { name: { endsWith: suffix } } });
+    await prisma.subject.deleteMany({ where: { id: subjectId } });
     await prisma.user.deleteMany({ where: { id: { in: [adminId, studentId] } } });
     await prisma.$disconnect();
   });
@@ -115,5 +119,124 @@ describe('import format and staging', () => {
     const generated = importJsonSchema();
     const committed = JSON.parse(readFileSync(join(__dirname, '../../../docs/import-format-v1.schema.json'), 'utf8'));
     expect(committed).toEqual(generated);
+  });
+
+  it('rejects an impossible calendar date in the paper', async () => {
+    const doc = pyqDoc([pyqItem()]) as { paper: Record<string, unknown> };
+    doc.paper.heldOn = '2090-13-45';
+    const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(doc);
+    expect(response.status).toBe(400);
+    expect(response.body.error.issues.map((issue: { path: unknown[] }) => issue.path)).toContainEqual(['paper', 'heldOn']);
+  });
+
+  it('hashes the Hindi text when the English text is blank', async () => {
+    const hindi = `Synthetic हिंदी प्रश्न ${suffix}`;
+    const paper = await prisma.pYQPaper.create({ data: { examinationId, year: 2093, paperName: `Synthetic Hindi Paper ${suffix}` } });
+    const existing = await prisma.pYQQuestion.create({ data: { paperId: paper.id, questionEn: hindi, contentHash: contentHash(hindi) } });
+    const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(pyqDoc([pyqItem({ questionEn: '   ', questionHi: hindi })]));
+    expect(response.status).toBe(201);
+    const items = await request(app).get(`/api/v1/admin/imports/${response.body.data.batch.id}/items`).set(asAdmin());
+    expect(items.body.data[0].duplicateOfQuestionId).toBe(existing.id);
+  });
+
+  const stage = async (doc: object) => {
+    const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(doc);
+    expect(response.status).toBe(201);
+    const items = await request(app).get(`/api/v1/admin/imports/${response.body.data.batch.id}/items`).set(asAdmin());
+    return items.body.data as { id: string }[];
+  };
+  const approve = (id: string, body: object = {}) => request(app).post(`/api/v1/admin/imports/items/${id}/approve`).set(asAdmin()).send(body);
+  const uniq = () => `${suffix}-${Math.random().toString(36).slice(2, 8)}`;
+
+  it('approving a PYQ item creates a verified draft question with provenance', async () => {
+    const tag = uniq();
+    const doc = pyqDoc([pyqItem({ questionEn: `Synthetic approve ${tag}`, pageNumber: 4, extractionMethod: 'OCR', extractionConfidence: 0.8, marks: 2, answerLabel: 'B' })]) as { paper: Record<string, unknown> };
+    doc.paper.heldOn = '2090-02-03';
+    doc.paper.bookletSeries = 'A';
+    const [item] = await stage(doc);
+    const response = await approve(item.id, { subjectId });
+    expect(response.status).toBe(200);
+    const question = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: response.body.data.recordId }, include: { paper: true, correctOption: true, options: true } });
+    expect(question.reviewedById).toBe(adminId);
+    expect(question.reviewedAt).not.toBeNull();
+    expect(question.extractionMethod).toBe('OCR');
+    expect(question.pageNumber).toBe(4);
+    expect(question.marks).toBe(2);
+    expect(question.verificationStatus).toBe('VERIFIED');
+    expect(question.publicationStatus).toBe('DRAFT');
+    expect(question.correctOption?.label).toBe('B');
+    expect(question.options).toHaveLength(2);
+    expect(question.contentHash).toBe(contentHash(`Synthetic approve ${tag}`));
+    expect(question.sourceDocument).toBe(`synthetic-${suffix}.pdf`);
+    expect(question.paper.stage).toBe('PRELIMS');
+    expect(question.paper.heldOn?.toISOString().slice(0, 10)).toBe('2090-02-03');
+    expect(question.paper.fileSha256).toBe('a'.repeat(64));
+    expect(question.paper.paperName).toBe(`Prelims SYN-${suffix}`);
+    const stored = await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } });
+    expect(stored.status).toBe('APPROVED');
+    expect(stored.createdRecordId).toBe(question.id);
+    expect(stored.reviewedById).toBe(adminId);
+  });
+
+  it('approving twice returns 409 and creates one record', async () => {
+    const text = `Synthetic double ${uniq()}`;
+    const [item] = await stage(pyqDoc([pyqItem({ questionEn: text })]));
+    const results = await Promise.all([approve(item.id, { subjectId }), approve(item.id, { subjectId })]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(text) } })).toBe(1);
+  });
+
+  it('a Hindi-only item cannot be approved until English text is supplied', async () => {
+    const tag = uniq();
+    const [item] = await stage(pyqDoc([pyqItem({ questionEn: undefined, questionHi: `Synthetic हिंदी ${tag}` })]));
+    const blocked = await approve(item.id, { subjectId });
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error.message).toBe('English text is required');
+    const ok = await approve(item.id, { subjectId, payload: { ...pyqItem({ questionEn: `Synthetic English ${tag}`, questionHi: `Synthetic हिंदी ${tag}` }) } });
+    expect(ok.status).toBe(200);
+    const question = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: ok.body.data.recordId }, include: { paper: true } });
+    expect(question.questionEn).toBe(`Synthetic English ${tag}`);
+    expect(question.paper.stage).toBe('PRELIMS');
+  });
+
+  it('approval requires a subject', async () => {
+    const [item] = await stage(pyqDoc([pyqItem({ questionEn: `Synthetic nosubject ${uniq()}` })]));
+    const response = await approve(item.id);
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toBe('Subject is required');
+    expect((await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('PENDING');
+  });
+
+  it('approving an article creates a draft linked to its source and keeps sourceText private', async () => {
+    const tag = uniq();
+    const article = { headlineEn: `Synthetic headline ${tag}`, summaryEn: 's', contentEn: 'c', contentKind: 'EDITORIAL', originalUrl: 'https://example.com/a', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', sourceText: `Synthetic private text ${tag}`, aiDrafted: true };
+    const [item] = await stage({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [article] });
+    const response = await approve(item.id, { subjectIds: [subjectId] });
+    expect(response.status).toBe(200);
+    const source = await prisma.source.findUniqueOrThrow({ where: { name: sourceName } });
+    const record = await prisma.currentAffair.findUniqueOrThrow({ where: { id: response.body.data.recordId }, include: { examinations: true, subjects: true } });
+    expect(record.sourceId).toBe(source.id);
+    expect(record.sourceName).toBe(sourceName);
+    expect(record.sourceUrl).toBe('https://example.com/a');
+    expect(record.status).toBe('VERIFIED');
+    expect(record.publicationStatus).toBe('DRAFT');
+    expect(record.aiDrafted).toBe(true);
+    expect(record.reviewedById).toBe(adminId);
+    expect(record.examinations.map((row) => row.examinationId)).toEqual([examinationId]);
+    expect(record.subjects.map((row) => row.subjectId)).toEqual([subjectId]);
+    const news = await request(app).get('/api/v1/current-affairs').set(asStudent());
+    expect(JSON.stringify(news.body)).not.toContain(`Synthetic private text ${tag}`);
+  });
+
+  it('reject records the note and blocks later approval (409)', async () => {
+    const [item] = await stage(pyqDoc([pyqItem({ questionEn: `Synthetic reject ${uniq()}` })]));
+    const bad = await request(app).post(`/api/v1/admin/imports/items/${item.id}/reject`).set(asAdmin()).send({});
+    expect(bad.status).toBe(400);
+    const rejected = await request(app).post(`/api/v1/admin/imports/items/${item.id}/reject`).set(asAdmin()).send({ note: 'Synthetic: garbled OCR' });
+    expect(rejected.status).toBe(200);
+    const stored = await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } });
+    expect(stored).toMatchObject({ status: 'REJECTED', reviewNote: 'Synthetic: garbled OCR', reviewedById: adminId });
+    expect((await approve(item.id, { subjectId })).status).toBe(409);
+    expect((await request(app).post(`/api/v1/admin/imports/items/${item.id}/reject`).set(asAdmin()).send({ note: 'again' })).status).toBe(409);
   });
 });

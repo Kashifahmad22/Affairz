@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 
 const hex64 = z.string().regex(/^[a-f0-9]{64}$/);
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD').refine((value) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, 'Not a real calendar date');
 const isoDateTime = z.string().datetime({ offset: true });
 const questionFormat = z.enum(['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY', 'DESCRIPTIVE']);
 const extractionMethod = z.enum(['MANUAL', 'PDF_TEXT', 'OCR', 'AI']);
