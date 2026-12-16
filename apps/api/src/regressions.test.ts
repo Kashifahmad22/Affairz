@@ -161,7 +161,17 @@ describe('phase 0 regressions', () => {
     const mcq = await createQuestion(false, { correctLabel: undefined });
     const refused = await request(app).post(`/api/v1/admin/pyqs/${mcq.id}/publish`).set(asAdmin());
     expect(refused.status).toBe(409);
-    expect(refused.body.message ?? refused.body.error?.message).toBe('Add the answer key before publishing');
+    expect(refused.body.error.message).toBe('Add the answer key before publishing');
+    const patched = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ publicationStatus: 'PUBLISHED' });
+    expect(patched.status).toBe(409);
+    expect(patched.body.error.message).toBe('Add the answer key before publishing');
+    const stillDraft = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: mcq.id } });
+    expect(stillDraft.publicationStatus).toBe('DRAFT');
+    const created = await request(app).post('/api/v1/admin/pyqs').set(asAdmin()).send({ examinationId, year: 2096, paperName, questionEn: `Regression question ${suffix}`, options: [{ label: 'A', textEn: 'Option A' }], publicationStatus: 'PUBLISHED' });
+    expect(created.status).toBe(409);
+    expect(created.body.error.message).toBe('Add the answer key before publishing');
+    const withKey = await request(app).patch(`/api/v1/admin/pyqs/${mcq.id}`).set(asAdmin()).send({ options: [{ label: 'A', textEn: 'Option A' }, { label: 'B', textEn: 'Option B' }], correctLabel: 'B', publicationStatus: 'PUBLISHED' });
+    expect(withKey.status).toBe(200);
     const descriptive = await createQuestion(false, { format: 'DESCRIPTIVE', options: [], correctLabel: undefined });
     expect((await request(app).post(`/api/v1/admin/pyqs/${descriptive.id}/publish`).set(asAdmin())).status).toBe(200);
   });
