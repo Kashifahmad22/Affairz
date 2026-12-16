@@ -14,6 +14,7 @@ let adminToken = '';
 let studentToken = '';
 const newsIds: string[] = [];
 const questionIds: string[] = [];
+const sourceIds: string[] = [];
 
 const asAdmin = () => ({ Authorization: `Bearer ${adminToken}` });
 const asStudent = () => ({ Authorization: `Bearer ${studentToken}` });
@@ -48,6 +49,7 @@ describe('phase 0 regressions', () => {
   afterAll(async () => {
     await prisma.currentAffair.deleteMany({ where: { id: { in: newsIds } } });
     await prisma.pYQQuestion.deleteMany({ where: { id: { in: questionIds } } });
+    await prisma.source.deleteMany({ where: { id: { in: sourceIds } } });
     await prisma.pYQPaper.deleteMany({ where: { paperName } });
     await prisma.user.deleteMany({ where: { id: { in: [adminId, studentId] } } });
     await prisma.$disconnect();
@@ -106,6 +108,62 @@ describe('phase 0 regressions', () => {
     expect(response.status).toBe(400);
     const attempts = await request(app).get('/api/v1/practice/attempts').set(asStudent());
     for (const attempt of attempts.body.data) expect(attempt.pyqQuestion).not.toHaveProperty('correctOptionId');
+  });
+
+  it('never returns sourceText for summary-with-link sources', async () => {
+    const source = await request(app).post('/api/v1/admin/sources').set(asAdmin()).send({ name: `Synthetic source ${suffix}`, kind: 'NEWSPAPER_EDITORIAL' });
+    expect(source.status).toBe(201);
+    sourceIds.push(source.body.data.id);
+    const news = await createNews(true, { sourceId: source.body.data.id, sourceText: 'Synthetic private text' });
+    expect((await request(app).post('/api/v1/bookmarks').set(asStudent()).send({ type: 'news', id: news.id })).status).toBe(201);
+    const list = await request(app).get('/api/v1/news?pageSize=50');
+    const detail = await request(app).get(`/api/v1/news/${news.id}`);
+    const bookmarks = await request(app).get('/api/v1/bookmarks').set(asStudent());
+    for (const response of [list, detail, bookmarks]) {
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(response.body)).not.toContain('Synthetic private text');
+    }
+    expect(detail.body.data).not.toHaveProperty('fullText');
+    for (const key of ['sourceText', 'reviewedById', 'aiDrafted', 'retrievedAt', 'status', 'publicationStatus']) expect(detail.body.data).not.toHaveProperty(key);
+  });
+
+  it('returns fullText only for licensed sources', async () => {
+    const source = await request(app).post('/api/v1/admin/sources').set(asAdmin()).send({ name: `Synthetic licensed ${suffix}`, kind: 'NEWSPAPER_EDITORIAL', displayPolicy: 'FULL_TEXT_LICENSED' });
+    expect(source.status).toBe(201);
+    sourceIds.push(source.body.data.id);
+    const news = await createNews(true, { sourceId: source.body.data.id, sourceText: 'Synthetic private text' });
+    expect((await request(app).post('/api/v1/bookmarks').set(asStudent()).send({ type: 'news', id: news.id })).status).toBe(201);
+    const detail = await request(app).get(`/api/v1/news/${news.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.fullText).toBe('Synthetic private text');
+    const list = await request(app).get('/api/v1/news?pageSize=50');
+    const bookmarks = await request(app).get('/api/v1/bookmarks').set(asStudent());
+    for (const response of [list, bookmarks]) {
+      expect(JSON.stringify(response.body)).not.toContain('Synthetic private text');
+      expect(JSON.stringify(response.body)).not.toContain('sourceText');
+      expect(JSON.stringify(response.body)).not.toContain('fullText');
+    }
+  });
+
+  it('excludes descriptive questions from practice and shows marks', async () => {
+    const question = await createQuestion(true, { format: 'DESCRIPTIVE', options: [], correctLabel: undefined, marks: 8, wordLimit: 125 });
+    const detail = await request(app).get(`/api/v1/pyqs/${question.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.marks).toBe(8);
+    expect(detail.body.data.wordLimit).toBe(125);
+    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50');
+    expect(practice.body.data.some((item: { id: string }) => item.id === question.id)).toBe(false);
+    const attempt = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId: null });
+    expect(attempt.status).toBe(404);
+  });
+
+  it('refuses to publish a multiple-choice question without an answer key', async () => {
+    const mcq = await createQuestion(false, { correctLabel: undefined });
+    const refused = await request(app).post(`/api/v1/admin/pyqs/${mcq.id}/publish`).set(asAdmin());
+    expect(refused.status).toBe(409);
+    expect(refused.body.message ?? refused.body.error?.message).toBe('Add the answer key before publishing');
+    const descriptive = await createQuestion(false, { format: 'DESCRIPTIVE', options: [], correctLabel: undefined });
+    expect((await request(app).post(`/api/v1/admin/pyqs/${descriptive.id}/publish`).set(asAdmin())).status).toBe(200);
   });
 
   it('uses the current database role instead of the role inside the token', async () => {

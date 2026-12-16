@@ -5,6 +5,7 @@ import { requireAuth, type AuthRequest } from '../../middleware/auth';
 import { practicePyqSelect, publicPyqSelect, publishedPyqWhere } from '../../lib/publicProjections';
 
 const router = Router();
+const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' } } as const;
 const attempt = z.object({ pyqQuestionId: z.string().uuid(), selectedOptionId: z.string().uuid().nullable() });
 
 router.get('/questions', async (req, res, next) => {
@@ -12,8 +13,8 @@ router.get('/questions', async (req, res, next) => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 10, 1), 50);
     const [data, total] = await Promise.all([
-      prisma.pYQQuestion.findMany({ where: publishedPyqWhere, skip: (page - 1) * pageSize, take: pageSize, select: practicePyqSelect }),
-      prisma.pYQQuestion.count({ where: publishedPyqWhere }),
+      prisma.pYQQuestion.findMany({ where: practiceWhere, skip: (page - 1) * pageSize, take: pageSize, select: practicePyqSelect }),
+      prisma.pYQQuestion.count({ where: practiceWhere }),
     ]);
     res.json({ success: true, data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
   } catch (error) { next(error); }
@@ -22,7 +23,7 @@ router.get('/questions', async (req, res, next) => {
 router.post('/attempts', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const input = attempt.parse(req.body);
-    const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...publishedPyqWhere }, include: { options: { select: { id: true } } } });
+    const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...practiceWhere }, include: { options: { select: { id: true } } } });
     if (!question) return res.status(404).json({ success: false, error: { message: 'Practice question not found' } });
     if (input.selectedOptionId && !question.options.some((option) => option.id === input.selectedOptionId)) {
       return res.status(400).json({ success: false, error: { message: 'Selected option does not belong to this question' } });

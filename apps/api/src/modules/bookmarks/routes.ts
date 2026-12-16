@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { requireAuth, type AuthRequest } from '../../middleware/auth';
-import { publicPyqSelect, publishedNewsWhere, publishedPyqWhere } from '../../lib/publicProjections';
+import { publicNewsSelect, publicPyqSelect, publishedNewsWhere, publishedPyqWhere } from '../../lib/publicProjections';
 
 const router = Router();
 const body = z.object({ type: z.enum(['news', 'pyq']), id: z.string().uuid() });
@@ -13,7 +13,7 @@ router.get('/', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const userId = req.user!.id;
     const [news, pyqs] = await Promise.all([
-      prisma.currentAffairBookmark.findMany({ where: { userId, currentAffair: publishedNewsWhere }, orderBy: { createdAt: 'desc' }, include: { currentAffair: true } }),
+      prisma.currentAffairBookmark.findMany({ where: { userId, currentAffair: publishedNewsWhere }, orderBy: { createdAt: 'desc' }, include: { currentAffair: { select: publicNewsSelect } } }),
       prisma.userBookmark.findMany({ where: { userId, pyqQuestion: publishedPyqWhere }, orderBy: { createdAt: 'desc' }, include: { pyqQuestion: { select: publicPyqSelect } } }),
     ]);
     res.json({ success: true, data: { news, pyqs } });
