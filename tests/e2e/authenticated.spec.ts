@@ -8,7 +8,7 @@ function envValue(name: string) {
 }
 
 const adminEmail = envValue('ADMIN_EMAIL'); const adminPassword = envValue('ADMIN_PASSWORD'); const stamp = Date.now(); const sourceName = `E2E Source ${stamp}`; const articleTitle = `E2E Affairs ${stamp}`; const editedTitle = `${articleTitle} Edited`; const pyqText = `E2E PYQ ${stamp}`; const editedPyqText = `${pyqText} Edited`; const studentEmail = `e2e.student.${stamp}@example.test`; const studentPassword = 'E2eStudentPassword123!';
-let adminToken = ''; let studentToken = ''; let articleId = ''; let pyqId = '';
+let adminToken = ''; let studentToken = ''; let articleId = ''; let pyqId = ''; const importedQuestionIds: string[] = [];
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login'); await page.getByPlaceholder('Email').fill(email); await page.getByPlaceholder('Password').fill(password); await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForURL((url) => url.pathname === '/' || url.pathname === '/admin'); await page.waitForFunction(() => Boolean(localStorage.getItem('affairz_token')));
@@ -24,6 +24,7 @@ test.describe.serial('authenticated Affairz workflows', () => {
   test.afterAll(async ({ baseURL }) => {
     if (!adminToken) return; const api: APIRequestContext = await request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } });
     if (articleId && pyqId) await api.delete(`/api/v1/admin/news/${articleId}/mappings/${pyqId}`).catch(() => undefined);
+    for (const id of importedQuestionIds) await api.delete(`/api/v1/admin/pyqs/${id}`).catch(() => undefined);
     await api.dispose();
   });
 
@@ -42,5 +43,17 @@ test.describe.serial('authenticated Affairz workflows', () => {
     const api = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); const exams = await (await api.get('/api/v1/catalog/examinations')).json(); await api.post(`/api/v1/admin/news/${articleId}/mappings`, { data: { pyqQuestionId: pyqId, examinationId: exams.data[0].id, relevanceNote: 'E2E relevance.', relevanceStrength: 'HIGH' } }); await api.dispose();
     await login(page, studentEmail, studentPassword); await page.goto('/news'); await page.getByPlaceholder('Search verified articles').fill(editedTitle); await page.getByText(editedTitle).click(); await expect(page.getByText('Related PYQs')).toBeVisible(); const original = page.getByRole('link', { name: `Read the original at ${sourceName}` }); await expect(original).toHaveAttribute('href', 'https://example.test/original'); await expect(original).toHaveAttribute('rel', 'noopener noreferrer'); await expect(original).toHaveAttribute('target', '_blank'); await page.getByRole('button', { name: 'Save article' }).click(); await page.reload(); await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible(); await page.getByText(editedPyqText).click(); await expect(page.getByRole('heading', { name: editedPyqText })).toBeVisible(); await page.getByRole('button', { name: 'Save PYQ' }).click(); await page.goto('/practice'); await expect(page.getByText(/Practice \/ /)).toBeVisible(); await page.getByRole('button', { name: /A\./ }).first().click(); await page.getByRole('button', { name: 'Submit answer' }).click(); await expect(page.getByText(/Correct|Not quite/)).toBeVisible(); await page.reload(); await expect(page.getByText('Recent attempts')).toBeVisible(); await page.goto('/profile'); await expect(page.getByText(editedTitle)).toBeVisible(); await expect(page.getByText(editedPyqText)).toBeVisible(); await page.getByRole('button', { name: 'Sign out' }).click(); await page.goto('/profile'); await expect(page.getByText('Sign in to view your saved items.')).toBeVisible(); await page.goto('/admin'); await expect(page).toHaveURL(/\/login$/);
     const unauth = await request.newContext({ baseURL: 'http://127.0.0.1:4000' }); const response = await unauth.get('/api/v1/admin/dashboard'); expect(response.status()).toBe(401); await unauth.dispose();
+  });
+  test('admin imports and approves a synthetic PYQ', async ({ page }) => {
+    const subjectName = `Synthetic E2E Subject ${stamp}`; const seed = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); expect((await seed.post('/api/v1/admin/subjects', { data: { nameEn: subjectName } })).ok()).toBeTruthy(); await seed.dispose();
+    await login(page, adminEmail!, adminPassword!); await page.getByRole('button', { name: 'Review queue' }).click();
+    await page.getByLabel('Import file').setInputFiles(path.resolve(process.cwd(), 'tests/e2e/fixtures/synthetic-pyq-import.json')); await expect(page.getByText('Import staged')).toBeVisible();
+    const first = page.locator('[data-testid="import-item"]').filter({ hasText: 'Synthetic E2E question one' }); await expect(first.getByText('PDF_TEXT')).toBeVisible(); await expect(first.getByText('93%')).toBeVisible();
+    await first.getByRole('button', { name: 'Approve' }).click(); await expect(first.getByText('Subject is required')).toBeVisible();
+    await first.getByLabel('Subject').selectOption({ label: subjectName }); await first.getByRole('button', { name: 'Approve' }).click(); await expect(first.getByText('Approved', { exact: true })).toBeVisible();
+    const second = page.locator('[data-testid="import-item"]').nth(1);
+    await second.getByLabel('Subject').selectOption({ label: subjectName }); await second.getByRole('button', { name: 'Approve' }).click(); await expect(second.getByText('English text is required')).toBeVisible();
+    await second.getByLabel('Question English').fill('Synthetic E2E question two translated.'); await second.getByRole('button', { name: 'Approve' }).click(); await expect(second.getByText('Approved', { exact: true })).toBeVisible();
+    const api = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); const found = await (await api.get('/api/v1/admin/pyqs?search=Synthetic%20E2E%20question')).json(); for (const q of found.data) importedQuestionIds.push(q.id); await api.dispose();
   });
 });
