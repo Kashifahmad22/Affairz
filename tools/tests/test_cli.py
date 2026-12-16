@@ -177,3 +177,40 @@ def test_eval_linking_without_judgments_fails_and_posts_nothing(monkeypatch):
     result = runner.invoke(cli.app, ["eval", "linking"])
     assert result.exit_code == 1 and "no judgments yet" in result.output.lower()
     assert all(c.method == "GET" for c in calls)
+
+
+def test_eval_backtest_with_undated_target_question_runs_cleanly(monkeypatch):
+    payload = _export_payload()
+    payload["data"]["questions"][1]["heldOn"] = None
+    calls = _patch_transport(monkeypatch, lambda r: httpx.Response(200, json=payload) if r.method == "GET" else httpx.Response(201, json={"success": True, "data": {"id": "run-2"}}))
+    result = runner.invoke(cli.app, ["eval", "backtest", "--stage", "PRELIMS", "--year", "2024", "--method", "bm25"])
+    assert result.exit_code == 0 and "Traceback" not in result.output
+    row = json.loads([c for c in calls if c.method == "POST"][0].content)["metrics"]["years"][0]
+    assert row["status"] == "untestable" and "no exam date recorded" in row["reason"]
+
+
+def test_eval_unexpected_export_shape_fails_cleanly(monkeypatch):
+    payload = _export_payload()
+    payload["data"]["articles"][0]["publishedAt"] = None
+    _patch_transport(monkeypatch, lambda r: httpx.Response(200, json=payload))
+    result = runner.invoke(cli.app, ["eval", "backtest", "--stage", "PRELIMS", "--year", "2024", "--method", "bm25", "--dry-run"])
+    assert result.exit_code == 1 and "Traceback" not in result.output and "Evaluation failed" in result.output
+    assert not isinstance(result.exception, AttributeError)
+
+
+def test_from_csv_uppercases_stage_and_mains_defaults_to_descriptive(tmp_path):
+    out = tmp_path / "o.json"
+    args = ["pyq", "from-csv", str(_csv(tmp_path, "1,,,Synthetic mains q,,,,,,,,,,,15,250\n")), "--year", "2024", "--stage", "mains", "--paper-code", "GS-M1", "--held-on", "2024-01-01", "-o", str(out)]
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 0, result.output
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert doc["paper"]["stage"] == "MAINS" and doc["items"][0]["format"] == "DESCRIPTIVE"
+
+
+def test_from_csv_mains_with_options_or_answer_fails_with_row_errors(tmp_path):
+    out = tmp_path / "o.json"
+    body = "1,,,Synthetic q,,A1,,B1,,,,,,B,,\n2,,SINGLE_CORRECT,Synthetic q2,,,,,,,,,,,,\n"
+    args = ["pyq", "from-csv", str(_csv(tmp_path, body)), "--year", "2024", "--stage", "MAINS", "--paper-code", "GS-M1", "--held-on", "2024-01-01", "-o", str(out), "--answer-key-kind", "FINAL"]
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 1 and not out.exists()
+    assert "row 2" in result.output and "option" in result.output and "answer" in result.output and "row 3 (format)" in result.output

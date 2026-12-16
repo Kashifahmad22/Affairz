@@ -138,3 +138,20 @@ def test_frequency_degenerate_subjects_flagged():
     assert row["candidatesWithSubject"] == 1 and "note" in row
     ok = run_backtest(_export(_articles(20)), 2024, "PRELIMS", "frequency").row
     assert ok["candidatesWithSubject"] == 20 and "note" not in ok
+
+
+def test_backtest_null_held_on_in_target_year_is_untestable_without_scores():
+    qs = [_q("H1", 2023, "S1"), _q("T1", 2024, "S2", held=None), _q("T2", 2024, "S2", held=None)]
+    row = run_backtest(_export(_articles(30), questions=qs), 2024, "PRELIMS", "bm25").row
+    assert row["status"] == "untestable"
+    assert row["reason"] == "no exam date recorded for 2 question(s)"
+    assert "precision@5" not in row and "auc" not in row
+
+
+def test_backtest_drops_null_held_on_questions_and_counts_them():
+    qs = [_q("H1", 2023, "S1"), _q("T1", 2024, "S2"), _q("T2", 2024, "S2", held=None)]
+    result = run_backtest(_export(_articles(20), questions=qs), 2024, "PRELIMS", "bm25")
+    assert result.row["status"] == "ok"
+    assert result.row["questionsWithoutDate"] == 1
+    clean = run_backtest(_export(_articles(20)), 2024, "PRELIMS", "bm25")
+    assert "questionsWithoutDate" not in clean.row

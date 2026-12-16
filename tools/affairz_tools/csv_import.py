@@ -25,6 +25,7 @@ def pyq_csv_to_document(csv_path: Path, paper: dict) -> dict:
     """
     errors: list[str] = []
     items = []
+    mains = str(paper.get("stage", "")).upper() == "MAINS"
     any_answer = False
     with Path(csv_path).open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -43,7 +44,9 @@ def pyq_csv_to_document(csv_path: Path, paper: dict) -> dict:
                     item[field] = int(raw)
                 except ValueError:
                     errors.append(f"row {line} ({key}): not a whole number: {raw!r}")
-            item["format"] = _text(row, "format").upper() or "SINGLE_CORRECT"
+            item["format"] = _text(row, "format").upper() or ("DESCRIPTIVE" if mains else "SINGLE_CORRECT")
+            if mains and item["format"] != "DESCRIPTIVE":
+                errors.append(f"row {line} (format): Mains questions must be DESCRIPTIVE")
             for key, field in (("question_en", "questionEn"), ("question_hi", "questionHi")):
                 if _text(row, key):
                     item[field] = _text(row, key)
@@ -58,9 +61,14 @@ def pyq_csv_to_document(csv_path: Path, paper: dict) -> dict:
                 if hi:
                     option["textHi"] = hi
                 options.append(option)
-            if options:
+            if mains and options:
+                errors.append(f"row {line} (option columns): Mains questions are descriptive and cannot have options")
+            elif options:
                 item["options"] = options
             answer = _text(row, "answer").upper()
+            if mains and answer:
+                errors.append(f"row {line} (answer): Mains questions are descriptive and cannot have an answer")
+                answer = ""
             if answer:
                 item["answerLabel"] = answer
                 any_answer = True

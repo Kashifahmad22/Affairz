@@ -33,24 +33,32 @@ class BacktestResult:
     misses: list[dict] = field(default_factory=list)
 
 
-def _untestable(year: int, stage: str, method: str, reason: str, candidates: int = 0) -> BacktestResult:
-    return BacktestResult(year, stage, method, {"year": year, "stage": stage, "status": "untestable", "reason": reason, "candidates": candidates})
+def _untestable(year: int, stage: str, method: str, reason: str, candidates: int = 0, undated: int = 0) -> BacktestResult:
+    row = {"year": year, "stage": stage, "status": "untestable", "reason": reason, "candidates": candidates}
+    if undated:
+        row["questionsWithoutDate"] = undated
+    return BacktestResult(year, stage, method, row)
 
 
 def run_backtest(export: dict, year: int, stage: str, method: Literal["bm25", "frequency"]) -> BacktestResult:
     questions = [q for q in export["questions"] if q["stage"] == stage]
-    target = [q for q in questions if q["year"] == year]
+    year_questions = [q for q in questions if q["year"] == year]
+    # Hand-entered papers may have no heldOn; without it a question cannot anchor a window.
+    target = [q for q in year_questions if q.get("heldOn")]
+    undated = len(year_questions) - len(target)
     history = [q for q in questions if q["year"] < year]
-    if not target:
+    if not year_questions:
         return _untestable(year, stage, method, f"no {stage} questions for {year}")
+    if not target:
+        return _untestable(year, stage, method, f"no exam date recorded for {undated} question(s)", undated=undated)
     # Ruling R3: the earliest heldOn among that year's questions of this stage anchors the window.
     held_on = min(parse_when(q["heldOn"]) for q in target)
     start = held_on - timedelta(days=WINDOW_DAYS)
     candidates = [a for a in export["articles"] if start <= parse_when(a["publishedAt"]) < held_on]
     if len(candidates) < MIN_CANDIDATES:
-        return _untestable(year, stage, method, f"only {len(candidates)} editorials before the exam", len(candidates))
+        return _untestable(year, stage, method, f"only {len(candidates)} editorials before the exam", len(candidates), undated)
     if not history:
-        return _untestable(year, stage, method, f"no {stage} questions before {year} to learn from", len(candidates))
+        return _untestable(year, stage, method, f"no {stage} questions before {year} to learn from", len(candidates), undated)
 
     if method == "bm25":
         index = Bm25Index({q["id"]: question_text(q) for q in history}, K1, B)
@@ -81,6 +89,8 @@ def run_backtest(export: dict, year: int, stage: str, method: Literal["bm25", "f
     published = {a["id"]: parse_when(a["publishedAt"]).timestamp() for a in candidates}
     ranked = sorted(scores, key=lambda aid: (-scores[aid], -published[aid], aid))
     row: dict = {"year": year, "stage": stage, "status": "ok", "candidates": len(candidates), "positives": len(positives)}
+    if undated:
+        row["questionsWithoutDate"] = undated
     for k in CUTOFFS:
         row[f"precision@{k}"] = precision_at_k(ranked, positives, k)
     reachable = set().union(*(links[aid] for aid in positives)) if positives else set()

@@ -39,6 +39,7 @@ def test_semantic_rules_mirror_api():
     assert validate_document(_doc(options=two)) == ["items.0.questionEn: questionEn or questionHi is required"]
     assert validate_document(_doc(questionHi="सिंथेटिक", options=two)) == []
     desc = _doc(questionEn="Synthetic", format="DESCRIPTIVE", options=two, answerLabel="A")
+    desc["paper"]["stage"] = "MAINS"
     assert sorted(e.split(":")[0] for e in validate_document(desc)) == ["items.0.answerLabel", "items.0.options"]
 
 
@@ -100,3 +101,13 @@ def test_csv_normalises_answer_and_format_and_requires_kind(tmp_path: Path):
         pyq_csv_to_document(p, dict(PAPER))
     item = pyq_csv_to_document(p, dict(PAPER, answerKeyKind="FINAL"))["items"][0]
     assert item["answerLabel"] == "B" and item["format"] == "SINGLE_CORRECT"
+
+
+def test_semantic_rule_mains_must_be_descriptive_and_prelims_cannot_be():
+    mains = _doc(questionEn="Synthetic", options=[{"label": "A"}, {"label": "B"}])
+    mains["paper"]["stage"] = "MAINS"
+    assert validate_document(mains) == ["items.0.format: Mains questions must be DESCRIPTIVE"]
+    mains["items"][0].update(format="DESCRIPTIVE", options=[])
+    assert validate_document(mains) == []
+    prelims = _doc(questionEn="Synthetic", format="DESCRIPTIVE")
+    assert validate_document(prelims) == ["items.0.format: Prelims questions cannot be DESCRIPTIVE"]

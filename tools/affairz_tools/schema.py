@@ -43,11 +43,16 @@ def validate_document(doc: dict) -> list[str]:
 def _semantic_pyq_errors(doc: dict) -> list[str]:
     """Mirror the API's pyqItemSchema.superRefine rules (apps/api/src/modules/imports/format.ts)."""
     errors: list[str] = []
+    stage = doc["paper"]["stage"]
     for index, item in enumerate(doc["items"]):
         at = f"items.{index}"
         if not (item.get("questionEn") or "").strip() and not (item.get("questionHi") or "").strip():
             errors.append(f"{at}.questionEn: questionEn or questionHi is required")
         options = item.get("options") or []
+        if stage == "MAINS" and item["format"] != "DESCRIPTIVE":
+            errors.append(f"{at}.format: Mains questions must be DESCRIPTIVE")
+        elif stage == "PRELIMS" and item["format"] == "DESCRIPTIVE":
+            errors.append(f"{at}.format: Prelims questions cannot be DESCRIPTIVE")
         if item["format"] == "DESCRIPTIVE":
             if options:
                 errors.append(f"{at}.options: Descriptive questions cannot have options")

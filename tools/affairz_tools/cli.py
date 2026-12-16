@@ -78,7 +78,7 @@ def from_csv(
     out: Path = typer.Option(..., "-o", "--out"),
 ) -> None:
     """Convert a PYQ CSV to an import document."""
-    kind = answer_key_kind.upper()
+    kind, stage = answer_key_kind.upper(), stage.upper()
     if kind not in ANSWER_KEY_KINDS:
         raise _fail(f"--answer-key-kind must be one of {', '.join(ANSWER_KEY_KINDS)}")
     paper = {"year": year, "stage": stage, "paperCode": paper_code, "heldOn": held_on, "answerKeyKind": kind}
@@ -298,7 +298,7 @@ def _fetch_and_post(run_fn, dry_run: bool) -> None:
         raise _fail(f"Evaluation failed: {error}")
     except httpx.HTTPError as error:
         raise _fail(f"Cannot reach the API: {type(error).__name__}")
-    except (KeyError, TypeError, ValueError) as error:
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise _fail(f"Evaluation failed: unexpected data ({type(error).__name__}: {error})")
     typer.echo(f"Run: {run_id}")
 
