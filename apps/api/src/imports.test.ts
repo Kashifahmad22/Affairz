@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { prisma } from './lib/prisma';
 import { app } from './server';
+import { approveItem } from './modules/imports/approve';
 import { contentHash } from './modules/imports/contentHash';
 import { importJsonSchema } from './modules/imports/format';
 
@@ -178,12 +179,40 @@ describe('import format and staging', () => {
     expect(stored.reviewedById).toBe(adminId);
   });
 
-  it('approving twice returns 409 and creates one record', async () => {
+  it('approving twice returns 409 and creates one record (row lock holds the second approval)', async () => {
     const text = `Synthetic double ${uniq()}`;
     const [item] = await stage(pyqDoc([pyqItem({ questionEn: text })]));
-    const results = await Promise.all([approve(item.id, { subjectId }), approve(item.id, { subjectId })]);
-    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let locked: () => void = () => undefined;
+    const lockTaken = new Promise<void>((resolve) => { locked = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ImportItem" WHERE "id" = ${item.id}::uuid FOR UPDATE`;
+      locked();
+      await held;
+    });
+    await lockTaken;
+    const settled: string[] = [];
+    const first = approveItem(item.id, adminId, { subjectId }).then(() => { settled.push('ok'); return 200; }, (error: { statusCode?: number }) => { settled.push('err'); return error.statusCode; });
+    const second = approveItem(item.id, adminId, { subjectId }).then(() => { settled.push('ok'); return 200; }, (error: { statusCode?: number }) => { settled.push('err'); return error.statusCode; });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(settled).toEqual([]);
+    release();
+    await holder;
+    expect([await first, await second].sort()).toEqual([200, 409]);
     expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(text) } })).toBe(1);
+  });
+
+  it('a failure after the paper and question are written leaves nothing behind', async () => {
+    const tag = uniq();
+    const doc = pyqDoc([pyqItem({ questionEn: `Synthetic rollback ${tag}` })]) as { paper: Record<string, unknown> };
+    doc.paper.paperCode = `SYN-${tag}`;
+    const [item] = await stage(doc);
+    const response = await approve(item.id, { subjectId, topicId: '00000000-0000-4000-8000-000000000000' });
+    expect(response.status).toBe(400);
+    expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(`Synthetic rollback ${tag}`) } })).toBe(0);
+    expect(await prisma.pYQPaper.count({ where: { paperName: `Prelims SYN-${tag}` } })).toBe(0);
+    expect((await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('PENDING');
   });
 
   it('a Hindi-only item cannot be approved until English text is supplied', async () => {
@@ -197,6 +226,7 @@ describe('import format and staging', () => {
     const question = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: ok.body.data.recordId }, include: { paper: true } });
     expect(question.questionEn).toBe(`Synthetic English ${tag}`);
     expect(question.paper.stage).toBe('PRELIMS');
+    expect(question.originalLanguage).toBe('HI');
   });
 
   it('approval requires a subject', async () => {
@@ -224,8 +254,15 @@ describe('import format and staging', () => {
     expect(record.reviewedById).toBe(adminId);
     expect(record.examinations.map((row) => row.examinationId)).toEqual([examinationId]);
     expect(record.subjects.map((row) => row.subjectId)).toEqual([subjectId]);
-    const news = await request(app).get('/api/v1/current-affairs').set(asStudent());
-    expect(JSON.stringify(news.body)).not.toContain(`Synthetic private text ${tag}`);
+    expect(record.sourceText).toBe(`Synthetic private text ${tag}`);
+    expect((await request(app).post(`/api/v1/admin/news/${record.id}/publish`).set(asAdmin())).status).toBe(200);
+    const list = await request(app).get('/api/v1/news?limit=100').set(asStudent());
+    expect(list.status).toBe(200);
+    expect(list.body.data.some((row: { id: string }) => row.id === record.id)).toBe(true);
+    const detail = await request(app).get(`/api/v1/news/${record.id}`).set(asStudent());
+    expect(detail.status).toBe(200);
+    expect(JSON.stringify(list.body)).not.toContain(`Synthetic private text ${tag}`);
+    expect(JSON.stringify(detail.body)).not.toContain(`Synthetic private text ${tag}`);
   });
 
   it('reject records the note and blocks later approval (409)', async () => {

@@ -43,10 +43,11 @@ export async function approveItem(itemId: string, reviewerId: string, input: App
     const isPyq = context.kind === 'PYQ';
     const itemSchema = isPyq ? pyqItemSchema : articleItemSchema;
     const { [CONTEXT_KEY]: _ignored, ...storedItem } = stored;
+    const storedHasEnglish = isPyq && Boolean((storedItem as { questionEn?: string }).questionEn?.trim());
     const payload = itemSchema.parse(input.payload ?? storedItem);
     const now = new Date();
     const recordId = isPyq
-      ? await createQuestion(tx, context, payload as PyqItem, input, reviewerId, now)
+      ? await createQuestion(tx, context, payload as PyqItem, input, reviewerId, now, storedHasEnglish ? 'EN' : 'HI')
       : await createArticle(tx, context, payload as ArticleItem, input, reviewerId, now);
     await tx.importItem.update({
       where: { id: itemId },
@@ -64,7 +65,7 @@ export async function rejectItem(itemId: string, reviewerId: string, note: strin
   });
 }
 
-async function createQuestion(tx: Prisma.TransactionClient, context: Extract<ItemContext, { kind: 'PYQ' }>, item: PyqItem, input: ApproveInput, reviewerId: string, now: Date): Promise<string> {
+async function createQuestion(tx: Prisma.TransactionClient, context: Extract<ItemContext, { kind: 'PYQ' }>, item: PyqItem, input: ApproveInput, reviewerId: string, now: Date, originalLanguage: 'EN' | 'HI'): Promise<string> {
   if (!input.subjectId) throw new ImportError('Subject is required');
   const questionEn = item.questionEn?.trim();
   if (!questionEn) throw new ImportError('English text is required');
@@ -95,7 +96,7 @@ async function createQuestion(tx: Prisma.TransactionClient, context: Extract<Ite
       subjectId: input.subjectId,
       topicId: input.topicId,
       questionNumber: item.questionNumber,
-      originalLanguage: item.questionEn?.trim() ? 'EN' : 'HI',
+      originalLanguage,
       format: item.format,
       structuredData: item.structuredData === undefined ? undefined : (item.structuredData as Prisma.InputJsonValue),
       questionEn,
