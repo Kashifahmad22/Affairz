@@ -173,3 +173,25 @@ The recommended next milestone is the Affairz Intelligence Engine. Do not begin 
 6. Introduce RAG after retrieval quality can be measured and reviewed.
 
 The evaluation set, provenance, relevance labels, and failure analysis should be treated as first-class deliverables of Day 2.
+
+## Phase 1 status: Intelligence Engine foundation
+
+Built (branch `claude/admiring-wozniak-19rjx7`, tasks 1-14): `Source` tracking and provenance fields; one new migration (`phase1_intelligence_foundation`); a versioned import format; an admin review queue (approve/reject creates `VERIFIED` + `DRAFT` records); admin Sources, Review queue and Evaluation desks; mains (`DESCRIPTIVE`) questions that are never practised; the Python toolkit in `tools/` (see `tools/README.md`) with `affairz import`, `pyq from-csv`, `pyq extract` (`--series`, `--no-ocr`, `--extractor ai`, `--max-pages`), `article draft`, `eval linking` and `eval backtest` (both with `--dry-run`); and stored evaluation runs. Design: `docs/superpowers/specs/2026-12-16-intelligence-engine-phase-1-design.md`.
+
+Guards: blank-option questions and articles with the placeholder text `TODO: write summary` cannot be approved; provenance is server-authoritative; AI output is always marked and reviewed. Decision: no student-facing score until it beats the baselines.
+
+Not verified: live Gemini calls, real OCR (Tesseract/Poppler not installed in the sandbox), real UPPSC PDF layouts, and `affairz import` against a live API from the toolkit. Known limitations (partial blank options approvable, Hindi option labels unsupported, miss truncation keeps worst-ranked misses across years, etc.) are listed in `tools/README.md`.
+
+Model routing: the repo has a lowercase `claude.md` containing the owner's Model Routing Protocol. Do not rename it.
+
+## Roadmap (owner-confirmed direction)
+
+The product goal is to fetch daily current affairs from owner-provided sources and offer PYQ-based questions, MCQs, quizzes, flash notes, summaries and more. Phase 1 is only the foundation: daily fetching, MCQ/quiz generation and flash notes are **not** in Phase 1. When built they must be AI-marked, human-reviewed and never presented as real PYQs. Suggested order:
+
+1. Load real data and read the baseline measurements.
+2. Daily ingest pipeline for owner-provided sources.
+3. Question generation (AI-marked, reviewed).
+4. Flash notes and summaries.
+5. Embeddings/RAG and a predictability signal, compared against the Phase 1 baselines.
+
+See `docs/DEVELOPMENT_ROADMAP.md`. The earlier Day 2 starting-point list above still applies: do not begin with embeddings before real data is loaded and measured.
