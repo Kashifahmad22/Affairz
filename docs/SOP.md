@@ -37,7 +37,7 @@ Setup: `python -m venv tools/.venv && tools/.venv/bin/pip install -e "tools[dev]
 
 ## 3. SOP-1 — Onboard a source [RUNS TODAY]
 
-Do this once per source, before any of its content is used.
+Do this once per source, before any of its content is used. Assign a tier (see `docs/SOURCES_RESEARCH.md` §3): **A** open/reusable, **B** licensed, **C** restricted. For Tier C sources (The Hindu, institutes, newspapers without a licence) do **not** upload their text or send it to the AI: the owner writes an own-words note with the link and facts, and that note is what enters the system.
 
 1. Owner records: name, kind, URL, and the **permitted use** — link only, summary with link, or full text licensed (evidence: licence/permission or terms reviewed).
 2. Admin → **Sources** desk: create the source with that display policy. Do not set "full text licensed" without written permission.

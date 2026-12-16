@@ -43,6 +43,8 @@ Exams: **UPPCS first** (Prelims GS and Mains). "State Board PCS" (other state co
 
 ## 5. Content sources and rights (must be settled before launch)
 
+> Update 2026-12-16: see `docs/SOURCES_RESEARCH.md` — every coaching-site terms page we could read forbids copying/re-posting without permission; only PIB and Publications Division explicitly allow reuse with attribution. The MVP backbone is therefore open government sources plus the owner's own-words editorial notes; restricted text is not uploaded or sent to AI.
+
 - Sources are **owner-provided** (the owner supplies the editorials and the list of institute/newspaper sources). The repository already models this: a `Source` has a display policy — **link only**, **summary with link**, or **full text licensed** — and the original link is always shown to the student.
 - Institute magazines and newspaper editorials are **copyrighted**. Default policy: we store the source text privately, show our **own short summary plus a link to the original**, and show full text only for sources the owner has a licence/permission for. This is already enforced by the API (the private text never reaches students unless the source is `FULL_TEXT_LICENSED`).
 - **Open item for the owner:** written permission or a licence for each institute source, and whether automated fetching of each site is permitted by its terms. Where it is not, content enters through the owner uploading it (PDF/text/URL) rather than a crawler.
@@ -179,8 +181,8 @@ Steps 3 and 2 can run in parallel once step 1 data exists.
 ## 15. Decisions needed from the owner
 
 1. Source list and, for each, the permitted use (link-only / summary+link / full text licensed) and whether automated fetching is allowed.
-2. Who reviews daily content, how many hours per day, and the publish deadline.
-3. Languages at launch: bilingual from day one, or English first with Hindi added?
+2. ~~Who reviews daily content~~ — **decided: the owner reviews and publishes daily** (deadline set by the owner).
+3. ~~Languages~~ — **decided: English first, Hindi integrated after.**
 4. Is the daily target volume in §10 right?
 5. Are "economic / political / geographical" the right tag set, or should we add others after seeing the data (environment, science & tech, social, international)?
 6. Hosting and budget for AI usage per day.
