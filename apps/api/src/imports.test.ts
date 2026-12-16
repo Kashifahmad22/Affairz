@@ -89,6 +89,12 @@ describe('import format and staging', () => {
     expect(ok.status).toBe(201);
   });
 
+  it('rejects an article import whose originalUrl is not http(s)', async () => {
+    const article = { headlineEn: `Synthetic headline ${suffix}`, summaryEn: 's', contentEn: 'c', contentKind: 'EDITORIAL', originalUrl: 'javascript:alert(1)', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', aiDrafted: false };
+    const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [article] });
+    expect(response.status).toBe(400);
+  });
+
   it('flags an item whose text matches an existing question', async () => {
     const text = `Synthetic duplicate question ${suffix}`;
     const paper = await prisma.pYQPaper.create({ data: { examinationId, year: 2091, paperName: `Synthetic Paper ${suffix}` } });

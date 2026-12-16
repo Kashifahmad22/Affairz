@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { httpUrl } from '../../lib/httpUrl';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 
 const hex64 = z.string().regex(/^[a-f0-9]{64}$/);
@@ -46,7 +47,7 @@ export const articleItemSchema = z.object({
   contentHi: z.string().optional(),
   importantFacts: z.array(z.string()).optional(),
   contentKind,
-  originalUrl: z.string().url(),
+  originalUrl: httpUrl,
   publishedAt: isoDateTime,
   retrievedAt: isoDateTime,
   sourceText: z.string().optional(),
@@ -71,7 +72,7 @@ export const pyqDocumentSchema = z.object({
     paperCode: z.string().min(1),
     heldOn: isoDate,
     bookletSeries: z.string().optional(),
-    officialUrl: z.string().url().optional(),
+    officialUrl: httpUrl.optional(),
     answerKeyKind: z.enum(['PROVISIONAL', 'FINAL', 'NONE']),
     answerKeySha256: hex64.optional(),
   }),

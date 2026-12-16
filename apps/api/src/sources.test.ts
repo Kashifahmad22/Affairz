@@ -64,4 +64,12 @@ describe('sources admin API', () => {
     newsIds.push(created.body.data.id);
     expect(created.body.data).toMatchObject({ sourceName: name('News'), sourceId, originalUrl: 'https://example.com/a', contentKind: 'EDITORIAL' });
   });
+
+  it('rejects non-http(s) URLs on sources and articles', async () => {
+    const bad = 'javascript:alert(1)';
+    expect((await request(app).post('/api/v1/admin/sources').set(asAdmin()).send({ name: name('BadUrl'), kind: 'OTHER', homepageUrl: bad })).status).toBe(400);
+    const article = { headlineEn: `Synthetic bad url ${suffix}`, summaryEn: 's', contentEn: 'c', sourceName: name('BadUrl'), publishedAt: '2090-01-01T00:00:00Z' };
+    expect((await request(app).post('/api/v1/admin/news').set(asAdmin()).send({ ...article, sourceUrl: bad })).status).toBe(400);
+    expect((await request(app).post('/api/v1/admin/news').set(asAdmin()).send({ ...article, originalUrl: bad })).status).toBe(400);
+  });
 });

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { httpUrl } from '../../lib/httpUrl';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 
@@ -10,8 +11,8 @@ const articleSchema = z.object({
   summaryEn: z.string().min(1), summaryHi: z.string().optional().nullable(),
   contentEn: z.string().min(1), contentHi: z.string().optional().nullable(),
   importantFacts: z.array(z.string()).optional().nullable(), category: z.string().max(100).optional().nullable(),
-  sourceName: z.string().min(1).max(200).optional(), sourceUrl: z.string().url().optional().nullable(),
-  sourceId: z.string().uuid().optional().nullable(), originalUrl: z.string().url().optional().nullable(),
+  sourceName: z.string().min(1).max(200).optional(), sourceUrl: httpUrl.optional().nullable(),
+  sourceId: z.string().uuid().optional().nullable(), originalUrl: httpUrl.optional().nullable(),
   contentKind: z.enum(['EDITORIAL', 'NEWS', 'EXPLAINER']).optional(), sourceText: z.string().optional().nullable(),
   publishedAt: z.coerce.date(), status: z.enum(['DRAFT', 'PENDING_REVIEW', 'VERIFIED', 'REJECTED']).optional(),
   publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),

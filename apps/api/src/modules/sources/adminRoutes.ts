@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { httpUrl } from '../../lib/httpUrl';
 import { prisma } from '../../lib/prisma';
 
 const router = Router();
@@ -7,7 +8,7 @@ const id = z.string().uuid();
 const sourceSchema = z.object({
   name: z.string().trim().min(1).max(200),
   kind: z.enum(['NEWSPAPER_EDITORIAL', 'NEWS_REPORT', 'GOVERNMENT', 'MAGAZINE', 'OFFICIAL_COMMISSION', 'OTHER']),
-  homepageUrl: z.string().url().optional().nullable(),
+  homepageUrl: httpUrl.optional().nullable(),
   language: z.enum(['EN', 'HI']).optional(),
   displayPolicy: z.enum(['SUMMARY_WITH_LINK', 'FULL_TEXT_LICENSED']).optional(),
 });
