@@ -1,0 +1,340 @@
+{
+  "$ref": "#/definitions/ImportDocumentV1",
+  "definitions": {
+    "ImportDocumentV1": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "formatVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "file": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "name",
+                "sha256"
+              ],
+              "additionalProperties": false
+            },
+            "kind": {
+              "type": "string",
+              "const": "PYQ"
+            },
+            "paper": {
+              "type": "object",
+              "properties": {
+                "examCode": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "UPPCS"
+                },
+                "year": {
+                  "type": "integer",
+                  "minimum": 1990,
+                  "maximum": 2100
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "PRELIMS",
+                    "MAINS"
+                  ]
+                },
+                "paperCode": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "heldOn": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "bookletSeries": {
+                  "type": "string"
+                },
+                "officialUrl": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "answerKeyKind": {
+                  "type": "string",
+                  "enum": [
+                    "PROVISIONAL",
+                    "FINAL",
+                    "NONE"
+                  ]
+                },
+                "answerKeySha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "year",
+                "stage",
+                "paperCode",
+                "heldOn",
+                "answerKeyKind"
+              ],
+              "additionalProperties": false
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "questionNumber": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "pageNumber": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "questionEn": {
+                    "type": "string"
+                  },
+                  "questionHi": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "SINGLE_CORRECT",
+                      "MULTIPLE_STATEMENTS",
+                      "ASSERTION_REASON",
+                      "MATCH_FOLLOWING",
+                      "CHRONOLOGY",
+                      "DESCRIPTIVE"
+                    ]
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 3
+                        },
+                        "textEn": {
+                          "type": "string"
+                        },
+                        "textHi": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "default": []
+                  },
+                  "answerLabel": {
+                    "type": "string"
+                  },
+                  "structuredData": {},
+                  "marks": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "wordLimit": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "extractionMethod": {
+                    "type": "string",
+                    "enum": [
+                      "MANUAL",
+                      "PDF_TEXT",
+                      "OCR",
+                      "AI"
+                    ]
+                  },
+                  "extractionConfidence": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "questionNumber",
+                  "format",
+                  "extractionMethod"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 500
+            }
+          },
+          "required": [
+            "formatVersion",
+            "kind",
+            "paper",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "formatVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "toolVersion": {
+              "type": "string"
+            },
+            "file": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "name",
+                "sha256"
+              ],
+              "additionalProperties": false
+            },
+            "kind": {
+              "type": "string",
+              "const": "ARTICLE"
+            },
+            "source": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "headlineEn": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "headlineHi": {
+                    "type": "string"
+                  },
+                  "summaryEn": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "summaryHi": {
+                    "type": "string"
+                  },
+                  "contentEn": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "contentHi": {
+                    "type": "string"
+                  },
+                  "importantFacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "contentKind": {
+                    "type": "string",
+                    "enum": [
+                      "EDITORIAL",
+                      "NEWS",
+                      "EXPLAINER"
+                    ]
+                  },
+                  "originalUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "publishedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "retrievedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "sourceText": {
+                    "type": "string"
+                  },
+                  "suggestedSubjects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "suggestedTopics": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "aiDrafted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "headlineEn",
+                  "summaryEn",
+                  "contentEn",
+                  "contentKind",
+                  "originalUrl",
+                  "publishedAt",
+                  "retrievedAt",
+                  "aiDrafted"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 200
+            }
+          },
+          "required": [
+            "formatVersion",
+            "kind",
+            "source",
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

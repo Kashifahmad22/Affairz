@@ -16,6 +16,7 @@ import practiceRoutes from './modules/practice/routes';
 import { requireAdmin, requireAuth } from './middleware/auth';
 import catalogRoutes, { adminCatalogRouter } from './modules/catalog/routes';
 import bookmarkRoutes from './modules/bookmarks/routes';
+import adminImportRoutes from './modules/imports/adminRoutes';
 import adminDashboardRoutes from './modules/admin/dashboardRoutes';
 export const app = express();
 app.use(helmet());
@@ -25,6 +26,7 @@ app.use(cors({
     return callback(new Error(`CORS origin not allowed: ${requestOrigin}`));
   },
 }));
+app.use('/api/v1/admin/imports', express.json({ limit: '10mb' }), requireAuth, requireAdmin, adminImportRoutes);
 app.use(express.json({ limit: '1mb' }));
 app.get('/api/v1/health', (_req, res) => res.json({ success: true, data: { status: 'ok', service: 'affairz-api' } }));
 app.use('/api/v1/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 50 }), authRoutes);
