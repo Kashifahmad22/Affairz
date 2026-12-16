@@ -1,4 +1,5 @@
 import csv
+from datetime import datetime
 import json
 from pathlib import Path
 
@@ -9,9 +10,14 @@ from .api_client import AffairzClient, ApiError
 from .config import load_settings
 from .csv_import import ANSWER_KEY_KINDS, CsvImportError, pyq_csv_to_document
 from .hashing import sha256_file
+from .ai.base import AiOutputError, AiProviderError
+from .ai.registry import get_provider
+from .article.draft import build_article_document, build_article_item, now_iso, read_source_text
+from .config import ConfigError
+from .pdf.ocr import OcrUnavailable, render_pages_png
 from .pdf.text import read_pages
 from .pyq.answer_key import has_answer_entries, parse_answer_key_full
-from .pyq.build import build_document
+from .pyq.build import build_document, extract_with_ai
 from .pyq.parse import parse_mains, parse_prelims
 from .evaluation.backtest import combine, run_backtest
 from .evaluation.export import fetch_export
@@ -92,6 +98,16 @@ def from_csv(
 
 
 
+def _require_provider():
+    try:
+        provider = get_provider(load_settings())
+    except ConfigError as error:
+        raise _fail(f"AI configuration error: {error}")
+    if provider is None:
+        raise _fail("AI_PROVIDER is none (the default). Set AI_PROVIDER=gemini and GEMINI_API_KEY to use AI features.")
+    return provider
+
+
 def _read(pdf: Path, ocr: bool, warnings: list[str], keep_text=None):
     try:
         pages, skipped = read_pages(pdf, ocr=ocr, keep_text=keep_text)
@@ -128,8 +144,9 @@ def extract(
         raise _fail(f"--key-kind must be one of {', '.join(ANSWER_KEY_KINDS)}")
     if extractor not in ("text", "ai"):
         raise _fail("--extractor must be text or ai")
+    provider = None
     if extractor == "ai":
-        raise _fail("The ai extractor is not available in this build; use --extractor text.")
+        provider = _require_provider()
     if answer_key and kind == "NONE":
         raise _fail("--answer-key requires --key-kind PROVISIONAL or FINAL")
     if answer_key and stage == "MAINS":
@@ -138,7 +155,7 @@ def extract(
     if series:
         paper["bookletSeries"] = series
     general: list[str] = []
-    pages = _read(pdf, ocr, general)
+    pages = _read(pdf, ocr, general) if provider is None else []
     key: dict[int, str] | None = None
     key_notes: list[str] = []
     if answer_key:
@@ -162,7 +179,14 @@ def extract(
             shown = "; ".join(repr(line) for line in parsed.unrecognised[:3])
             general.append(f"{answer_key.name}: {len(parsed.unrecognised)} line(s) with digits not recognised as answers, e.g. {shown}")
         paper["answerKeySha256"] = sha256_file(answer_key)
-    questions = parse_prelims(pages) if stage == "PRELIMS" else parse_mains(pages)
+    if provider is not None:
+        try:
+            questions = extract_with_ai(provider, render_pages_png(pdf), stage)
+        except (AiOutputError, AiProviderError, OcrUnavailable) as error:
+            raise _fail(f"AI extraction failed: {error}")
+        general.append("AI-extracted: every item is marked AI and needs careful human review")
+    else:
+        questions = parse_prelims(pages) if stage == "PRELIMS" else parse_mains(pages)
     if not questions:
         raise _fail(f"No questions found in {pdf}")
     build_notes: list[str] = []
@@ -192,7 +216,7 @@ def extract(
         covered = set(key) | {int(n[1 : n.index(":")]) for n in key_notes}
         for number in sorted(extracted - covered):
             per_question[number].append(f"Q{number}: no answer found in key")
-    flagged = {q.number for q in questions if per_question[q.number] or q.confidence < 0.6}
+    flagged = {q.number for q in questions if per_question[q.number] or (q.confidence is None or q.confidence < 0.6)}
     for message in general:
         typer.echo(f"Warning: {message}", err=True)
     for number in sorted(per_question):
@@ -200,6 +224,55 @@ def extract(
             typer.echo(f"Warning: {message}", err=True)
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     typer.echo(f"Wrote {len(doc['items'])} items to {out} ({len(flagged)} flagged for review)")
+
+
+article_app = typer.Typer(help="Article drafting.", no_args_is_help=True, pretty_exceptions_show_locals=False)
+app.add_typer(article_app, name="article")
+
+
+@article_app.command("draft")
+def article_draft(
+    files: list[Path] = typer.Argument(..., exists=True, dir_okay=False, help="Source article files (.txt, .html)"),
+    source: str = typer.Option(..., "--source", help="Source name as registered in the admin"),
+    url: list[str] = typer.Option(..., "--url", help="Original URL; repeat once per FILE, in order"),
+    published_at: str = typer.Option(..., "--published-at", help="ISO date-time with offset, e.g. 2026-01-05T06:00:00Z"),
+    kind: str = typer.Option("EDITORIAL", "--kind", help="EDITORIAL, NEWS or EXPLAINER"),
+    subject: list[str] = typer.Option([], "--subject", help="Subject names the AI may suggest from (repeatable)"),
+    out: Path = typer.Option(..., "-o", "--out"),
+) -> None:
+    """Draft an article import document. With AI_PROVIDER=gemini the draft is AI-written and marked; otherwise placeholders."""
+    kind = kind.upper()
+    if kind not in ("EDITORIAL", "NEWS", "EXPLAINER"):
+        raise _fail("--kind must be EDITORIAL, NEWS or EXPLAINER")
+    try:
+        if datetime.fromisoformat(published_at.replace("Z", "+00:00")).tzinfo is None:
+            raise ValueError
+    except ValueError:
+        raise _fail("--published-at must be an ISO date-time with a timezone, e.g. 2026-01-05T06:00:00Z")
+    if len(url) != len(files):
+        raise _fail(f"Give one --url per file ({len(files)} files, {len(url)} URLs)")
+    try:
+        provider = get_provider(load_settings())
+    except ConfigError as error:
+        raise _fail(f"AI configuration error: {error}")
+    if provider is None:
+        typer.echo("Warning: AI_PROVIDER is none; writing placeholder drafts to be written by hand.", err=True)
+    items = []
+    retrieved = now_iso()
+    for file, link in zip(files, url):
+        try:
+            text = read_source_text(file)
+            items.append(build_article_item(text, source_name=source, original_url=link, published_at=published_at, retrieved_at=retrieved, content_kind=kind, provider=provider, subjects=subject))
+        except (OSError, UnicodeDecodeError, ValueError, AiProviderError) as error:  # AiOutputError is a ValueError
+            raise _fail(f"{file}: {error}")
+    doc = build_article_document(source, items)
+    errors = validate_document(doc)
+    if errors:
+        for error in errors:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"Wrote {len(items)} items to {out}")
 
 
 def _fetch_and_post(run_fn, dry_run: bool) -> None:

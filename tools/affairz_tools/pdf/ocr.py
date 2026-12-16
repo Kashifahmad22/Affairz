@@ -31,3 +31,22 @@ def ocr_page(pdf: Path, number: int, lang: str = "hin+eng") -> str:
         return pytesseract.image_to_string(images[0], lang=lang)
     except pytesseract.TesseractError as error:
         raise OcrUnavailable(f"tesseract failed for language {lang!r} ({error}). {INSTALL_HINT}") from error
+
+
+def render_pages_png(pdf: Path, dpi: int = 200):
+    """Yield (1-based page number, PNG bytes) for every page. Needs poppler."""
+    import io
+
+    from pdf2image import convert_from_path, pdfinfo_from_path
+    from pdf2image.exceptions import PDFInfoNotInstalledError
+
+    try:
+        count = int(pdfinfo_from_path(str(pdf))["Pages"])
+        for number in range(1, count + 1):
+            images = convert_from_path(str(pdf), dpi=dpi, first_page=number, last_page=number)
+            if images:
+                buffer = io.BytesIO()
+                images[0].save(buffer, format="PNG")
+                yield number, buffer.getvalue()
+    except PDFInfoNotInstalledError as error:
+        raise OcrUnavailable(f"poppler not found on PATH. {INSTALL_HINT}") from error

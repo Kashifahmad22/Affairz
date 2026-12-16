@@ -20,3 +20,7 @@ def load_settings() -> Settings:
         api_url=(env.get("AFFAIRZ_API_URL") or "http://localhost:4000/api/v1").rstrip("/"),
         admin_token=env.get("AFFAIRZ_ADMIN_TOKEN") or None,
     )
+
+
+class ConfigError(Exception):
+    """Toolkit configuration is missing or invalid. Messages never contain secret values."""

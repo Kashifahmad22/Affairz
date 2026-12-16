@@ -244,10 +244,11 @@ def test_cli_does_not_flag_english_only_questions(tmp_path):
     assert "Warning" not in result.output and "(0 flagged for review)" in result.output
 
 
-def test_cli_ai_extractor_is_refused_cleanly(tmp_path):
+def test_cli_ai_extractor_is_refused_cleanly(tmp_path, monkeypatch):
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
     pdf = _synthetic_pdf(tmp_path / "p.pdf", _prelims_block(1))
     result = _cli(_extract_args(pdf, tmp_path / "o.json", "--extractor", "ai"))
-    assert result.exit_code == 1 and "not available" in result.output and "Traceback" not in result.output
+    assert result.exit_code == 1 and "AI_PROVIDER is none" in result.output and "Traceback" not in result.output
 
 
 def test_cli_rejects_invalid_stage(tmp_path):

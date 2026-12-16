@@ -31,7 +31,8 @@ class ParsedQuestion:
     marks: int | None = None
     word_limit: int | None = None
     method: str = "PDF_TEXT"
-    confidence: float = 1.0
+    confidence: float | None = 1.0
+    answer: str | None = None  # only set from AI extraction when the page itself printed the answer
     warnings: list[str] = field(default_factory=list)
 
 
