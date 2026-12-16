@@ -10,7 +10,7 @@ from .config import load_settings
 from .csv_import import ANSWER_KEY_KINDS, CsvImportError, pyq_csv_to_document
 from .hashing import sha256_file
 from .pdf.text import read_pages
-from .pyq.answer_key import parse_answer_key_full
+from .pyq.answer_key import has_answer_entries, parse_answer_key_full
 from .pyq.build import build_document
 from .pyq.parse import parse_mains, parse_prelims
 from .schema import validate_document
@@ -87,9 +87,9 @@ def from_csv(
 
 
 
-def _read(pdf: Path, ocr: bool, warnings: list[str]):
+def _read(pdf: Path, ocr: bool, warnings: list[str], keep_text=None):
     try:
-        pages, skipped = read_pages(pdf, ocr=ocr)
+        pages, skipped = read_pages(pdf, ocr=ocr, keep_text=keep_text)
     except Exception as error:  # pypdf raises assorted errors on corrupt files
         raise _fail(f"Cannot read PDF {pdf}: {type(error).__name__}: {error}")
     warnings.extend(f"{pdf.name}: {message}" for message in skipped)
@@ -137,7 +137,7 @@ def extract(
     key: dict[int, str] | None = None
     key_notes: list[str] = []
     if answer_key:
-        parsed = parse_answer_key_full(_read(answer_key, ocr, general))
+        parsed = parse_answer_key_full(_read(answer_key, ocr, general, keep_text=has_answer_entries))
         chosen = None
         if not parsed.series:
             raise _fail(f"No answers found in {answer_key}")
@@ -152,11 +152,16 @@ def extract(
             if series:
                 general.append(f"{answer_key.name}: key has no series headers; applied to series {series}")
         key, key_notes = chosen.answers, chosen.warnings
+        key_entries = len(chosen.answers) + len(chosen.withdrawn) + len(chosen.conflicts)
+        if parsed.unrecognised:
+            shown = "; ".join(repr(line) for line in parsed.unrecognised[:3])
+            general.append(f"{answer_key.name}: {len(parsed.unrecognised)} line(s) with digits not recognised as answers, e.g. {shown}")
         paper["answerKeySha256"] = sha256_file(answer_key)
     questions = parse_prelims(pages) if stage == "PRELIMS" else parse_mains(pages)
     if not questions:
         raise _fail(f"No questions found in {pdf}")
-    doc = build_document(questions, paper, pdf, key)
+    build_notes: list[str] = []
+    doc = build_document(questions, paper, pdf, key, build_notes)
     errors = validate_document(doc)
     if errors:
         for error in errors:
@@ -169,7 +174,12 @@ def extract(
             per_question[number].append(note)
         else:
             general.append(f"{answer_key.name}: {note}")
+    for note in build_notes:
+        per_question[int(note[1 : note.index(":")])].append(note)
     if key is not None:
+        highest = max(per_question)
+        if key_entries < highest:
+            general.append(f"answer key has {key_entries} entries but the paper has questions up to Q{highest}")
         extracted = set(per_question)
         stray = sorted((set(key) | {int(n[1 : n.index(":")]) for n in key_notes}) - extracted)
         if stray:

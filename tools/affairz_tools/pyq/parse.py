@@ -49,6 +49,21 @@ def _has_numbered_line(lines: list[str], number: int) -> bool:
     return any((m := QUESTION_START.match(line)) and int(m.group(1)) == number for line in lines)
 
 
+MISPARSED = "possible merged or misparsed text"
+
+
+def _warn_misparsed(draft: "_Draft") -> None:
+    message = f"Q{draft.number}: {MISPARSED}"
+    if message not in draft.warnings:
+        draft.warnings.append(message)
+
+
+def _breaks_statement_list(text_lines: list[str], number: int) -> bool:
+    """True when 'N.' is not the next item of the numbered statement list in this question's text (lists start at 1)."""
+    numbers = [int(m.group(1)) for line in text_lines[1:] if (m := QUESTION_START.match(line))]
+    return number != (numbers[-1] + 1 if numbers else 1)
+
+
 def _is_question_start(current: _Draft | None, number: int, text: str) -> bool:
     """Decide whether a 'N. text' line begins a new question.
 
@@ -90,9 +105,16 @@ def _drafts(pages: list[PageText], with_options: bool) -> list[_Draft]:
             option = OPTION_START.match(line) if with_options else None
             if option and option.group(1).upper() not in [label for label, _ in current.options]:
                 current.options.append((option.group(1).upper(), [option.group(2) or ""]))
-            elif current.options:
+                continue
+            if option:  # an option label repeats: a question's options were folded into this one
+                _warn_misparsed(current)
+            if current.options:
+                if start:  # a numbered line that did not start a question, inside option text
+                    _warn_misparsed(current)
                 current.options[-1][1].append(line)
             else:
+                if start and _breaks_statement_list(current.text, int(start.group(1))):
+                    _warn_misparsed(current)
                 current.text.append(line)
     return drafts
 

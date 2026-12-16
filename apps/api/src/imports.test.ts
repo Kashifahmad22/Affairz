@@ -246,6 +246,23 @@ describe('import format and staging', () => {
     expect(question.originalLanguage).toBe('HI');
   });
 
+  it('an MCQ whose options all have no text cannot be approved, and nothing is written', async () => {
+    const tag = uniq();
+    const doc = pyqDoc([pyqItem({ questionNumber: 7, questionEn: `Synthetic blank options ${tag}`, options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }, { label: 'D' }], answerLabel: undefined })]) as { paper: Record<string, unknown> };
+    doc.paper.paperCode = `SYN-${tag}`;
+    const [item] = await stage(doc);
+    const blocked = await approve(item.id, { subjectId });
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error.message).toBe('Question Q7 has options with no text; edit or reject it');
+    expect(await prisma.pYQQuestion.count({ where: { contentHash: contentHash(`Synthetic blank options ${tag}`) } })).toBe(0);
+    expect(await prisma.pYQPaper.count({ where: { paperName: `Prelims SYN-${tag}` } })).toBe(0);
+    const stored = await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } });
+    expect(stored.status).toBe('PENDING');
+    // once the reviewer supplies option text the same item approves
+    const filled = { ...pyqItem({ questionNumber: 7, questionEn: `Synthetic blank options ${tag}`, answerLabel: undefined, options: [{ label: 'A', textEn: 'Synthetic A' }, { label: 'B' }] }) };
+    expect((await approve(item.id, { subjectId, payload: filled })).status).toBe(200);
+  });
+
   it('approval requires a subject', async () => {
     const [item] = await stage(pyqDoc([pyqItem({ questionEn: `Synthetic nosubject ${uniq()}` })]));
     const response = await approve(item.id);

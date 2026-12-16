@@ -328,3 +328,76 @@ def test_cli_sparse_page_skipped_with_warning_when_ocr_unavailable(tmp_path, mon
     result = _cli(_extract_args(path, tmp_path / "o.json"))
     assert result.exit_code == 0, result.output
     assert "page 1: sparse text and OCR unavailable; page skipped" in result.output
+
+
+def test_options_less_item_never_carries_an_answer_label():
+    lines = _prelims_block(1) + ["2. Synthetic question two, options lost?"]
+    notes = []
+    doc = build_document(parse_prelims([_page("\n".join(lines))]), {**PAPER, "answerKeyKind": "FINAL"}, Path(__file__), {1: "A", 2: "B"}, notes)
+    assert validate_document(doc) == []
+    assert doc["items"][0]["answerLabel"] == "A"
+    assert "answerLabel" not in doc["items"][1]
+    assert notes == ["Q2: answer not applied, no options parsed"]
+
+
+def test_cli_reports_answer_not_applied_for_optionless_question(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only"] + _prelims_block(1) + ["2. Synthetic question two, options lost?"])
+    key = _synthetic_pdf(tmp_path / "k.pdf", ["Synthetic Answer Key - fixture only", "1 (a)", "2 (b)"])
+    out = tmp_path / "o.json"
+    result = _cli(_extract_args(pdf, out, "--answer-key", str(key), "--key-kind", "FINAL"))
+    assert result.exit_code == 0, result.output
+    assert "Q2: answer not applied, no options parsed" in result.output
+    assert "answerLabel" not in json.loads(out.read_text(encoding="utf-8"))["items"][1]
+
+
+def test_stray_numbered_line_inside_option_text_is_flagged():
+    lines = _prelims_block(1) + _prelims_block(2) + ["3. Synthetic stray line folded into option text"] + _prelims_block(3)
+    questions = parse_prelims([_page("\n".join(lines))])
+    flagged = [q.number for q in questions if any("possible merged or misparsed text" in w for w in q.warnings)]
+    assert flagged, [q.warnings for q in questions]
+
+
+def test_question_with_missing_number_flags_the_question_it_was_folded_into():
+    lines = _prelims_block(1) + ["Synthetic question two whose number was lost?"] + [f"({c}) Synthetic other option {c}" for c in "abcd"] + _prelims_block(3)
+    questions = parse_prelims([_page("\n".join(lines))])
+    assert "Q1: possible merged or misparsed text" in questions[0].warnings
+    assert "Q3: numbering gap: expected 2 found 3" in questions[1].warnings
+
+
+def test_legitimate_statement_list_and_clean_questions_are_not_flagged():
+    questions = parse_prelims([_page(PRELIMS)])
+    assert not any("misparsed" in w for q in questions for w in q.warnings)
+
+
+def test_cli_warns_about_unrecognised_key_lines_and_short_key(tmp_path):
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only"] + FOUR)
+    key = _synthetic_pdf(tmp_path / "k.pdf", ["Synthetic Answer Key - fixture only", "1 (c)", "Paper 12-A", "2 (e)"])
+    result = _cli(_extract_args(pdf, tmp_path / "o.json", "--answer-key", str(key), "--key-kind", "FINAL"))
+    assert result.exit_code == 0, result.output
+    assert "2 line(s) with digits not recognised as answers" in result.output and "'Paper 12-A'" in result.output
+    assert "answer key has 1 entries but the paper has questions up to Q3" in result.output
+
+
+def test_short_answer_key_page_with_entries_is_not_sent_to_ocr(tmp_path, monkeypatch):
+    from affairz_tools.pdf import ocr
+
+    def boom(*args, **kwargs):
+        raise AssertionError("OCR must not run for a key page that has entries")
+
+    monkeypatch.setattr(ocr.shutil, "which", boom)
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only, not a real exam paper"] + FOUR)
+    key = _synthetic_pdf(tmp_path / "k.pdf", ["1 (c)", "2 (b)", "3 (a)"])  # far below min_chars
+    out = tmp_path / "o.json"
+    result = _cli(_extract_args(pdf, out, "--answer-key", str(key), "--key-kind", "FINAL"))
+    assert result.exit_code == 0, result.output
+    assert [i["answerLabel"] for i in json.loads(out.read_text(encoding="utf-8"))["items"]] == ["C", "B", "A"]
+
+
+def test_short_answer_key_page_with_no_entries_still_uses_ocr_path(tmp_path, monkeypatch):
+    from affairz_tools.pdf import ocr
+
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: None)
+    pdf = _synthetic_pdf(tmp_path / "p.pdf", ["Synthetic fixture only, not a real exam paper, this page is long enough"] + FOUR)
+    key = _synthetic_pdf(tmp_path / "k.pdf", ["Synthetic"])
+    result = _cli(_extract_args(pdf, tmp_path / "o.json", "--answer-key", str(key), "--key-kind", "FINAL"))
+    assert result.exit_code == 1 and "No readable pages" in result.output

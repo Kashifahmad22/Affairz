@@ -77,6 +77,9 @@ async function createQuestion(tx: Prisma.TransactionClient, context: Extract<Ite
   if (!input.subjectId) throw new ImportError('Subject is required');
   const questionEn = item.questionEn?.trim();
   if (!questionEn) throw new ImportError('English text is required');
+  if (item.options.length > 0 && item.options.every((option) => !option.textEn?.trim() && !option.textHi?.trim())) {
+    throw new ImportError(`Question Q${item.questionNumber} has options with no text; edit or reject it`);
+  }
   const { paper } = context;
   const examination = await tx.examination.findUnique({ where: { code: paper.examCode } });
   if (!examination) throw new ImportError(`Unknown examination "${paper.examCode}"`);

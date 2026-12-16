@@ -33,6 +33,7 @@ class SeriesKey:
 @dataclass
 class AnswerKey:
     series: dict[str | None, SeriesKey]  # None = entries that appear before any series header
+    unrecognised: list[str] = field(default_factory=list)  # lines with digits that are neither headers nor answer entries
 
     def labels(self) -> list[str]:
         return sorted(s for s in self.series if s is not None)
@@ -44,9 +45,14 @@ def _value(match: re.Match) -> str:
     return WITHDRAWN
 
 
+def has_answer_entries(text: str) -> bool:
+    return any(ANSWER_LINE.match(line) for line in text.splitlines())
+
+
 def parse_answer_key_full(pages: list[PageText]) -> AnswerKey:
     seen: dict[str | None, dict[int, list[str]]] = {}
     current: str | None = None
+    unrecognised: list[str] = []
     for page in pages:
         for line in page.text.splitlines():
             header = SERIES_HEADER.search(line)
@@ -54,6 +60,8 @@ def parse_answer_key_full(pages: list[PageText]) -> AnswerKey:
                 current = header.group(1).upper()
                 continue
             if not ANSWER_LINE.match(line):
+                if any(c.isdigit() for c in line):
+                    unrecognised.append(line.strip())
                 continue
             for match in ENTRY.finditer(line):
                 seen.setdefault(current, {}).setdefault(int(match.group("num")), []).append(_value(match))
@@ -71,7 +79,7 @@ def parse_answer_key_full(pages: list[PageText]) -> AnswerKey:
             else:
                 key.answers[number] = values[0]
         result[series] = key
-    return AnswerKey(result)
+    return AnswerKey(result, unrecognised)
 
 
 def parse_answer_key(pages: list[PageText]) -> dict[int, str]:
