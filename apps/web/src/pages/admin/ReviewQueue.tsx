@@ -61,7 +61,7 @@ function BulkApprove({ batch, subjects, onMessage, onDone }: { batch: Batch; sub
       onDone();
     } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
   }
-  return <div className="flex flex-wrap items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={() => run()} className="min-h-[40px] rounded-full bg-ink px-4 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Approving…' : 'Approve all clean'}</button><button disabled={busy} onClick={() => run(true)} className="min-h-[40px] rounded-full border border-ink px-4 py-1 text-sm disabled:opacity-40">Approve confident suggestions</button><label className={`cursor-pointer min-h-[40px] rounded-full border border-ink px-4 py-1 text-sm ${busy ? 'opacity-40' : ''}`}>Approve using tag file<input type="file" accept=".json,application/json" aria-label={`Tag file for ${batch.fileName ?? batch.id}`} disabled={busy} onChange={runWithTags} className="sr-only" /></label></div>;
+  return <div className="flex flex-wrap items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={() => run()} className="min-h-[40px] rounded-full bg-ink px-4 py-1 text-sm text-on-ink disabled:opacity-40">{busy ? 'Approving…' : 'Approve all clean'}</button><button disabled={busy} onClick={() => run(true)} className="min-h-[40px] rounded-full border border-ink px-4 py-1 text-sm disabled:opacity-40">Approve confident suggestions</button><label className={`cursor-pointer min-h-[40px] rounded-full border border-ink px-4 py-1 text-sm ${busy ? 'opacity-40' : ''}`}>Approve using tag file<input type="file" accept=".json,application/json" aria-label={`Tag file for ${batch.fileName ?? batch.id}`} disabled={busy} onChange={runWithTags} className="sr-only" /></label></div>;
 }
 
 /** Makes the questions you approved from this batch visible to students. Only those with an answer go live. */
@@ -81,7 +81,7 @@ function ArticleBulkApprove({ batch, subjects, onMessage, onDone }: { batch: Bat
       onDone();
     } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
   }
-  return <div className="flex flex-wrap items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={() => run(false)} className="min-h-[40px] rounded-full bg-ink px-4 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Approving…' : 'Approve all under subject'}</button><button disabled={busy} onClick={() => run(true)} className="min-h-[40px] rounded-full border border-ink px-4 py-1 text-sm disabled:opacity-40">Approve with AI-suggested subjects</button></div>;
+  return <div className="flex flex-wrap items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={() => run(false)} className="min-h-[40px] rounded-full bg-ink px-4 py-1 text-sm text-on-ink disabled:opacity-40">{busy ? 'Approving…' : 'Approve all under subject'}</button><button disabled={busy} onClick={() => run(true)} className="min-h-[40px] rounded-full border border-ink px-4 py-1 text-sm disabled:opacity-40">Approve with AI-suggested subjects</button></div>;
 }
 
 function PublishApproved({ batch, onMessage, onDone }: { batch: Batch; onMessage: (message: string) => void; onDone: () => void }) {
@@ -94,7 +94,7 @@ function PublishApproved({ batch, onMessage, onDone }: { batch: Batch; onMessage
       onMessage(`Published ${result.data.published} ${batch.kind === 'ARTICLE' ? 'articles' : 'questions'}.${result.data.skippedNoAnswer ? ` ${result.data.skippedNoAnswer} stay as drafts because they have no answer.` : ''}`); onDone();
     } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
   }
-  return <button disabled={busy} onClick={run} className="rounded-full bg-pen px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Publishing…' : 'Publish approved'}</button>;
+  return <button disabled={busy} onClick={run} className="rounded-full bg-pen px-3 py-1 text-sm text-on-accent disabled:opacity-40">{busy ? 'Publishing…' : 'Publish approved'}</button>;
 }
 
 function tagBody(doc: TagFile) {

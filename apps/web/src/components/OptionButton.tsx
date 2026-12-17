@@ -1,7 +1,7 @@
 /** An answer option drawn like an answer-sheet bubble: the letter sits in a circle that fills when picked and shows right or wrong once checked. */
 export function OptionButton({ label, text, state, disabled, onClick }: { label: string; text: string; state: 'idle' | 'picked' | 'correct' | 'wrong' | 'muted'; disabled?: boolean; onClick: () => void }) {
   const frame = { idle: 'border-line hover:border-pen active:bg-paper', picked: 'border-pen bg-pen/10', correct: 'border-ok bg-ok/10', wrong: 'border-bad bg-bad/10', muted: 'border-line opacity-70' }[state];
-  const bubble = { idle: 'border-slate-400 text-slate-600', picked: 'border-pen bg-pen text-white', correct: 'border-ok bg-ok text-white', wrong: 'border-bad bg-bad text-white', muted: 'border-slate-300 text-slate-500' }[state];
+  const bubble = { idle: 'border-slate-400 text-slate-600', picked: 'border-pen bg-pen text-on-accent', correct: 'border-ok bg-ok text-on-accent', wrong: 'border-bad bg-bad text-on-accent', muted: 'border-slate-300 text-slate-500' }[state];
   return <button type="button" disabled={disabled} onClick={onClick} className={`flex min-h-[52px] w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${frame}`}>
     <span aria-hidden="true" className={`mt-0.5 grid h-7 w-7 flex-none place-items-center rounded-full border-2 text-sm font-bold ${bubble}`}>{state === 'correct' ? '✓' : state === 'wrong' ? '✕' : label}</span>
     <span className="pt-0.5"><span className="sr-only">Option {label}: </span>{text}{state === 'correct' && <span className="sr-only"> (correct answer)</span>}{state === 'wrong' && <span className="sr-only"> (your answer, incorrect)</span>}</span>

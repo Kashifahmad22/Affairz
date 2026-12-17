@@ -17,7 +17,7 @@ export function EvaluationDesk() {
     {runs.isError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Could not load runs.</p>}
     {runs.isSuccess && list.length === 0 && <p className="card p-5">No evaluation runs yet</p>}
     <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
-      <div className="space-y-2">{list.map((run) => <button type="button" key={run.id} onClick={() => setSelectedId(run.id)} className={`block w-full rounded-xl border bg-white p-3 text-left ${selectedId === run.id ? 'border-pen' : ''}`}><p className="text-sm text-pen">{run.kind} · {new Date(run.createdAt).toLocaleString()}</p><p>{run.method}</p></button>)}</div>
+      <div className="space-y-2">{list.map((run) => <button type="button" key={run.id} onClick={() => setSelectedId(run.id)} className={`block w-full rounded-xl border bg-surface p-3 text-left ${selectedId === run.id ? 'border-pen' : ''}`}><p className="text-sm text-pen">{run.kind} · {new Date(run.createdAt).toLocaleString()}</p><p>{run.method}</p></button>)}</div>
       {detail.data && <RunView run={detail.data.data} />}
     </div>
   </div>;

@@ -28,7 +28,7 @@ export function StudentsDesk() {
         <label className="block"><span className="text-sm font-medium">Find by name or email</span><input value={q} onChange={(event) => setQ(event.target.value)} className="field mt-1 w-full" placeholder="umra, kashif…" /></label>
         {list.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Could not load students.</p>}
         {list.isSuccess && students.length === 0 && <p className="card p-4">No students match.</p>}
-        <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 lg:max-h-[70vh]">{students.map((student) => <li key={student.id}><button type="button" onClick={() => setSelected(student.id)} aria-pressed={selected === student.id} className={`block w-full rounded-xl border p-3 text-left ${selected === student.id ? 'border-pen bg-white' : 'border-line bg-white/60'}`}><span className="block font-medium">{student.name}</span><span className="block break-all text-sm text-slate-600">{student.email}</span><span className="text-sm text-slate-600">{student.answers} answers{student.role === 'ADMIN' ? ' · admin' : ''}</span></button></li>)}</ul>
+        <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 lg:max-h-[70vh]">{students.map((student) => <li key={student.id}><button type="button" onClick={() => setSelected(student.id)} aria-pressed={selected === student.id} className={`block w-full rounded-xl border p-3 text-left ${selected === student.id ? 'border-pen bg-surface' : 'border-line bg-surface/60'}`}><span className="block font-medium">{student.name}</span><span className="block break-all text-sm text-slate-600">{student.email}</span><span className="text-sm text-slate-600">{student.answers} answers{student.role === 'ADMIN' ? ' · admin' : ''}</span></button></li>)}</ul>
       </div>
       <div>{audit.isLoading && <p>Loading…</p>}{audit.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">Could not load this student.</p>}{audit.data && <AuditView audit={audit.data.data} />}</div>
     </div>
@@ -36,7 +36,7 @@ export function StudentsDesk() {
 }
 
 function Tile({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
-  return <div className="rounded-xl border border-line bg-white p-3"><p className="text-sm text-slate-600">{label}</p><p className={`font-display text-2xl font-bold ${tone ?? ''}`}>{value}</p></div>;
+  return <div className="rounded-xl border border-line bg-surface p-3"><p className="text-sm text-slate-600">{label}</p><p className={`font-display text-2xl font-bold ${tone ?? ''}`}>{value}</p></div>;
 }
 
 function AuditView({ audit }: { audit: Audit }) {

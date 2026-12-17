@@ -1,9 +1,20 @@
 /** @type {import('tailwindcss').Config} */
+// Colours are CSS variables (space-separated RGB) so one class works in both light and dark.
+// The values live in src/index.css.
+const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      colors: { ink: '#0f1530', paper: '#f3f4f9', pen: '#2338c8', mark: '#ffd93d', line: '#dcdfec', ok: '#0e8a5f', bad: '#c93a2e' },
+      colors: {
+        ink: v('ink'), paper: v('paper'), pen: v('pen'), mark: v('mark'), line: v('line'), ok: v('ok'), bad: v('bad'),
+        surface: v('surface'), hero: v('hero'), 'on-accent': v('on-accent'), 'on-ink': v('on-ink'),
+        slate: { 50: v('slate-50'), 100: v('slate-100'), 300: v('slate-300'), 400: v('slate-400'), 500: v('slate-500'), 600: v('slate-600'), 700: v('slate-700') },
+        red: { 50: v('red-50'), 100: v('red-100'), 200: v('red-200'), 700: v('red-700') },
+        amber: { 50: v('amber-50'), 100: v('amber-100'), 300: v('amber-300'), 800: v('amber-800'), 900: v('amber-900') },
+        green: { 50: v('green-50'), 600: v('green-600'), 800: v('green-800') },
+        emerald: { 50: v('emerald-50'), 800: v('emerald-800') },
+      },
       fontFamily: { sans: ['Hind', 'system-ui', 'sans-serif'], display: ['"Bricolage Grotesque"', 'Hind', 'system-ui', 'sans-serif'] },
       borderRadius: { card: '14px' },
     },

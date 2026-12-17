@@ -1,12 +1,43 @@
 @tailwind base; @tailwind components; @tailwind utilities;
 
+/* Theme: follows the device (prefers-color-scheme) unless the student picked one; see lib/theme.ts. */
+:root {
+  --c-ink: 15 21 48; --c-paper: 243 244 249; --c-pen: 35 56 200; --c-mark: 255 217 61; --c-line: 220 223 236; --c-ok: 14 138 95; --c-bad: 201 58 46;
+  --c-surface: 255 255 255; --c-hero: 15 21 48; --c-on-accent: 255 255 255; --c-on-ink: 255 255 255;
+  --c-slate-50: 248 250 252; --c-slate-100: 241 245 249; --c-slate-300: 203 213 225; --c-slate-400: 148 163 184; --c-slate-500: 100 116 139; --c-slate-600: 71 85 105; --c-slate-700: 51 65 85;
+  --c-red-50: 254 242 242; --c-red-100: 254 226 226; --c-red-200: 254 202 202; --c-red-700: 185 28 28;
+  --c-amber-50: 255 251 235; --c-amber-100: 254 243 199; --c-amber-300: 252 211 77; --c-amber-800: 146 64 14; --c-amber-900: 120 53 15;
+  --c-green-50: 240 253 244; --c-green-600: 22 163 74; --c-green-800: 22 101 52; --c-emerald-50: 236 253 245; --c-emerald-800: 6 95 70;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+  --c-ink: 232 235 248; --c-paper: 11 14 28; --c-pen: 138 156 255; --c-mark: 255 217 61; --c-line: 46 54 88; --c-ok: 52 211 153; --c-bad: 248 113 113;
+  --c-surface: 20 25 46; --c-hero: 28 37 90; --c-on-accent: 11 14 28; --c-on-ink: 11 14 28;
+  --c-slate-50: 26 32 58; --c-slate-100: 33 40 70; --c-slate-300: 70 79 112; --c-slate-400: 120 130 160; --c-slate-500: 160 170 200; --c-slate-600: 184 192 216; --c-slate-700: 205 211 230;
+  --c-red-50: 60 22 28; --c-red-100: 80 28 34; --c-red-200: 120 42 48; --c-red-700: 252 165 165;
+  --c-amber-50: 56 42 12; --c-amber-100: 70 52 14; --c-amber-300: 140 105 30; --c-amber-800: 252 211 77; --c-amber-900: 253 230 138;
+  --c-green-50: 14 50 38; --c-green-600: 74 222 128; --c-green-800: 134 239 172; --c-emerald-50: 14 50 38; --c-emerald-800: 110 231 183;
+  color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --c-ink: 232 235 248; --c-paper: 11 14 28; --c-pen: 138 156 255; --c-mark: 255 217 61; --c-line: 46 54 88; --c-ok: 52 211 153; --c-bad: 248 113 113;
+  --c-surface: 20 25 46; --c-hero: 28 37 90; --c-on-accent: 11 14 28; --c-on-ink: 11 14 28;
+  --c-slate-50: 26 32 58; --c-slate-100: 33 40 70; --c-slate-300: 70 79 112; --c-slate-400: 120 130 160; --c-slate-500: 160 170 200; --c-slate-600: 184 192 216; --c-slate-700: 205 211 230;
+  --c-red-50: 60 22 28; --c-red-100: 80 28 34; --c-red-200: 120 42 48; --c-red-700: 252 165 165;
+  --c-amber-50: 56 42 12; --c-amber-100: 70 52 14; --c-amber-300: 140 105 30; --c-amber-800: 252 211 77; --c-amber-900: 253 230 138;
+  --c-green-50: 14 50 38; --c-green-600: 74 222 128; --c-green-800: 134 239 172; --c-emerald-50: 14 50 38; --c-emerald-800: 110 231 183;
+  color-scheme: dark;
+}
+
 @layer base {
   html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
-  body { margin: 0; background: theme('colors.paper'); color: theme('colors.ink'); font-family: theme('fontFamily.sans'); line-height: 1.6; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: rgb(var(--c-paper)); color: rgb(var(--c-ink)); font-family: theme('fontFamily.sans'); line-height: 1.6; -webkit-tap-highlight-color: transparent; }
   h1, h2, h3 { font-family: theme('fontFamily.display'); letter-spacing: -0.02em; line-height: 1.15; font-weight: 700; }
   h1 { font-size: clamp(1.9rem, 5vw, 3rem); }
   h2 { font-size: clamp(1.3rem, 3vw, 1.7rem); }
-  :focus-visible { outline: 3px solid theme('colors.pen'); outline-offset: 2px; border-radius: 6px; }
+  :focus-visible { outline: 3px solid rgb(var(--c-pen)); outline-offset: 2px; border-radius: 6px; }
   main :where(p) { max-width: 70ch; }
   h1, h2, h3, p, li { overflow-wrap: anywhere; }
   img, svg { max-width: 100%; }
@@ -15,17 +46,17 @@
 
 @layer components {
   /* One surface style everywhere: white, hairline border, no shadow. */
-  .card { @apply rounded-card border border-line bg-white; }
-  .field { @apply min-h-[44px] w-full rounded-xl border border-line bg-white px-3 text-base text-ink sm:w-auto sm:text-sm; }
+  .card { @apply rounded-card border border-line bg-surface; }
+  .field { @apply min-h-[44px] w-full rounded-xl border border-line bg-surface px-3 text-base text-ink sm:w-auto sm:text-sm; }
   .btn { @apply inline-flex min-h-[44px] items-center justify-center rounded-full px-5 font-semibold transition-colors; }
-  .btn-primary { @apply btn bg-pen text-white hover:bg-ink; }
-  .btn-ghost { @apply btn border border-line bg-white text-ink hover:border-pen; }
+  .btn-primary { @apply btn bg-pen text-on-accent hover:bg-ink hover:text-on-ink; }
+  .btn-ghost { @apply btn border border-line bg-surface text-ink hover:border-pen; }
   .chip { @apply inline-flex items-center rounded-full bg-paper px-3 py-1 text-sm text-ink; }
   .pad-safe-b { padding-bottom: env(safe-area-inset-bottom); }
 }
 
 @layer base {
   input[type='file'] { max-width: 100%; font-size: 0.875rem; }
-  input[type='file']::file-selector-button { margin-right: 0.75rem; min-height: 40px; cursor: pointer; border: 1px solid theme('colors.line'); border-radius: 9999px; background: #fff; padding: 0 1rem; font: inherit; font-weight: 600; color: theme('colors.ink'); }
-  input[type='file']::file-selector-button:hover { border-color: theme('colors.pen'); }
+  input[type='file']::file-selector-button { margin-right: 0.75rem; min-height: 40px; cursor: pointer; border: 1px solid rgb(var(--c-line)); border-radius: 9999px; background: rgb(var(--c-surface)); padding: 0 1rem; font: inherit; font-weight: 600; color: rgb(var(--c-ink)); }
+  input[type='file']::file-selector-button:hover { border-color: rgb(var(--c-pen)); }
 }

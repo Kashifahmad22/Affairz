@@ -68,7 +68,7 @@ function PracticeSetup({ setup, setParams, onStart, starting, error }: { setup: 
     {progress.data && <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 p-4"><span className="flex items-center gap-2 font-semibold"><Flame lit={progress.data.streak.studiedToday || progress.data.streak.current > 0} size={22} />{progress.data.streak.current}-day streak</span><span className="text-sm text-slate-600">{progress.data.practice.attempted} practised · {progress.data.practice.points} points · {progress.data.practice.accuracy}% right</span><Link to="/profile" className="ml-auto text-sm font-medium text-pen underline">Full progress</Link></div>}
 
     <fieldset className="space-y-2"><legend className="text-lg font-semibold">What do you want to practise?</legend>
-      <div className="grid gap-2 sm:grid-cols-3">{SOURCES.map((source) => <label key={source.value} className={`flex min-h-[44px] cursor-pointer flex-col rounded-2xl border p-4 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pen ${setup.source === source.value ? 'border-pen bg-white ring-2 ring-pen' : 'border-line bg-white/60'}`}>
+      <div className="grid gap-2 sm:grid-cols-3">{SOURCES.map((source) => <label key={source.value} className={`flex min-h-[44px] cursor-pointer flex-col rounded-2xl border p-4 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pen ${setup.source === source.value ? 'border-pen bg-surface ring-2 ring-pen' : 'border-line bg-surface/60'}`}>
         <input type="radio" name="source" className="sr-only" checked={setup.source === source.value} onChange={() => set('source', source.value)} />
         <span className="font-semibold">{source.name}</span><span className="mt-1 text-sm text-slate-600">{source.hint}</span></label>)}</div>
     </fieldset>
@@ -85,7 +85,7 @@ function PracticeSetup({ setup, setParams, onStart, starting, error }: { setup: 
     </fieldset>
 
     <fieldset className="space-y-2"><legend className="text-lg font-semibold">How many questions?</legend>
-      <div className="flex flex-wrap gap-2">{COUNTS.map((n) => <button type="button" key={n} aria-pressed={setup.count === n} onClick={() => set('count', String(n))} className={`min-h-[44px] min-w-[56px] rounded-full border px-4 font-semibold ${setup.count === n ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>{n}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{COUNTS.map((n) => <button type="button" key={n} aria-pressed={setup.count === n} onClick={() => set('count', String(n))} className={`min-h-[44px] min-w-[56px] rounded-full border px-4 font-semibold ${setup.count === n ? 'border-ink bg-ink text-on-ink' : 'border-line bg-surface'}`}>{n}</button>)}</div>
     </fieldset>
 
     <div className="space-y-2">

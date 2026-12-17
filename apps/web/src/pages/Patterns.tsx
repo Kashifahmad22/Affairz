@@ -17,7 +17,7 @@ export function Patterns() {
     <div><p className="text-sm font-semibold text-pen">UPPCS / Prelims GS-I</p><h1 className="mt-2 text-4xl">How current affairs is asked</h1><p className="mt-3 max-w-2xl text-slate-600">We studied past papers to see which current-affairs topics UPPCS asks, and in what style. Use it to read today's news the way the exam does. Select any bar to see those questions.</p></div>
     {query.isLoading && <p>Loading…</p>}
     {query.isError && <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load the pattern. Please try again.</p>}
-    {data && data.questions === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-slate-500">The pattern will appear once tagged questions are published.</p>}
+    {data && data.questions === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-slate-500">The pattern will appear once tagged questions are published.</p>}
     {data && data.questions > 0 && <>
       <div className="grid gap-4 md:grid-cols-3">
         <div className="card p-6"><p className="text-4xl font-bold text-pen">{share(data.currentAffairs, data.questions)}%</p><p className="mt-1 text-sm text-slate-600">of questions are current affairs ({data.currentAffairs} of {data.questions})</p></div>
