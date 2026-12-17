@@ -53,7 +53,7 @@ export function PyqAnswer({ question, mode = 'PRACTICE', onAnswered, onSkip, chi
     {!result && onSkip && <button type="button" disabled={check.isPending || skip.isPending} onClick={() => skip.mutate()} className="btn-ghost w-full sm:w-auto">Skip this question</button>}
     {result && <div role="status" className="card space-y-2 p-5">
       <p className="font-semibold">{!result.correctOptionId ? 'No answer key is published for this question yet.' : result.isCorrect ? 'Correct.' : `Not quite. The correct answer is ${correctLabel}.`}{score && <span className={`ml-2 rounded-full px-2.5 py-0.5 text-sm ${result.points > 0 ? 'bg-ok/10 text-ok' : result.points < 0 ? 'bg-bad/10 text-bad' : 'bg-paper text-slate-700'}`}>{score}</span>}</p>
-      {!isSignedIn() && <p className="text-sm text-slate-600"><Link to="/login" className="font-medium text-pen underline">Sign in</Link> to save your score and streak.</p>}
+      {!isSignedIn() && <p className="text-sm text-slate-600"><Link to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="font-medium text-pen underline">Sign in</Link> or <Link to="/signup" className="font-medium text-pen underline">create an account</Link> to save your score and streak.</p>}
       {result.explanationEn && <p className="whitespace-pre-line text-slate-700">{formatQuestion(result.explanationEn)}</p>}
       <AnswerKeyNote kind={question.paper.answerKeyKind} />
     </div>}

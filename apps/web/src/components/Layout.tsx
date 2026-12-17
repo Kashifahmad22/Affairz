@@ -2,7 +2,8 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { translations, type Language } from '../i18n';
 import { Flame } from './Flame';
-import { isSignedIn, useProgress } from '../lib/progress';
+import { useProgress } from '../lib/progress';
+import { useMe, useSignedIn } from '../lib/session';
 
 const icon = (paths: ReactNode) => <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths}</svg>;
 const icons = {
@@ -16,6 +17,8 @@ const icons = {
 export function Layout({ language, onLanguageChange, children }: PropsWithChildren<{ language: Language; onLanguageChange: (l: Language) => void }>) {
   const t = translations[language];
   const progress = useProgress();
+  const me = useMe();
+  const signedIn = useSignedIn();
   const streak = progress.data?.streak;
   /** Main destinations, shown as bottom tabs on phones and as the top menu from tablet width up. */
   const main = [
@@ -37,9 +40,9 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
           <NavLink to="/patterns" className={deskLink}>{t.patterns}</NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          {isSignedIn() && <NavLink to="/profile" aria-label={`Streak: ${streak?.current ?? 0} days`} className="flex min-h-[44px] items-center gap-1 rounded-full border border-line px-3 text-sm font-semibold"><Flame lit={Boolean(streak?.studiedToday)} />{streak?.current ?? 0}</NavLink>}
+          {signedIn && <NavLink to="/profile" aria-label={`Streak: ${streak?.current ?? 0} days`} className="flex min-h-[44px] items-center gap-1 rounded-full border border-line px-3 text-sm font-semibold"><Flame lit={Boolean(streak?.studiedToday)} />{streak?.current ?? 0}</NavLink>}
           <button onClick={() => onLanguageChange(language === 'en' ? 'hi' : 'en')} className="min-h-[44px] rounded-full border border-line px-4 text-sm font-medium hover:border-pen" aria-label={language === 'en' ? 'Switch to Hindi' : 'Switch to English'}>{language === 'en' ? 'हिंदी' : 'English'}</button>
-          <NavLink to="/profile" aria-label={t.profile} className={({ isActive }) => `grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-white' : 'bg-pen text-white'}`}>A</NavLink>
+          {signedIn ? <NavLink to="/profile" aria-label={me.data ? `${t.profile}: ${me.data.name}` : t.profile} className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-white' : 'bg-pen text-white'}`}>{(me.data?.name ?? '?').trim().charAt(0).toUpperCase()}</NavLink> : <NavLink to="/login" className="btn-primary min-h-[44px] px-4 text-sm">Sign in</NavLink>}
         </div>
       </div>
     </header>
