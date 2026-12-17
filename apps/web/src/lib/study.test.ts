@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCards, groupBySubject, orderDeck, progressBySubject, type StudyArticle } from './study';
+import { buildCards, groupBySubject, orderDeck, progressBySubject, streakStats, type StudyArticle } from './study';
 
 const article = (id: string, subject: string, importantFacts?: unknown): StudyArticle => ({ id, headlineEn: `H${id}`, summaryEn: `S${id}`, importantFacts, subjects: subject ? [{ subject: { id: subject, nameEn: subject } }] : [] });
 
@@ -24,5 +24,13 @@ describe('study helpers', () => {
     const cards = buildCards([article('1', 'Polity', ['a', 'b']), article('2', 'Economy', ['c', 'd', 'e'])]);
     const rows = progressBySubject(cards, { '1:0': 'known', '2:0': 'again', '2:1': 'again', '2:2': 'known' });
     expect(rows.map((r) => [r.subject, r.known, r.again, r.unseen])).toEqual([['Economy', 1, 2, 0], ['Polity', 1, 0, 1]]);
+  });
+  it('counts the current streak from today or yesterday, and the best run', () => {
+    expect(streakStats(['2026-12-15', '2026-12-16', '2026-12-17'], '2026-12-17')).toEqual({ current: 3, best: 3, studiedToday: true });
+    expect(streakStats(['2026-12-15', '2026-12-16'], '2026-12-17')).toEqual({ current: 2, best: 2, studiedToday: false });
+    expect(streakStats(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-16'], '2026-12-17')).toEqual({ current: 1, best: 3, studiedToday: false });
+    expect(streakStats(['2026-12-01'], '2026-12-17')).toEqual({ current: 0, best: 1, studiedToday: false });
+    expect(streakStats([], '2026-12-17')).toEqual({ current: 0, best: 0, studiedToday: false });
+    expect(streakStats(['2026-12-31', '2027-01-01'], '2027-01-01').current).toBe(2);
   });
 });

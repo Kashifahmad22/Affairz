@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiRequest, getJson } from '../lib/api';
-import { buildCards, groupBySubject, loadMarks, orderDeck, progressBySubject, saveMarks, type Mark, type StudyArticle } from '../lib/study';
+import { buildCards, groupBySubject, loadMarks, orderDeck, progressBySubject, recordStudyDay, loadDays, streakStats, saveMarks, type Mark, type StudyArticle } from '../lib/study';
 
 type Subject = { id: string; nameEn: string };
 type QuizQuestion = { id: string; questionEn: string; options: { label: string; textEn: string }[]; currentAffair: { id: string; headlineEn: string } };
@@ -30,7 +30,7 @@ function Flashcards({ subjectId, month }: { subjectId: string; month: string }) 
   const known = cards.filter((card) => marks[card.id] === 'known').length;
   const mark = (value: Mark) => {
     const card = deck[index]; if (!card) return;
-    const next = { ...marks, [card.id]: value }; setMarks(next); saveMarks(next); setFlipped(false); setIndex((i) => i + 1);
+    const next = { ...marks, [card.id]: value }; setMarks(next); saveMarks(next); recordStudyDay(); window.dispatchEvent(new Event('affairz-study')); setFlipped(false); setIndex((i) => i + 1);
   };
   if (query.isLoading) return <p>Loading…</p>;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load flashcards. Please try again.</p>;
@@ -53,7 +53,7 @@ function Quiz({ subjectId, month }: { subjectId: string; month: string }) {
   const [score, setScore] = useState(0);
   const query = useQuery({ queryKey: ['quiz', subjectId, month, round], staleTime: Infinity, gcTime: 0, queryFn: () => getJson<QuizQuestion[]>(`/news/quiz?count=10&${filterQuery(subjectId, month)}`) });
   const question = query.data?.[position];
-  const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question!.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((r) => r.data), onMutate: setPicked, onSuccess: (r) => { if (r.correct) setScore((s) => s + 1); } });
+  const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question!.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((r) => r.data), onMutate: setPicked, onSuccess: (r) => { if (r.correct) setScore((s) => s + 1); recordStudyDay(); window.dispatchEvent(new Event('affairz-study')); } });
   const restart = () => { setRound((r) => r + 1); setPosition(0); setScore(0); setPicked(undefined); check.reset(); };
   if (query.isLoading) return <p>Loading…</p>;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load the quiz. Please try again.</p>;
@@ -94,6 +94,13 @@ function Notes({ subjectId, month }: { subjectId: string; month: string }) {
   </div>;
 }
 
+function Streak() {
+  const [days, setDays] = useState(loadDays);
+  useEffect(() => { const update = () => setDays(loadDays()); window.addEventListener('affairz-study', update); return () => window.removeEventListener('affairz-study', update); }, []);
+  const { current, best, studiedToday } = streakStats(days);
+  return <p role="status" className="rounded-2xl bg-white px-5 py-3 text-sm text-slate-700"><strong className="text-lg text-sage">{current}-day streak</strong> · best {best} · {studiedToday ? 'You have studied today.' : current > 0 ? 'Study today to keep it going.' : 'Study a card or quiz question to start one.'}</p>;
+}
+
 export function Study() {
   const [params, setParams] = useSearchParams();
   const tab = tabs.find(([key]) => key === params.get('tab'))?.[0] ?? 'flashcards';
@@ -103,6 +110,7 @@ export function Study() {
   const set = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
   return <section className="space-y-6">
     <div><p className="text-sm uppercase tracking-[.2em] text-saffron">Revise</p><h1 className="mt-2 text-4xl">Study</h1><p className="mt-3 max-w-2xl text-slate-600">Turn what you read into what you remember: flashcards from key facts, quick quizzes, and subject-wise notes. Your flashcard progress is saved on this device.</p></div>
+    <Streak />
     <div className="flex flex-wrap items-center gap-3">
       <div role="tablist" className="flex rounded-full bg-white p-1">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`rounded-full px-4 py-2 text-sm ${tab === key ? 'bg-sage text-white' : 'text-slate-600'}`}>{label}</button>)}</div>
       {tab !== 'progress' && <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>}

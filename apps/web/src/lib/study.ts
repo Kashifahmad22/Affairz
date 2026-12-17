@@ -45,3 +45,27 @@ export function loadMarks(): Record<string, Mark> {
   try { const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>; return Object.fromEntries(Object.entries(raw).filter(([, value]) => value === 'known' || value === 'again')) as Record<string, Mark>; } catch { return {}; }
 }
 export function saveMarks(marks: Record<string, Mark>) { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch { /* storage full or blocked: progress just isn't kept */ } }
+
+/** Revision streak: days (YYYY-MM-DD, device-local) on which the student marked a card or answered a quiz question. */
+export const dayKey = (date: Date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const shift = (key: string, days: number) => { const [y, m, d] = key.split('-').map(Number) as [number, number, number]; return dayKey(new Date(y, m - 1, d + days)); };
+
+/** Current streak counts back from today, or from yesterday if today has no activity yet (so it isn't lost before the student studies). */
+export function streakStats(days: string[], today: string = dayKey()): { current: number; best: number; studiedToday: boolean } {
+  const set = new Set(days);
+  let current = 0;
+  for (let key = set.has(today) ? today : shift(today, -1); set.has(key); key = shift(key, -1)) current++;
+  let best = 0;
+  for (const day of set) { if (set.has(shift(day, -1))) continue; let length = 0; for (let key = day; set.has(key); key = shift(key, 1)) length++; best = Math.max(best, length); }
+  return { current, best, studiedToday: set.has(today) };
+}
+
+const DAYS_KEY = 'affairz_study_days';
+export function loadDays(): string[] {
+  try { const raw = JSON.parse(localStorage.getItem(DAYS_KEY) ?? '[]'); return Array.isArray(raw) ? raw.filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) : []; } catch { return []; }
+}
+export function recordStudyDay(): void {
+  const days = loadDays(); const today = dayKey();
+  if (days.includes(today)) return;
+  try { localStorage.setItem(DAYS_KEY, JSON.stringify([...days, today].slice(-400))); } catch { /* progress just isn't kept */ }
+}
