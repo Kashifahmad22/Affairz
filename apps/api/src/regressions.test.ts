@@ -100,6 +100,24 @@ describe('phase 0 regressions', () => {
     for (const key of forbiddenPyqKeys) expect(saved.pyqQuestion).not.toHaveProperty(key);
   });
 
+  it('checks a practice answer without signing in, reveals the key only in the reply, and saves nothing', async () => {
+    const question = await createQuestion(true);
+    const wrong = question.options.find((option) => option.id !== question.correctOptionId)!;
+    const before = await request(app).get('/api/v1/practice/questions?pageSize=50');
+    expect(JSON.stringify(before.body)).not.toContain('correctOptionId');
+    const miss = await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: wrong.id });
+    expect(miss.status).toBe(200);
+    expect(miss.body.data).toMatchObject({ isCorrect: false, correctOptionId: question.correctOptionId });
+    const hit = await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: question.correctOptionId });
+    expect(hit.body.data.isCorrect).toBe(true);
+    const other = await createQuestion(true);
+    expect((await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: other.options[0]!.id })).status).toBe(400);
+    const draft = await createQuestion(false);
+    expect((await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: draft.id, selectedOptionId: null })).status).toBe(404);
+    const saved = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId: wrong.id });
+    expect(saved.body.data.correctOptionId).toBe(question.correctOptionId);
+  });
+
   it('rejects practice attempts with an option from another question', async () => {
     const question = await createQuestion(true);
     const other = await createQuestion(true);

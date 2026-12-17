@@ -1,3 +1,4 @@
+import { formatQuestion } from '../lib/questionText';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formatLabels, labelFor, levelLabels, typeLabels } from '../lib/patternLabels'; import { useQuery } from '@tanstack/react-query'; import { getJson } from '../lib/api';
 import { AnswerKeyNote } from '../components/AnswerKeyNote';
@@ -17,6 +18,6 @@ export function Pyqs() {
     {query.isLoading && <p>Loading questions…</p>}{query.data?.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-slate-500">No questions match these filters.</p>}
     <div className="space-y-4">{query.data?.map((item) => <Link to={`/pyqs/${item.id}`} key={item.id} className="card block p-5 transition-colors hover:border-pen md:p-6"><p className="text-sm text-pen">{item.paper.year} · {item.paper.paperName} · {item.subject?.nameEn ?? 'Unclassified'}</p><AnswerKeyNote kind={item.paper.answerKeyKind} />
       <div className="mt-2 flex flex-wrap gap-2 text-xs">{item.format && item.format !== 'DESCRIPTIVE' && <span className="rounded-full bg-slate-100 px-2 py-1">{labelFor(formatLabels, item.format)}</span>}{!!item.currentAffairsLevel && <span className="rounded-full bg-mark/40 px-2 py-1">Current affairs · {levelLabels[String(item.currentAffairsLevel)]}</span>}{!!item.currentAffairsLevel && item.currentAffairsType && <span className="rounded-full bg-slate-100 px-2 py-1">{labelFor(typeLabels, item.currentAffairsType)}</span>}</div>
-      {item.format === 'DESCRIPTIVE' && <p className="mt-1 text-sm text-slate-500">{[`Mains`, item.marks ? `${item.marks} marks` : '', item.wordLimit ? `${item.wordLimit} words` : ''].filter(Boolean).join(' · ')}</p>}<h2 className="mt-2 text-xl">{item.questionEn}</h2></Link>)}</div></section>;
+      {item.format === 'DESCRIPTIVE' && <p className="mt-1 text-sm text-slate-500">{[`Mains`, item.marks ? `${item.marks} marks` : '', item.wordLimit ? `${item.wordLimit} words` : ''].filter(Boolean).join(' · ')}</p>}<h2 className="mt-2 line-clamp-4 whitespace-pre-line text-lg leading-snug md:text-xl">{formatQuestion(item.questionEn)}</h2></Link>)}</div></section>;
 }
 import * as React from 'react';

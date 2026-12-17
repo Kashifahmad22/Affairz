@@ -20,6 +20,20 @@ router.get('/questions', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+/** Checks one answer without saving anything, so students who are not signed in can still practise. The key is revealed only in this reply. */
+router.post('/check', async (req, res, next) => {
+  try {
+    const input = attempt.parse(req.body);
+    const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...practiceWhere }, include: { options: { select: { id: true } } } });
+    if (!question) return res.status(404).json({ success: false, error: { message: 'Practice question not found' } });
+    if (input.selectedOptionId && !question.options.some((option) => option.id === input.selectedOptionId)) {
+      return res.status(400).json({ success: false, error: { message: 'Selected option does not belong to this question' } });
+    }
+    const isCorrect = Boolean(input.selectedOptionId && question.correctOptionId && input.selectedOptionId === question.correctOptionId);
+    res.json({ success: true, data: { isCorrect, correctOptionId: question.correctOptionId, explanationEn: question.explanationEn, explanationHi: question.explanationHi } });
+  } catch (error) { next(error); }
+});
+
 router.post('/attempts', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const input = attempt.parse(req.body);
@@ -30,7 +44,7 @@ router.post('/attempts', requireAuth, async (req: AuthRequest, res, next) => {
     }
     const isCorrect = Boolean(input.selectedOptionId && question.correctOptionId && input.selectedOptionId === question.correctOptionId);
     const saved = await prisma.questionAttempt.create({ data: { userId: req.user!.id, pyqQuestionId: question.id, selectedOptionId: input.selectedOptionId, isCorrect } });
-    res.status(201).json({ success: true, data: { attempt: saved, isCorrect, explanationEn: question.explanationEn, explanationHi: question.explanationHi } });
+    res.status(201).json({ success: true, data: { attempt: saved, isCorrect, correctOptionId: question.correctOptionId, explanationEn: question.explanationEn, explanationHi: question.explanationHi } });
   } catch (error) { next(error); }
 });
 
