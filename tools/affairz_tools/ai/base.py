@@ -120,6 +120,7 @@ PRACTICE_SYSTEM_PROMPT = (
     "never refer to 'the note', 'the text', 'the passage' or 'the source'. Skip a requested style if the note cannot support it honestly (return fewer questions)."
 )
 PRACTICE_FIELDS = ("format", "questionEn", "options", "correctLabel", "explanationEn")
+STRAY_IN_HINDI = re.compile(r"[\u0600-\u08FF\u0980-\u0DFF\u0370-\u05FF\u3040-\uFFEF]")  # Arabic, Bengali, Gujarati… , Greek, Cyrillic, Hebrew, CJK: none belongs in Hindi text
 INDIC_SCRIPT = re.compile(r"[\u0900-\u0DFF]")  # Devanagari to Sinhala: English fields must hold none of it
 
 
@@ -196,6 +197,8 @@ def check_article_draft(raw, subjects: list[str] | None = None) -> dict:
         if not isinstance(value, str):
             raise AiOutputError(f"article draft field {key} must be a string")
         if value.strip():
+            if key.endswith("Hi") and STRAY_IN_HINDI.search(value):
+                raise AiOutputError(f"article draft field {key} contains a script that is not Devanagari or Latin")
             if key.endswith("En") and INDIC_SCRIPT.search(value):
                 raise AiOutputError(f"article draft field {key} mixes Hindi or another Indian script into English text")
             out[key] = value.strip()

@@ -101,3 +101,14 @@ def test_a_question_that_mixes_hindi_or_marathi_into_english_is_rejected():
     for field, value in (("questionEn", "Consider पुढील statements regarding India?"), ("explanationEn", "Delhi राजधानी है."), ("options", [{"label": "A", "textEn": "दिल्ली"}, {"label": "B", "textEn": "Pune"}])):
         with pytest.raises(AiOutputError, match="Indian script"):
             check_practice_questions([{**good, field: value}])
+
+
+def test_an_article_draft_with_a_stray_bengali_or_arabic_word_in_its_hindi_text_is_rejected():
+    import pytest
+    from affairz_tools.ai.base import AiOutputError, check_article_draft
+
+    base = {"headlineEn": "A headline", "summaryEn": "A summary", "contentEn": "Some content", "headlineHi": "एक शीर्षक", "summaryHi": "एक सारांश", "contentHi": "मौलाना अबुल कलाम आज़ाद के नेतृत्व में पहल की।"}
+    assert check_article_draft(base)["contentHi"].startswith("मौलाना")
+    for bad in ("मौलाना আবুল कलाम", "मार्جिन वाले क्षेत्र"):
+        with pytest.raises(AiOutputError, match="not Devanagari"):
+            check_article_draft({**base, "contentHi": bad})
