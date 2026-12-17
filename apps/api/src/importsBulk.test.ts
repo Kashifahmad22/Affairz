@@ -123,4 +123,20 @@ describe('bulk approve a batch', () => {
     const id = await stage([item(1, { questionEn: `Admin only ${suffix}` })]);
     expect((await request(app).post(`/api/v1/admin/imports/${id}/publish-approved`).set(asStudent()).send({})).status).toBe(403);
   });
+  it('takes each question\'s subject from the tag file, applies the tags, and refuses a tag file for another paper', async () => {
+    const id = await stage([item(21), item(22), item(23)]);
+    const tag = (n: number, subject?: string) => ({ questionNumber: n, format: 'MULTIPLE_STATEMENTS', ...(subject ? { subject } : {}), currentAffairsLevel: 1, caType: 'SCHEME_OR_POLICY' });
+    const meta = { year: 2091, stage: 'PRELIMS', paperCode: `SYN-${suffix}` };
+    const wrong = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ tags: { meta: { ...meta, year: 2090 }, tags: [tag(21, `Synthetic Bulk Subject ${suffix}`)] } });
+    expect(wrong.status).toBe(400);
+    const both = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ subjectId, tags: { meta, tags: [tag(21)] } });
+    expect(both.status).toBe(400);
+    const response = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ tags: { meta, tags: [tag(21, `Synthetic Bulk Subject ${suffix}`), tag(22, 'No Such Subject'), tag(23)] } });
+    expect(response.status).toBe(200);
+    expect(response.body.data.approved).toBe(1);
+    expect(response.body.data.skipped.map((row: { questionNumber: number }) => row.questionNumber).sort()).toEqual([22, 23]);
+    expect(response.body.data.tagged).toMatchObject({ applied: 1 });
+    const row = await prisma.pYQQuestion.findFirstOrThrow({ where: { questionNumber: 21, paper: { paperCode: `SYN-${suffix}` } } });
+    expect(row).toMatchObject({ subjectId, format: 'MULTIPLE_STATEMENTS', currentAffairsLevel: 1, tagMethod: 'AI-draft', publicationStatus: 'DRAFT' });
+  });
 });

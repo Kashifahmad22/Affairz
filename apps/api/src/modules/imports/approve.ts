@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { contentHash } from './contentHash';
+import { applyTags, tagDocumentSchema, type ApplyTagsResult, type TagDocument } from '../pyq/tags';
 import { articleItemSchema, pyqItemSchema, stageFormatError, type ArticleItem, type PyqItem } from './format';
 import { suggestSubject, type Suggestion } from '../catalog/subjectSuggest';
 import { CONTEXT_KEY, ImportError, type ItemContext } from './stage';
@@ -177,8 +178,8 @@ async function createArticle(tx: Prisma.TransactionClient, context: Extract<Item
   return article.id;
 }
 
-export const approveBatchInputSchema = z.object({ subjectId: uuid.optional(), topicId: uuid.optional(), useSuggestions: z.boolean().optional() })
-  .refine((input) => Boolean(input.subjectId) !== Boolean(input.useSuggestions), { message: 'Give either subjectId or useSuggestions, not both and not neither' });
+export const approveBatchInputSchema = z.object({ subjectId: uuid.optional(), topicId: uuid.optional(), useSuggestions: z.boolean().optional(), tags: tagDocumentSchema.optional() })
+  .refine((input) => [Boolean(input.subjectId), Boolean(input.useSuggestions), Boolean(input.tags)].filter(Boolean).length === 1, { message: 'Give exactly one of subjectId, useSuggestions or tags' });
 
 export interface ItemSuggestion extends Suggestion { subjectId: string }
 
@@ -221,19 +222,32 @@ function bulkSkipReason(item: { payload: unknown; duplicateOfQuestionId: string 
  * Approves every clean pending item of a batch as a draft (never published), one transaction per item, so a bad item cannot block the rest.
  * Items that are flagged, possible duplicates, lack an answer on a keyed paper, or fail the normal approval checks stay pending with a reason.
  */
-export async function approveBatch(batchId: string, reviewerId: string, input: { subjectId?: string; topicId?: string; useSuggestions?: boolean }): Promise<{ approved: number; skipped: BatchSkip[]; pendingLeft: number }> {
+export async function approveBatch(batchId: string, reviewerId: string, input: { subjectId?: string; topicId?: string; useSuggestions?: boolean; tags?: TagDocument }): Promise<{ approved: number; skipped: BatchSkip[]; pendingLeft: number; tagged?: ApplyTagsResult }> {
   const batch = await prisma.importBatch.findUnique({ where: { id: batchId } });
   if (!batch) throw new ImportError('Import batch not found', 404);
   const suggestions = input.useSuggestions ? await suggestionsForBatch(batchId) : {};
   const pending = await prisma.importItem.findMany({ where: { batchId, status: 'PENDING' }, orderBy: { position: 'asc' } });
   let approved = 0;
   const skipped: BatchSkip[] = [];
+  const tagBySubject = new Map<number, string>();
+  let subjectIds = new Map<string, string>();
+  if (input.tags) {
+    const { year, stage, paperCode } = input.tags.meta;
+    for (const item of pending) {
+      const paper = ((item.payload as Record<string, unknown>)[CONTEXT_KEY] as { paper?: { year?: number; stage?: string; paperCode?: string } } | undefined)?.paper;
+      if (paper?.year !== year || paper?.stage !== stage || paper?.paperCode !== paperCode) throw new ImportError(`This tag file is for ${year} ${stage} ${paperCode}, which is not the paper of this batch`, 400);
+    }
+    subjectIds = new Map((await prisma.subject.findMany()).map((subject) => [subject.nameEn, subject.id]));
+    for (const tag of input.tags.tags) if (tag.subject) tagBySubject.set(tag.questionNumber, tag.subject);
+  }
   for (const item of pending) {
     const questionNumber = ((item.payload as Record<string, unknown>).questionNumber as number | undefined) ?? null;
     const reason = bulkSkipReason(item);
     if (reason) { skipped.push({ itemId: item.id, questionNumber, reason }); continue; }
     const suggestion = suggestions[item.id];
-    const subjectId = input.useSuggestions ? (suggestion?.confident ? suggestion.subjectId : undefined) : input.subjectId;
+    const tagSubject = questionNumber === null ? undefined : tagBySubject.get(questionNumber);
+    const subjectId = input.tags ? (tagSubject ? subjectIds.get(tagSubject) : undefined) : input.useSuggestions ? (suggestion?.confident ? suggestion.subjectId : undefined) : input.subjectId;
+    if (!subjectId && input.tags) { skipped.push({ itemId: item.id, questionNumber, reason: tagSubject ? `Tagged subject "${tagSubject}" is not in the subject catalog; pick the subject yourself` : 'No subject in the tag file for this question; pick the subject yourself' }); continue; }
     if (!subjectId) { skipped.push({ itemId: item.id, questionNumber, reason: suggestion ? `Subject suggestion (${suggestion.subjectName}) is not confident enough; pick the subject yourself` : 'No clear subject suggestion; pick the subject yourself' }); continue; }
     try {
       await approveItem(item.id, reviewerId, { subjectId, topicId: input.topicId });
@@ -244,7 +258,8 @@ export async function approveBatch(batchId: string, reviewerId: string, input: {
       else throw error;
     }
   }
-  return { approved, skipped, pendingLeft: skipped.length };
+  const tagged = input.tags && approved > 0 ? await applyTags(input.tags) : undefined;
+  return { approved, skipped, pendingLeft: skipped.length, ...(tagged ? { tagged } : {}) };
 }
 
 /** Publishes the draft questions that a person approved from this batch. Questions without an answer (objective ones) stay draft: students must never see an unanswered question. */

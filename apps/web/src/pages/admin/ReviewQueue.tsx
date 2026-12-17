@@ -38,6 +38,17 @@ type BulkResult = { approved: number; skipped: { itemId: string; questionNumber:
 /** Approves every clean pending question of a batch as a draft; flagged, duplicate and unanswered ones stay pending for a person. */
 function BulkApprove({ batch, subjects, onMessage, onDone }: { batch: Batch; subjects: Subject[]; onMessage: (message: string) => void; onDone: () => void }) {
   const [subjectId, setSubjectId] = React.useState(''); const [busy, setBusy] = React.useState(false);
+  async function runWithTags(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+    if (!window.confirm('Approve all clean pending questions in this batch as drafts, each under the subject in the tag file, and save its tags? Flagged, duplicate, unanswered and untagged ones stay pending. Nothing is published.')) return;
+    setBusy(true);
+    try {
+      const result = await apiRequest<BulkResult & { tagged?: { applied: number } }>(`/admin/imports/${batch.id}/approve-all`, { method: 'POST', body: JSON.stringify({ tags: tagBody(JSON.parse(await file.text()) as TagFile) }) });
+      const { approved, skipped, tagged } = result.data;
+      onMessage(`Approved ${approved} as drafts with tags${tagged ? ` (${tagged.applied} tagged)` : ''}. ${skipped.length} left pending${skipped.length ? `: ${skipped.slice(0, 8).map((s) => `Q${s.questionNumber ?? '?'} (${s.reason})`).join('; ')}${skipped.length > 8 ? '; …' : ''}` : '.'}`);
+      onDone();
+    } catch (error) { onMessage(error instanceof SyntaxError || error instanceof TypeError ? 'That is not a tag file made by "affairz pyq tag".' : (error as Error).message); } finally { setBusy(false); }
+  }
   async function run(useSuggestions = false) {
     const name = subjects.find((subject) => subject.id === subjectId)?.nameEn ?? 'the chosen subject';
     const where = useSuggestions ? 'under each question\'s own suggested subject (confident suggestions only)' : `under "${name}"`;
@@ -50,7 +61,7 @@ function BulkApprove({ batch, subjects, onMessage, onDone }: { batch: Batch; sub
       onDone();
     } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
   }
-  return <div className="flex items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={() => run()} className="rounded-full bg-ink px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Approving…' : 'Approve all clean'}</button><button disabled={busy} onClick={() => run(true)} className="rounded-full border border-ink px-3 py-1 text-sm disabled:opacity-40">Approve confident suggestions</button></div>;
+  return <div className="flex items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={() => run()} className="rounded-full bg-ink px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Approving…' : 'Approve all clean'}</button><button disabled={busy} onClick={() => run(true)} className="rounded-full border border-ink px-3 py-1 text-sm disabled:opacity-40">Approve confident suggestions</button><label className={`cursor-pointer rounded-full border border-ink px-3 py-1 text-sm ${busy ? 'opacity-40' : ''}`}>Approve using tag file<input type="file" accept=".json,application/json" aria-label={`Tag file for ${batch.fileName ?? batch.id}`} disabled={busy} onChange={runWithTags} className="sr-only" /></label></div>;
 }
 
 /** Makes the questions you approved from this batch visible to students. Only those with an answer go live. */
@@ -67,6 +78,9 @@ function PublishApproved({ batch, onMessage, onDone }: { batch: Batch; onMessage
   return <button disabled={busy} onClick={run} className="rounded-full bg-saffron px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Publishing…' : 'Publish approved'}</button>;
 }
 
+function tagBody(doc: TagFile) {
+  return { meta: { year: doc.meta.year, stage: doc.meta.stage, paperCode: doc.meta.paperCode, tagMethod: doc.meta.tagMethod ?? 'AI-draft' }, tags: doc.tags.map((tag) => ({ questionNumber: tag.questionNumber, format: tag.format, subject: tag.subject, currentAffairsLevel: tag.currentAffairsLevel, caType: tag.caType, reason: tag.reason, confidence: tag.confidence })).map((tag) => Object.fromEntries(Object.entries(tag).filter(([, value]) => value !== null && value !== undefined))) };
+}
 type TagFile = { meta: { year: number; stage: string; paperCode: string; tagMethod?: string }; tags: Record<string, unknown>[] };
 type TagResult = { paper: string; applied: number; skippedReviewed: number; notFound: number[]; subjectSet: number; subjectKept: number; subjectUnknown: string[] };
 
@@ -78,7 +92,7 @@ function ApplyTags({ onMessage }: { onMessage: (message: string) => void }) {
     if (file.size > 900 * 1024) { setErrors(['That file is too large for one upload (limit about 900 KB).']); return; }
     try {
       const doc = JSON.parse(await file.text()) as TagFile;
-      const body = { meta: { year: doc.meta.year, stage: doc.meta.stage, paperCode: doc.meta.paperCode, tagMethod: doc.meta.tagMethod ?? 'AI-draft' }, tags: doc.tags.map((tag) => ({ questionNumber: tag.questionNumber, format: tag.format, subject: tag.subject, currentAffairsLevel: tag.currentAffairsLevel, caType: tag.caType, reason: tag.reason, confidence: tag.confidence })).map((tag) => Object.fromEntries(Object.entries(tag).filter(([, value]) => value !== null && value !== undefined))) };
+      const body = tagBody(doc);
       const response = await apiRequest<TagResult>('/admin/pyqs/tags', { method: 'POST', body: JSON.stringify(body) });
       setResult(response.data); onMessage(`Tags applied to ${response.data.paper}: ${response.data.applied} questions.`);
     } catch (error) { setErrors(error instanceof SyntaxError || error instanceof TypeError ? ['That is not a tag file made by "affairz pyq tag".'] : [(error as Error).message, ...formatIssues(error instanceof ApiError ? error.issues : undefined)]); }
