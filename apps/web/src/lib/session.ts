@@ -14,7 +14,7 @@ export function useSignedIn(): boolean {
 export type Me = { id: string; email: string; name: string; role: 'STUDENT' | 'ADMIN' };
 
 export function useMe() {
-  return useQuery({ queryKey: ['me'], queryFn: () => getJson<Me>('/auth/me'), enabled: useSignedIn(), retry: false, staleTime: 300000 });
+  return useQuery({ queryKey: ['session-me'], queryFn: () => getJson<Me>('/auth/me'), enabled: useSignedIn(), retry: false, staleTime: 300000 });
 }
 
 /** Only follow a "next" address that stays inside the app. */

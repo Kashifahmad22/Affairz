@@ -8,6 +8,7 @@ import { AdminPyqDesk } from './AdminPyqDesk';
 import { SourcesDesk } from './admin/SourcesDesk';
 import { ReviewQueue } from './admin/ReviewQueue';
 import { EvaluationDesk } from './admin/EvaluationDesk';
+import { StudentsDesk } from './admin/StudentsDesk';
 
 type Counts = { articles: number; draftArticles: number; reviewArticles: number; publishedArticles: number; pyqs: number; reviewPyqs: number; publishedPyqs: number };
 type Article = { id: string; headlineEn: string; headlineHi?: string; summaryEn: string; contentEn: string; sourceName: string; publishedAt: string; status: string; publicationStatus: string };
@@ -19,7 +20,7 @@ const emptyPyq = { examinationId: '', year: '', paperName: '', questionNumber: '
 
 export function Admin() {
   const navigate = useNavigate();
-  const [tab, setTab] = React.useState<'overview' | 'news' | 'pyq' | 'catalog' | 'mapping' | 'sources' | 'review' | 'evaluation'>('overview');
+  const [tab, setTab] = React.useState<'overview' | 'news' | 'pyq' | 'catalog' | 'mapping' | 'sources' | 'review' | 'evaluation' | 'students'>('overview');
   const [message, setMessage] = React.useState('');
   const [article, setArticle] = React.useState(emptyArticle);
   const [editingId, setEditingId] = React.useState<string>();
@@ -38,11 +39,11 @@ export function Admin() {
   const createMapping = useMutation({ mutationFn: () => apiRequest(`/admin/news/${mapping.newsId}/mappings`, { method: 'POST', body: JSON.stringify({ pyqQuestionId: mapping.pyqId, examinationId: mapping.examinationId, relevanceNote: mapping.note, relevanceStrength: mapping.strength }) }), onSuccess: () => setMessage('Mapping saved with relevance strength.') });
   const publish = useMutation({ mutationFn: (id: string) => apiRequest(`/admin/news/${id}/publish`, { method: 'POST' }), onSuccess: () => { setMessage('Article published.'); counts.refetch(); articles.refetch(); } });
   const setField = (setter: React.Dispatch<React.SetStateAction<typeof article>>) => (key: keyof typeof article) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setter((value) => ({ ...value, [key]: event.target.value }));
-  const nav = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation']] as const;
+  const nav = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation'], ['students', 'Students']] as const;
   React.useEffect(() => { if (me.isError) navigate('/login', { replace: true }); }, [me.isError, navigate]);
   if (me.isLoading) return <p>Checking admin access…</p>;
   if (me.data?.data.role !== 'ADMIN') return <p className="rounded-xl bg-red-50 p-4 text-red-700">Admin access required.</p>;
-  return <section className="space-y-7"><header><p className="text-sm font-semibold text-pen">Admin / Content desk</p><h1 className="mt-2">Editorial control room</h1></header><div className="flex flex-wrap gap-2">{nav.map(([key, label]) => <button onClick={() => setTab(key)} className={`min-h-[44px] rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-slate-700'}`} key={key}>{label}</button>)}</div>{message && <p className="rounded-xl bg-pen/10 p-3 text-sm">{message}</p>}{tab === 'overview' && <Overview counts={counts.data?.data} />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</section>;
+  return <section className="space-y-7"><header><p className="text-sm font-semibold text-pen">Admin / Content desk</p><h1 className="mt-2">Editorial control room</h1></header><div className="flex flex-wrap gap-2">{nav.map(([key, label]) => <button onClick={() => setTab(key)} className={`min-h-[44px] rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-slate-700'}`} key={key}>{label}</button>)}</div>{message && <p className="rounded-xl bg-pen/10 p-3 text-sm">{message}</p>}{tab === 'overview' && <Overview counts={counts.data?.data} />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'students' && <StudentsDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</section>;
 }
 
 function Overview({ counts }: { counts?: Counts }) { return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Articles', counts?.articles], ['Drafts', counts?.draftArticles], ['Review', counts?.reviewArticles], ['Published', counts?.publishedArticles], ['PYQs', counts?.pyqs], ['PYQ review', counts?.reviewPyqs], ['PYQs live', counts?.publishedPyqs]].map(([label, value]) => <div className="card p-4" key={String(label)}><p className="text-sm text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-pen">{value ?? '—'}</p></div>)}</div> }

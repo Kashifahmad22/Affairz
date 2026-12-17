@@ -148,6 +148,32 @@ describe('phase 0 regressions', () => {
     expect((await request(app).get('/api/v1/practice/progress')).status).toBe(401);
   });
 
+  it('lets an admin audit a student\'s marks, and nobody else', async () => {
+    const question = await createQuestion(true);
+    const paper = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: question.id }, select: { paperId: true } });
+    await prisma.pYQPaper.update({ where: { id: paper.paperId }, data: { marksPerQuestion: 2, negativeMarks: 0.5 } });
+    const wrong = question.options.find((option) => option.id !== question.correctOptionId)!;
+    const answer = (selectedOptionId: string | null) => request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId, mode: 'PYQ' });
+    await answer(wrong.id); await answer(question.correctOptionId);
+    const student = (await request(app).get('/api/v1/auth/me').set(asStudent())).body.data;
+    expect((await request(app).get(`/api/v1/admin/students/${student.id}/audit`).set(asStudent())).status).toBe(403);
+    expect((await request(app).get(`/api/v1/admin/students/${student.id}/audit`)).status).toBe(401);
+    const audit = (await request(app).get(`/api/v1/admin/students/${student.id}/audit`).set(asAdmin())).body.data;
+    expect(audit.consistent).toBe(true);
+    expect(JSON.stringify(audit)).not.toContain('passwordHash');
+    const mine = audit.attempts.filter((row: { question: { id: string } }) => row.question.id === question.id);
+    expect(mine.map((row: { counted: boolean; marks: number; outcome: string }) => [row.outcome, row.counted, row.marks]).sort()).toEqual([['correct', false, 0], ['wrong', true, -0.5]]);
+    const working = audit.byPaper.find((row: { paperId: string }) => row.paperId === paper.paperId);
+    expect(working.marks).toBeCloseTo(working.correct * 2 - working.wrong * 0.5, 6);
+    expect(working.workings).toBe(`${working.correct} right x 2 - ${working.wrong} wrong x 0.5`);
+    expect(working.wrong).toBeGreaterThanOrEqual(1);
+    expect(audit.oldProfileShowed.pyqMarks).toBeGreaterThanOrEqual(audit.summary.pyq.points);
+    const found = (await request(app).get('/api/v1/admin/students?q=' + encodeURIComponent(student.email.slice(0, 6))).set(asAdmin())).body.data;
+    expect(found.some((row: { id: string; answers: number }) => row.id === student.id && row.answers > 0)).toBe(true);
+    expect((await request(app).get('/api/v1/admin/students').set(asStudent())).status).toBe(403);
+    expect((await request(app).get('/api/v1/admin/students/not-a-uuid/audit').set(asAdmin())).status).toBe(400);
+  });
+
   it('serves the next unsolved question for the solve flow and honours the session exclude list', async () => {
     const first = await createQuestion(true);
     const second = await createQuestion(true);

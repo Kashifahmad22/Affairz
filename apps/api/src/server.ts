@@ -19,6 +19,7 @@ import bookmarkRoutes from './modules/bookmarks/routes';
 import adminImportRoutes from './modules/imports/adminRoutes';
 import adminEvalRoutes from './modules/eval/adminRoutes';
 import adminDashboardRoutes from './modules/admin/dashboardRoutes';
+import adminStudentsRoutes from './modules/admin/studentsRoutes';
 export const app = express();
 app.set('trust proxy', 1); // behind the host's load balancer: use the real client address for rate limits
 app.use(helmet());
@@ -42,6 +43,7 @@ app.use('/api/v1/admin/sources', requireAuth, requireAdmin, adminSourceRoutes);
 app.use('/api/v1/admin/pyqs', requireAuth, requireAdmin, adminPyqRoutes);
 app.use('/api/v1/admin', requireAuth, requireAdmin, mappingRoutes);
 app.use('/api/v1/admin', requireAuth, requireAdmin, adminDashboardRoutes);
+app.use('/api/v1/admin', requireAuth, requireAdmin, adminStudentsRoutes);
 app.use('/api/v1/admin', requireAuth, requireAdmin, adminCatalogRouter);
 app.use('/api/v1', (_req, res) => res.status(404).json({ success: false, error: { message: 'Route not found' } }));
 app.use(errorHandler);
