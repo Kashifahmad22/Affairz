@@ -39,7 +39,11 @@ export const round = (value: number) => Math.round(value * 1000000) / 1000000;
  * An answer that cannot be judged (no answer key) never scores.
  */
 export function pointsFor(mode: Mode, outcome: Outcome, scheme: Scheme | null): number {
+  return round(exactPointsFor(mode, outcome, scheme));
+}
+/** The same marks without rounding, for adding up many answers: round the total once, never each answer (150 x 1.333333 is 199.99995, not 200). */
+export function exactPointsFor(mode: Mode, outcome: Outcome, scheme: Scheme | null): number {
   if (outcome === 'skipped' || outcome === 'unscored') return 0;
   if (mode === 'PRACTICE' || !scheme) return outcome === 'correct' ? 1 : 0;
-  return round(outcome === 'correct' ? scheme.marksPerQuestion : -scheme.negativeMarks);
+  return outcome === 'correct' ? scheme.marksPerQuestion : -scheme.negativeMarks;
 }

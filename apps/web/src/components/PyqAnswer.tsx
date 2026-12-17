@@ -9,7 +9,7 @@ import { OptionButton } from './OptionButton';
 
 export type AnswerableQuestion = { id: string; questionEn: string; options: { id: string; label: string; textEn: string }[]; paper: { answerKeyKind?: string } };
 export type Mode = 'PYQ' | 'PRACTICE';
-export type Reply = { isCorrect: boolean; outcome: 'correct' | 'wrong' | 'skipped' | 'unscored'; points: number; correctOptionId: string | null; explanationEn?: string | null };
+export type Reply = { isCorrect: boolean; outcome: 'correct' | 'wrong' | 'skipped' | 'unscored'; points: number; repeat?: boolean; correctOptionId: string | null; explanationEn?: string | null };
 
 /** Sends one answer (or a skip, with a null option). Signed-in answers are saved and scored; others are only checked. */
 export async function submitAnswer(questionId: string, selectedOptionId: string | null, mode: Mode): Promise<Reply> {
@@ -22,6 +22,7 @@ export async function submitAnswer(questionId: string, selectedOptionId: string 
 
 const scoreLine = (reply: Reply, mode: Mode) => {
   if (reply.outcome === 'unscored') return null;
+  if (reply.repeat) return 'repeat, no marks';
   return mode === 'PYQ' ? `${formatMarks(reply.points)} ${Math.abs(reply.points) === 1 ? 'mark' : 'marks'}` : `${reply.points} ${reply.points === 1 ? 'point' : 'points'}`;
 };
 

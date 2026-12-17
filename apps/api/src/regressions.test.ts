@@ -119,22 +119,30 @@ describe('phase 0 regressions', () => {
   });
 
   it('scores PYQ attempts by the paper marking scheme and practice attempts as 1 or 0, and a skip scores nothing', async () => {
+    const before = (await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data;
     const question = await createQuestion(true);
     const paper = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: question.id }, select: { paperId: true } });
     await prisma.pYQPaper.update({ where: { id: paper.paperId }, data: { marksPerQuestion: 2, negativeMarks: 0.5 } });
     const wrong = question.options.find((option) => option.id !== question.correctOptionId)!;
     const attempt = (mode: string, selectedOptionId: string | null) => request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId, mode });
-    expect((await attempt('PYQ', question.correctOptionId)).body.data).toMatchObject({ outcome: 'correct', points: 2, mode: 'PYQ', scheme: { marksPerQuestion: 2, negativeMarks: 0.5 } });
-    expect((await attempt('PYQ', wrong.id)).body.data).toMatchObject({ outcome: 'wrong', points: -0.5 });
+    expect((await attempt('PYQ', question.correctOptionId)).body.data).toMatchObject({ outcome: 'correct', points: 2, mode: 'PYQ', repeat: false, scheme: { marksPerQuestion: 2, negativeMarks: 0.5 } });
+    expect((await attempt('PYQ', question.correctOptionId)).body.data).toMatchObject({ repeat: true, points: 0 });
+    expect((await attempt('PYQ', wrong.id)).body.data).toMatchObject({ outcome: 'wrong', points: 0, repeat: true });
     expect((await attempt('PYQ', null)).body.data).toMatchObject({ outcome: 'skipped', points: 0 });
-    expect((await attempt('PRACTICE', question.correctOptionId)).body.data).toMatchObject({ points: 1, scheme: null });
+    expect((await attempt('PRACTICE', question.correctOptionId)).body.data).toMatchObject({ points: 1, scheme: null, repeat: false });
     expect((await attempt('PRACTICE', wrong.id)).body.data).toMatchObject({ outcome: 'wrong', points: 0 });
     const preview = await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: wrong.id, mode: 'PYQ' });
     expect(preview.body.data.points).toBe(-0.5);
     const progress = await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent());
     expect(progress.status).toBe(200);
-    expect(progress.body.data.pyq.points).toBeLessThan(progress.body.data.pyq.correct * 2 + 0.001);
-    expect(progress.body.data.totals.skipped).toBeGreaterThanOrEqual(1);
+    // The question was answered right first, so it counts once: +2 marks. The wrong answer and the skip are repeats of it.
+    const grew = (key: 'pyq' | 'practice', field: string) => progress.body.data[key][field] - before[key][field];
+    expect([grew('pyq', 'attempted'), grew('pyq', 'correct'), grew('pyq', 'wrong'), grew('pyq', 'skipped'), grew('pyq', 'points')]).toEqual([1, 1, 0, 0, 2]);
+    expect([grew('practice', 'attempted'), grew('practice', 'correct'), grew('practice', 'points')]).toEqual([1, 1, 1]);
+    expect(progress.body.data.repeats - before.repeats).toBe(4);
+    const other = await createQuestion(true);
+    await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: other.id, selectedOptionId: null, mode: 'PYQ' });
+    expect((await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data.pyq.skipped - before.pyq.skipped).toBe(1);
     expect(progress.body.data.streak.studiedToday).toBe(true);
     expect(progress.body.data.days.at(-1)).toMatchObject({ date: progress.body.data.today });
     expect((await request(app).get('/api/v1/practice/progress')).status).toBe(401);

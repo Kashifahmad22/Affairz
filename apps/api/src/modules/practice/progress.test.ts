@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildProgress, dayOf, streakOf, type AttemptRow } from './progress';
+import { buildProgress, countedAttempts, dayOf, streakOf, type AttemptRow } from './progress';
 
-const row = (id: string, at: string, over: Partial<AttemptRow> = {}): AttemptRow => ({ id, createdAt: new Date(at), mode: 'PYQ', isCorrect: true, selectedOptionId: 'o', points: 1.3333, pyqQuestion: { id: `q${id}`, questionEn: `Question ${id}`, subject: { nameEn: 'Polity' }, paper: { year: 2021 } }, ...over });
+const GS1 = { year: 2021, marksPerQuestion: 200 / 150, negativeMarks: 200 / 150 / 3 };
+const GS2 = { year: 2021, marksPerQuestion: 2, negativeMarks: 2 / 3 };
+const row = (id: string, at: string, over: Partial<AttemptRow> = {}): AttemptRow => ({ id, createdAt: new Date(at), mode: 'PYQ', isCorrect: true, selectedOptionId: 'o', points: 1.3333, pyqQuestion: { id: `q${id}`, questionEn: `Question ${id}`, subject: { nameEn: 'Polity' }, paper: GS1 }, ...over });
 
 describe('progress', () => {
   it('uses the student calendar day, so a late-evening answer in India is today there', () => {
@@ -33,5 +35,53 @@ describe('progress', () => {
     expect(progress.days).toEqual([{ date: '2026-12-15', answered: 2, correct: 1 }, { date: '2026-12-17', answered: 2, correct: 1 }]);
     expect(progress.bySubject.map((s) => s.subject)).toEqual(['Polity', 'Unclassified']);
     expect(progress.recent[0]!.question.text).toBe('Question 3');
+  });
+  describe('math audit', () => {
+    const ans = (id: string, q: string, at: string, over: Partial<AttemptRow> = {}) => row(id, at, { pyqQuestion: { id: q, questionEn: q, subject: { nameEn: 'Polity' }, paper: GS1 }, ...over });
+    it('150 right answers in GS Paper 1 are 200 marks, and 100 right answers in GS Paper 2 are 200 marks', () => {
+      const gs1 = Array.from({ length: 150 }, (_, i) => ans(`a${i}`, `a${i}`, '2026-12-17T05:00:00Z'));
+      const gs2 = Array.from({ length: 100 }, (_, i) => ans(`b${i}`, `b${i}`, '2026-12-17T05:00:00Z', { pyqQuestion: { id: `b${i}`, questionEn: 'x', subject: null, paper: GS2 } }));
+      expect(buildProgress(gs1, 0).pyq.points).toBeCloseTo(200, 6);
+      expect(buildProgress(gs2, 0).pyq.points).toBeCloseTo(200, 6);
+    });
+    it('worked example: 3 right and 2 wrong in GS-I, 2 right and 1 wrong in GS-II, 1 skip', () => {
+      const rows = [
+        ...[1, 2, 3].map((n) => ans(`r${n}`, `r${n}`, '2026-12-17T05:00:00Z')),
+        ...[1, 2].map((n) => ans(`w${n}`, `w${n}`, '2026-12-17T05:00:00Z', { isCorrect: false })),
+        ...[1, 2].map((n) => ans(`c${n}`, `c${n}`, '2026-12-17T05:00:00Z', { pyqQuestion: { id: `c${n}`, questionEn: 'x', subject: null, paper: GS2 } })),
+        ans('cw', 'cw', '2026-12-17T05:00:00Z', { isCorrect: false, pyqQuestion: { id: 'cw', questionEn: 'x', subject: null, paper: GS2 } }),
+        ans('s', 's', '2026-12-17T05:00:00Z', { selectedOptionId: null, isCorrect: null }),
+      ];
+      // 3 x 4/3 - 2 x 4/9 + 2 x 2 - 2/3 = 4 - 0.8889 + 4 - 0.6667 = 6.4444
+      const progress = buildProgress(rows, 0);
+      expect(progress.pyq.points).toBeCloseTo(6.4444, 4);
+      expect(progress.pyq).toMatchObject({ attempted: 9, correct: 5, wrong: 3, skipped: 1 });
+      expect(progress.practice.points).toBe(0);
+    });
+    it('a question counts once per mode: answering it again adds no marks and no extra right or wrong', () => {
+      const rows = [ans('1', 'q', '2026-12-17T05:00:00Z', { isCorrect: false }), ans('2', 'q', '2026-12-17T06:00:00Z'), ans('3', 'q', '2026-12-17T07:00:00Z')];
+      const progress = buildProgress(rows, 0);
+      expect(progress.pyq).toMatchObject({ attempted: 1, correct: 0, wrong: 1 });
+      expect(progress.pyq.points).toBeCloseTo(-0.4444, 4);
+      expect(progress.repeats).toBe(2);
+      expect(progress.days).toEqual([{ date: '2026-12-17', answered: 3, correct: 2 }]);
+      expect(progress.recent.filter((r) => r.counted)).toHaveLength(1);
+    });
+    it('a skipped question that is answered later counts as the answer; the same question in the other mode counts separately', () => {
+      const rows = [ans('1', 'q', '2026-12-17T05:00:00Z', { selectedOptionId: null, isCorrect: null }), ans('2', 'q', '2026-12-17T06:00:00Z'), ans('3', 'q', '2026-12-17T07:00:00Z', { mode: 'PRACTICE' })];
+      const progress = buildProgress(rows, 0);
+      expect(progress.pyq).toMatchObject({ attempted: 1, correct: 1, skipped: 0 });
+      expect(progress.practice).toMatchObject({ attempted: 1, correct: 1 });
+      expect(progress.practice.points).toBe(1);
+      expect(countedAttempts(rows)).toEqual(new Set(['2', '3']));
+    });
+    it('ignores the number stored with an old attempt: marks come from the paper scheme as it is now', () => {
+      const stale = [ans('1', 'q1', '2026-12-17T05:00:00Z', { points: 1.3333, pyqQuestion: { id: 'q1', questionEn: 'x', subject: null, paper: GS2 } })];
+      expect(buildProgress(stale, 0).pyq.points).toBe(2);
+    });
+    it('a paper with no scheme falls back to practice points instead of guessing marks', () => {
+      const rows = [ans('1', 'q1', '2026-12-17T05:00:00Z', { pyqQuestion: { id: 'q1', questionEn: 'x', subject: null, paper: { year: 2021 } } })];
+      expect(buildProgress(rows, 0).pyq.points).toBe(1);
+    });
   });
 });

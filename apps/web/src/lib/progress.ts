@@ -3,12 +3,12 @@ import { getJson } from './api';
 
 export type Tally = { attempted: number; correct: number; wrong: number; skipped: number; unscored: number; points: number; accuracy: number };
 export type Progress = {
-  totals: Tally; pyq: Tally; practice: Tally;
+  totals: Tally; pyq: Tally; practice: Tally; repeats: number;
   streak: { current: number; best: number; studiedToday: boolean };
   today: string;
   days: { date: string; answered: number; correct: number }[];
   bySubject: (Tally & { subject: string })[];
-  recent: { id: string; at: string; mode: 'PYQ' | 'PRACTICE'; outcome: 'correct' | 'wrong' | 'skipped' | 'unscored'; points: number; question: { id: string; text: string; year: number } }[];
+  recent: { id: string; at: string; mode: 'PYQ' | 'PRACTICE'; outcome: 'correct' | 'wrong' | 'skipped' | 'unscored'; points: number; counted?: boolean; question: { id: string; text: string; year: number } }[];
 };
 
 export const isSignedIn = () => Boolean(localStorage.getItem('affairz_token'));

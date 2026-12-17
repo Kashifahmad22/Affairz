@@ -54,7 +54,11 @@ router.post('/attempts', requireAuth, async (req: AuthRequest, res, next) => {
     const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...practiceWhere }, include: withPaper });
     if (!question) return res.status(404).json({ success: false, error: { message: 'Practice question not found' } });
     const outcome = judge(question, input.selectedOptionId);
-    const data = reply(outcome, input.mode, schemeOf(question.paper), question);
+    // A question scores once per mode (the first time it is answered), so a later try earns no marks. Same rule as the profile.
+    const earlier = await prisma.questionAttempt.findMany({ where: { userId: req.user!.id, pyqQuestionId: question.id, mode: input.mode }, select: { selectedOptionId: true } });
+    const repeat = input.selectedOptionId === null ? earlier.length > 0 : earlier.some((row) => row.selectedOptionId !== null);
+    const data = { ...reply(outcome, input.mode, schemeOf(question.paper), question), repeat };
+    if (repeat) data.points = 0;
     const saved = await prisma.questionAttempt.create({ data: { userId: req.user!.id, pyqQuestionId: question.id, selectedOptionId: input.selectedOptionId, isCorrect: outcome === 'correct' ? true : outcome === 'wrong' ? false : null, mode: input.mode, points: data.points } });
     res.status(201).json({ success: true, data: { attempt: saved, ...data } });
   } catch (error) { if (error instanceof HttpError) return res.status(error.status).json({ success: false, error: { message: error.message } }); next(error); }
@@ -100,7 +104,7 @@ router.get('/stats', requireAuth, async (req: AuthRequest, res, next) => {
 router.get('/progress', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const offset = Math.min(Math.max(Math.round(Number(req.query.tzOffset)), -840), 840);
-    const rows = await prisma.questionAttempt.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: 'desc' }, take: 20000, select: { id: true, createdAt: true, mode: true, isCorrect: true, selectedOptionId: true, points: true, pyqQuestion: { select: { id: true, questionEn: true, subject: { select: { nameEn: true } }, paper: { select: { year: true } } } } } });
+    const rows = await prisma.questionAttempt.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: 'desc' }, take: 20000, select: { id: true, createdAt: true, mode: true, isCorrect: true, selectedOptionId: true, points: true, pyqQuestion: { select: { id: true, questionEn: true, subject: { select: { nameEn: true } }, paper: { select: { year: true, marksPerQuestion: true, negativeMarks: true } } } } } });
     res.json({ success: true, data: buildProgress(rows, Number.isFinite(offset) ? offset : 330) });
   } catch (error) { next(error); }
 });
