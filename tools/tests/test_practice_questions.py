@@ -90,3 +90,14 @@ def test_more_questions_writes_only_the_styles_an_item_does_not_have_yet(tmp_pat
     doc = json.loads(out.read_text())
     assert doc["kind"] == "ARTICLE_QUESTIONS" and [i["headlineEn"] for i in doc["items"]] == ["One"]
     assert "sourceText" not in json.dumps(doc)
+
+
+def test_a_question_that_mixes_hindi_or_marathi_into_english_is_rejected():
+    import pytest
+    from affairz_tools.ai.base import AiOutputError, check_practice_questions
+
+    good = {"format": "SINGLE_CORRECT", "questionEn": "Which city is the capital of India?", "options": [{"label": "A", "textEn": "Delhi"}, {"label": "B", "textEn": "Pune"}], "correctLabel": "A", "explanationEn": "Delhi is the capital."}
+    assert check_practice_questions([good])
+    for field, value in (("questionEn", "Consider पुढील statements regarding India?"), ("explanationEn", "Delhi राजधानी है."), ("options", [{"label": "A", "textEn": "दिल्ली"}, {"label": "B", "textEn": "Pune"}])):
+        with pytest.raises(AiOutputError, match="Indian script"):
+            check_practice_questions([{**good, field: value}])

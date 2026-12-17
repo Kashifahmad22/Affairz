@@ -206,6 +206,25 @@ describe('phase 0 regressions', () => {
     expect((await request(app).post('/api/v1/admin/news/question-drafts/publish').set(asAdmin()).send({ ids: [] })).status).toBe(400);
   });
 
+  it('rejects questions that mix Hindi into English text and lets an admin find and remove ones already stored', async () => {
+    const headline = `Language news ${suffix}`;
+    const article = await createNews(true, { headlineEn: headline });
+    const mixed = { format: 'SINGLE_CORRECT', questionEn: `Consider पुढील statements ${suffix}?`, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.' };
+    const clean = { ...mixed, questionEn: `Plain English ${suffix}?` };
+    const upload = (question: object) => request(app).post('/api/v1/admin/news/question-drafts').set(asAdmin()).send({ kind: 'ARTICLE_QUESTIONS', items: [{ headlineEn: headline, practiceQuestions: [question] }] });
+    expect((await upload(mixed)).status).toBe(400);
+    expect((await upload({ ...clean, options: [{ label: 'A', textEn: 'एक' }, { label: 'B', textEn: 'two' }] })).status).toBe(400);
+    expect((await upload(clean)).status).toBe(201);
+    // Something stored before the guard existed:
+    const stored = await prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, position: 9, format: 'SINGLE_CORRECT', questionEn: `Consider पुढील ${suffix}`, options: mixed.options, correctLabel: 'B', explanationEn: 'x', published: true } });
+    expect((await request(app).get('/api/v1/admin/news/question-audit').set(asStudent())).status).toBe(403);
+    const audit = (await request(app).get('/api/v1/admin/news/question-audit').set(asAdmin())).body;
+    const ids = audit.data.map((row: { id: string }) => row.id);
+    expect(ids).toContain(stored.id);
+    expect((await request(app).delete(`/api/v1/admin/news/practice-questions/${stored.id}`).set(asAdmin())).status).toBe(204);
+    expect((await request(app).get('/api/v1/admin/news/question-audit').set(asAdmin())).body.data.map((row: { id: string }) => row.id)).not.toContain(stored.id);
+  });
+
   it('builds practice sets from past and current-affairs questions, hides drafts and keys, and scores current-affairs answers once', async () => {
     const article = await createNews(true, { headlineEn: `Practice sets news ${suffix}` });
     const make = (text: string, published: boolean) => prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, format: 'SINGLE_CORRECT', questionEn: text, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.', published } });
