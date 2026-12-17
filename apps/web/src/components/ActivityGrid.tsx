@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { buildWeeks, level, type Progress } from '../lib/progress';
 
-const shade = ['bg-paper border border-line', 'bg-pen/25', 'bg-pen/50', 'bg-pen/75', 'bg-pen'];
+const shade = ['bg-heat-0 border border-line', 'bg-heat-1', 'bg-heat-2', 'bg-heat-3', 'bg-heat-4'];
 const monthName = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
 const dayLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 

@@ -56,7 +56,7 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
     <main id="content" key={pathname} className="animate-page mx-auto max-w-6xl px-4 py-6 pb-28 md:px-6 md:py-10 md:pb-16">{children}</main>
     <nav aria-label="Main" className="pad-safe-b fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-md md:hidden">
       <div className="mx-auto flex max-w-xl">
-        {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} aria-label={item.label} className={tabLink}>{({ isActive }) => <><span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? 'bg-pen/10' : ''}`}>{item.icon}</span><span>{item.short}</span></>}</NavLink>)}
+        {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} aria-label={item.label} className={tabLink}>{({ isActive }) => <><span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? 'bg-pen-soft' : ''}`}>{item.icon}</span><span>{item.short}</span></>}</NavLink>)}
       </div>
     </nav>
   </div>;

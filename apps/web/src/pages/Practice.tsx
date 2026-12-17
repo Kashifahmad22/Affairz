@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest, getJson } from '../lib/api';
 import { PyqAnswer, type Reply } from '../components/PyqAnswer';
+import { SoundToggle } from '../components/SoundToggle';
+import { BackButton } from '../components/BackButton';
 import { Flame } from '../components/Flame';
 import { useProgress } from '../lib/progress';
 import { formatLabels, labelFor } from '../lib/patternLabels';
@@ -104,6 +106,7 @@ function Player({ questions, index, results, onResult, onNext, onExit }: { quest
   const record = (reply: Reply) => onResult({ question, outcome: reply.outcome, points: reply.points, repeat: Boolean(reply.repeat), correctLabel: question.options.find((option) => option.id === reply.correctOptionId)?.label });
   const next = <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={onNext} className="btn-primary w-full sm:w-auto">{last ? 'See results' : 'Next question'}</button>{question.article && <Link to={`/news/${question.article.id}`} className="text-sm font-medium text-pen underline">Read: {question.article.headlineEn}</Link>}</div>;
   return <section className="mx-auto max-w-3xl space-y-5">
+    <div className="flex items-start justify-between gap-3"><BackButton to="/practice" where="practice setup" onClick={onExit} /><SoundToggle /></div>
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-pen">Question {index + 1} of {questions.length}</span><span className="text-slate-600">{correct} right so far</span></div>
       <div role="progressbar" aria-label="Progress through this set" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={results.length} className="h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-pen transition-[width]" style={{ width: `${(results.length / questions.length) * 100}%` }} /></div>
@@ -120,10 +123,11 @@ function Summary({ results, setup, onAgain, onChange, busy }: { results: Session
   const review = results.filter((result) => result.outcome === 'wrong' || result.outcome === 'skipped');
   const signedIn = Boolean(localStorage.getItem('affairz_token'));
   return <section className="mx-auto max-w-3xl space-y-6">
+    <BackButton to="/practice" where="practice setup" onClick={onChange} />
     <div className="card space-y-3 p-6 text-center"><p className="text-sm font-semibold text-pen">Set complete</p>
       <p className="font-display text-5xl font-bold">{totals.correct} / {totals.total}</p>
       <p className="text-slate-600">{totals.accuracy}% of the questions you answered were right · {totals.points} point{totals.points === 1 ? '' : 's'}</p>
-      <div className="mx-auto grid max-w-sm grid-cols-3 gap-2 text-sm"><span className="rounded-xl bg-ok/10 p-2 text-ok"><strong className="block text-lg">{totals.correct}</strong>right</span><span className="rounded-xl bg-bad/10 p-2 text-bad"><strong className="block text-lg">{totals.wrong}</strong>wrong</span><span className="rounded-xl bg-line/60 p-2 text-slate-700"><strong className="block text-lg">{totals.skipped}</strong>skipped</span></div>
+      <div className="mx-auto grid max-w-sm grid-cols-3 gap-2 text-sm"><span className="rounded-xl bg-ok-soft p-2 text-ok"><strong className="block text-lg">{totals.correct}</strong>right</span><span className="rounded-xl bg-bad-soft p-2 text-bad"><strong className="block text-lg">{totals.wrong}</strong>wrong</span><span className="rounded-xl bg-slate-100 p-2 text-slate-700"><strong className="block text-lg">{totals.skipped}</strong>skipped</span></div>
       {!signedIn && <p className="text-sm text-slate-600"><Link to="/signup?next=/practice" className="font-medium text-pen underline">Create an account</Link> to save your points and keep a daily streak.</p>}
     </div>
     <div className="flex flex-col gap-2 sm:flex-row"><button type="button" onClick={onAgain} disabled={busy} className="btn-primary">{busy ? 'Loading…' : `Practice ${setup.count} more`}</button><button type="button" onClick={onChange} className="btn-ghost">Change filters</button></div>

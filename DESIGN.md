@@ -33,3 +33,14 @@ Shape: cards 14px radius, hairline border, no shadow. Controls 12px. Buttons and
 - Motion is short and purposeful: a 240ms fade-up on each new screen, press feedback on buttons and cards, a pop on correct/wrong bubbles, shimmer skeletons while loading. Everything stops under reduced-motion.
 - Cards: flat, hairline border only. Only cards that link (`.card-link`) get a shadow and lift 2px on hover. No eyebrow labels above page titles. The home page is uneven on purpose: one large Practice card beside two small ones.
 - Scrolling: each new screen starts at the top, the header gains a shadow once the page scrolls, and long rows of buttons (admin sections) scroll sideways on phones (`.rail`) instead of wrapping.
+
+## Dark mode
+Follows the device; no switch. Three-step elevation: page `paper` (10 13 25), `surface` (21 27 51) for cards and fields, `raised` (32 40 74) for hover, chips and skeleton highlights. Hairlines use `line`; anything that must be seen as a control (field and ghost-button borders) uses `edge`, which is 3.9:1 on surface (light mode: same value as `line`, so light is unchanged). Tints that were `colour/10` are now solid tokens (`pen-soft`, `ok-soft`, `bad-soft`, `mark-soft`) so green, red and highlighter read clearly on dark (text on them is 5.5:1 or better). The activity heatmap uses `heat-0..4` tokens. Selection and scrollbar colours are tokens (`--sel`, `--scroll`). Pen blue lightens to 143 161 255 (7:1 on surface); the highlighter yellow is unchanged.
+
+Filter dropdowns: every native `select.field` uses `appearance: none`, the surface background, `edge` border, ink text, 44px height, a chevron from the `--select-arrow` variable (a different SVG per scheme), a pen focus ring, and explicit background and colour on `option`/`optgroup`. `color-scheme` is set per theme so the opened list is dark in dark mode. Admin selects use the same `field` class.
+
+## Back button
+`components/BackButton.tsx`: a 44px pill with an inline SVG chevron and the word Back, top-left of every detail or sub screen (news article, PYQ, Solve, practice player and summary, Study, Login). It goes back in history when the student came from inside the app, otherwise to the logical parent route. `aria-label` names the destination ("Back to current affairs"). The in-page practice steps pass `onClick` instead of a route. Do not add small text "Back to..." links.
+
+## Sound
+`lib/sound.ts` plays a short chime (C5, E5, G5, sine then triangle, about 300 ms, peak gain 0.1) with the Web Audio API, only when an answer is revealed as correct. No audio files. The AudioContext is created and resumed on the first answer tap; nothing plays when the document is hidden, audio is missing, or the student turned sound off. The preference is `localStorage` key `affairz_sound` (default on) and is set with `SoundToggle` (aria-pressed, 44px) in the practice player and on the Profile page.
