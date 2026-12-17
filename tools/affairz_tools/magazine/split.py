@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-HEADING = re.compile(r"^\s{0,12}(\d{1,2}(?:\.\d{1,2}){0,2})\.\s+(\S.{2,160}?)\s*$")
+HEADING = re.compile(r"^\s{0,12}(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(\S.{2,160}?)\s*$")
 NOISE = re.compile(r"(visionias\.in|AHMEDABAD\s*\|\s*BENGALURU|^\s*\d{8,}\s*$|^\s*\d{1,3}\s*$)", re.I)
 MIN_BODY_CHARS = 300
 
@@ -47,6 +47,9 @@ def split_magazine(text: str) -> list[dict]:
     for index, line in enumerate(body):
         found = HEADING.match(line)
         if not found or "____" in line or re.search(r"\.{4,}", line):
+            continue
+        # Numbered rows inside table columns ("2. Power Sector      •  Pursue ...") are not headings.
+        if "•" in found.group(2) or (re.search(r"\S\s{4,}\S", found.group(2)) and any(char.islower() for char in found.group(2))):
             continue
         number = _key(found.group(1))
         if not in_body:

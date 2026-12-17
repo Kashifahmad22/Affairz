@@ -69,3 +69,24 @@ def test_draft_command_writes_own_wording_items_without_the_magazine_text(tmp_pa
     raw = out.read_text()
     assert "sourceText" not in raw and "body text about the topic" not in raw
     assert doc["items"][0]["caType"] == "SCHEME_OR_POLICY" and doc["items"][0]["aiDrafted"] is True
+
+
+def test_numbered_table_rows_do_not_break_the_outline_and_headings_may_lack_a_final_dot():
+    text = f"""
+ Table of Contents
+1. POLITY ______ 3
+------
+1. POLITY AND GOVERNANCE
+1.1. COMMISSION
+{FILLER}
+    1. Prudent Fiscal       •    Centre: reduce deficit
+    2. Power Sector         •    Pursue privatisation
+1.2. URBANISATION IN INDIA
+{FILLER}
+1.2.1 GENDER BUDGET
+{FILLER}
+1.3. FREEBIES
+{FILLER}
+"""
+    assert [item["number"] for item in split_magazine(text)] == ["1.1", "1.2.1", "1.3"] or [item["number"] for item in split_magazine(text)] == ["1.1", "1.2", "1.2.1", "1.3"]
+    assert "1.2.1" in [item["number"] for item in split_magazine(text)]
