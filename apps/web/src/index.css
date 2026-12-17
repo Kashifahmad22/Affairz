@@ -1,3 +1,24 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 @tailwind base; @tailwind components; @tailwind utilities;
-body { margin: 0; background: #f5f7f6; color: #17202a; font-family: 'DM Sans', sans-serif; } h1,h2,h3 { font-family: 'Playfair Display', serif; }
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
+  body { margin: 0; background: theme('colors.paper'); color: theme('colors.ink'); font-family: theme('fontFamily.sans'); line-height: 1.6; -webkit-tap-highlight-color: transparent; }
+  h1, h2, h3 { font-family: theme('fontFamily.display'); letter-spacing: -0.02em; line-height: 1.15; font-weight: 700; }
+  h1 { font-size: clamp(1.9rem, 5vw, 3rem); }
+  h2 { font-size: clamp(1.3rem, 3vw, 1.7rem); }
+  :focus-visible { outline: 3px solid theme('colors.pen'); outline-offset: 2px; border-radius: 6px; }
+  main :where(p, li) { max-width: 70ch; }
+  img, svg { max-width: 100%; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+}
+
+@layer components {
+  /* One surface style everywhere: white, hairline border, no shadow. */
+  .card { @apply rounded-card border border-line bg-white; }
+  .field { @apply min-h-[44px] w-full rounded-xl border border-line bg-white px-3 text-base text-ink sm:w-auto sm:text-sm; }
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center rounded-full px-5 font-semibold transition-colors; }
+  .btn-primary { @apply btn bg-pen text-white hover:bg-ink; }
+  .btn-ghost { @apply btn border border-line bg-white text-ink hover:border-pen; }
+  .chip { @apply inline-flex items-center rounded-full bg-paper px-3 py-1 text-sm text-ink; }
+  .pad-safe-b { padding-bottom: env(safe-area-inset-bottom); }
+}

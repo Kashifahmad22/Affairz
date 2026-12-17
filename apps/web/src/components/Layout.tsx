@@ -1,2 +1,48 @@
-import type { PropsWithChildren } from 'react'; import { NavLink } from 'react-router-dom'; import { translations, type Language } from '../i18n';
-export function Layout({ language, onLanguageChange, children }: PropsWithChildren<{ language: Language; onLanguageChange: (l: Language) => void }>) { const t = translations[language]; const links = [['/', t.home], ['/news', t.currentAffairs], ['/pyqs', t.pyqs], ['/patterns', t.patterns], ['/study', t.study], ['/practice', t.practice], ['/profile', t.profile]]; return <div className="min-h-screen"><header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><NavLink to="/" className="text-2xl font-bold tracking-tight text-sage">affairz<span className="text-saffron">.</span></NavLink><div className="flex items-center gap-3"><button onClick={() => onLanguageChange(language === 'en' ? 'hi' : 'en')} className="rounded-full border border-slate-200 px-3 py-1 text-sm">{language === 'en' ? 'हिंदी' : 'English'}</button><span className="grid h-9 w-9 place-items-center rounded-full bg-sage text-sm font-bold text-white">A</span></div></div></header><main className="mx-auto max-w-6xl px-5 py-8 pb-24">{children}</main><nav className="fixed bottom-0 left-0 right-0 border-t border-slate-200 bg-white md:static md:border-0"><div className="mx-auto flex max-w-6xl justify-around px-3 py-3 md:justify-start md:gap-8">{links.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => `text-sm ${isActive ? 'font-bold text-sage' : 'text-slate-500'}`}>{label}</NavLink>)}</div></nav></div> }
+import type { PropsWithChildren, ReactNode } from 'react';
+import { Link, NavLink } from 'react-router-dom';
+import { translations, type Language } from '../i18n';
+
+const icon = (paths: ReactNode) => <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths}</svg>;
+const icons = {
+  home: icon(<><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>),
+  news: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>),
+  pyqs: icon(<><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01" /></>),
+  practice: icon(<><circle cx="7" cy="7" r="3" /><circle cx="7" cy="17" r="3" /><path d="M14 7h6M14 17h6" /><circle cx="7" cy="7" r="1" fill="currentColor" /></>),
+  study: icon(<><rect x="3" y="6" width="14" height="14" rx="2" /><path d="M7 6V4a1 1 0 0 1 1-1h11a2 2 0 0 1 2 2v11a1 1 0 0 1-1 1h-2" /></>),
+};
+
+export function Layout({ language, onLanguageChange, children }: PropsWithChildren<{ language: Language; onLanguageChange: (l: Language) => void }>) {
+  const t = translations[language];
+  /** Main destinations, shown as bottom tabs on phones and as the top menu from tablet width up. */
+  const main = [
+    { to: '/', label: t.home, short: t.home, icon: icons.home },
+    { to: '/news', label: t.currentAffairs, short: t.news, icon: icons.news },
+    { to: '/pyqs', label: t.pyqs, short: t.pyqs, icon: icons.pyqs },
+    { to: '/practice', label: t.practice, short: t.practice, icon: icons.practice },
+    { to: '/study', label: t.study, short: t.study, icon: icons.study },
+  ];
+  const deskLink = ({ isActive }: { isActive: boolean }) => `relative px-3 py-2 text-[15px] font-medium transition-colors after:absolute after:inset-x-3 after:-bottom-[13px] after:h-[3px] after:rounded-full ${isActive ? 'text-pen after:bg-pen' : 'text-slate-600 after:bg-transparent hover:text-ink'}`;
+  const tabLink = ({ isActive }: { isActive: boolean }) => `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium leading-tight ${isActive ? 'text-pen' : 'text-slate-500'}`;
+  return <div className="min-h-[100dvh]">
+    <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">Skip to content</a>
+    <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:h-16 md:px-6">
+        <Link to="/" className="font-display text-2xl font-bold tracking-tight text-ink">affairz<span className="text-pen">.</span></Link>
+        <nav aria-label="Main" className="ml-4 hidden items-center gap-1 md:flex">
+          {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} className={deskLink}>{item.label}</NavLink>)}
+          <NavLink to="/patterns" className={deskLink}>{t.patterns}</NavLink>
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          <button onClick={() => onLanguageChange(language === 'en' ? 'hi' : 'en')} className="min-h-[40px] rounded-full border border-line px-4 text-sm font-medium hover:border-pen" aria-label={language === 'en' ? 'Switch to Hindi' : 'Switch to English'}>{language === 'en' ? 'हिंदी' : 'English'}</button>
+          <NavLink to="/profile" aria-label={t.profile} className={({ isActive }) => `grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-white' : 'bg-pen text-white'}`}>A</NavLink>
+        </div>
+      </div>
+    </header>
+    <main id="content" className="mx-auto max-w-6xl px-4 py-6 pb-28 md:px-6 md:py-10 md:pb-16">{children}</main>
+    <nav aria-label="Main" className="pad-safe-b fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur md:hidden">
+      <div className="mx-auto flex max-w-xl">
+        {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} aria-label={item.label} className={tabLink}>{({ isActive }) => <><span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? 'bg-pen/10' : ''}`}>{item.icon}</span><span>{item.short}</span></>}</NavLink>)}
+      </div>
+    </nav>
+  </div>;
+}
