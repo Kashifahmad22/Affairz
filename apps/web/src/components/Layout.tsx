@@ -22,7 +22,7 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
     { to: '/study', label: t.study, short: t.study, icon: icons.study },
   ];
   const deskLink = ({ isActive }: { isActive: boolean }) => `relative px-3 py-2 text-[15px] font-medium transition-colors after:absolute after:inset-x-3 after:-bottom-[13px] after:h-[3px] after:rounded-full ${isActive ? 'text-pen after:bg-pen' : 'text-slate-600 after:bg-transparent hover:text-ink'}`;
-  const tabLink = ({ isActive }: { isActive: boolean }) => `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium leading-tight ${isActive ? 'text-pen' : 'text-slate-500'}`;
+  const tabLink = ({ isActive }: { isActive: boolean }) => `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium leading-tight ${isActive ? 'text-pen' : 'text-slate-500'}`;
   return <div className="min-h-[100dvh]">
     <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">Skip to content</a>
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
@@ -33,7 +33,7 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
           <NavLink to="/patterns" className={deskLink}>{t.patterns}</NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <button onClick={() => onLanguageChange(language === 'en' ? 'hi' : 'en')} className="min-h-[40px] rounded-full border border-line px-4 text-sm font-medium hover:border-pen" aria-label={language === 'en' ? 'Switch to Hindi' : 'Switch to English'}>{language === 'en' ? 'हिंदी' : 'English'}</button>
+          <button onClick={() => onLanguageChange(language === 'en' ? 'hi' : 'en')} className="min-h-[44px] rounded-full border border-line px-4 text-sm font-medium hover:border-pen" aria-label={language === 'en' ? 'Switch to Hindi' : 'Switch to English'}>{language === 'en' ? 'हिंदी' : 'English'}</button>
           <NavLink to="/profile" aria-label={t.profile} className={({ isActive }) => `grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-white' : 'bg-pen text-white'}`}>A</NavLink>
         </div>
       </div>
