@@ -20,6 +20,20 @@ export function orderDeck(cards: Card[], marks: Record<string, Mark>, hideKnown:
   return cards.filter((card) => !(hideKnown && marks[card.id] === 'known')).map((card, index) => ({ card, index })).sort((a, b) => rank(a.card) - rank(b.card) || a.index - b.index).map((row) => row.card);
 }
 
+export type SubjectProgress = { subject: string; known: number; again: number; unseen: number; total: number };
+
+/** Per subject: how many cards are known, marked for more practice, or not yet seen. Weakest subjects first (most "again", then fewest known). */
+export function progressBySubject(cards: Card[], marks: Record<string, Mark>): SubjectProgress[] {
+  const rows = new Map<string, SubjectProgress>();
+  for (const card of cards) {
+    const row = rows.get(card.subject) ?? { subject: card.subject, known: 0, again: 0, unseen: 0, total: 0 };
+    const mark = marks[card.id];
+    if (mark === 'known') row.known++; else if (mark === 'again') row.again++; else row.unseen++;
+    row.total++; rows.set(card.subject, row);
+  }
+  return [...rows.values()].sort((a, b) => b.again - a.again || a.known / a.total - b.known / b.total || a.subject.localeCompare(b.subject));
+}
+
 export function groupBySubject(articles: StudyArticle[]): { subject: string; articles: StudyArticle[] }[] {
   const groups = new Map<string, StudyArticle[]>();
   for (const article of articles) { const key = article.subjects[0]?.subject.nameEn ?? 'General'; groups.set(key, [...(groups.get(key) ?? []), article]); }

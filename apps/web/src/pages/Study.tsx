@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiRequest, getJson } from '../lib/api';
-import { buildCards, groupBySubject, loadMarks, orderDeck, saveMarks, type Mark, type StudyArticle } from '../lib/study';
+import { buildCards, groupBySubject, loadMarks, orderDeck, progressBySubject, saveMarks, type Mark, type StudyArticle } from '../lib/study';
 
 type Subject = { id: string; nameEn: string };
 type QuizQuestion = { id: string; questionEn: string; options: { label: string; textEn: string }[]; currentAffair: { id: string; headlineEn: string } };
-const tabs = [['flashcards', 'Flashcards'], ['quiz', 'Quiz'], ['notes', 'Notes']] as const;
+const tabs = [['flashcards', 'Flashcards'], ['quiz', 'Quiz'], ['notes', 'Notes'], ['progress', 'My progress']] as const;
 const select = 'rounded-full border border-slate-200 bg-white px-4 py-2 text-sm';
 
 const filterQuery = (subjectId: string, month: string) => [subjectId && `subjectId=${subjectId}`, month && `month=${month}`].filter(Boolean).join('&');
@@ -70,6 +70,19 @@ function Quiz({ subjectId, month }: { subjectId: string; month: string }) {
   </div>;
 }
 
+function Progress({ month }: { month: string }) {
+  const query = useArticles('', month);
+  const marks = useMemo(loadMarks, []);
+  const rows = useMemo(() => progressBySubject(buildCards(query.data ?? []), marks), [query.data, marks]);
+  if (query.isLoading) return <p>Loading…</p>;
+  if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load your progress. Please try again.</p>;
+  if (!rows.length) return <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-slate-500">Progress appears once you study some flashcards.</p>;
+  const weak = rows.filter((row) => row.again > 0);
+  return <div className="space-y-4"><p className="text-sm text-slate-600">{weak.length ? `Revise first: ${weak.map((row) => row.subject).join(', ')}.` : 'Nothing marked for more practice yet. Mark flashcards "Practise again" to see weak subjects here.'} Progress is saved on this device.</p>
+    {rows.map((row) => { const pct = (n: number) => `${Math.round((n / row.total) * 100)}%`; return <div key={row.subject} className="rounded-2xl bg-white p-5"><div className="flex items-baseline justify-between gap-3"><h2 className="text-lg font-semibold">{row.subject}</h2><span className="text-sm text-slate-500">{row.known} known · {row.again} to practise · {row.unseen} new</span></div><div className="mt-2 flex h-2 overflow-hidden rounded-full bg-slate-100"><div className="bg-green-600" style={{ width: pct(row.known) }} /><div className="bg-saffron" style={{ width: pct(row.again) }} /></div>{row.again > 0 && <p className="mt-2 text-sm"><Link className="text-sage underline" to={`/study?tab=flashcards${month ? `&month=${month}` : ''}`}>Practise flashcards</Link></p>}</div>; })}
+  </div>;
+}
+
 function Notes({ subjectId, month }: { subjectId: string; month: string }) {
   const query = useArticles(subjectId, month);
   if (query.isLoading) return <p>Loading…</p>;
@@ -92,9 +105,9 @@ export function Study() {
     <div><p className="text-sm uppercase tracking-[.2em] text-saffron">Revise</p><h1 className="mt-2 text-4xl">Study</h1><p className="mt-3 max-w-2xl text-slate-600">Turn what you read into what you remember: flashcards from key facts, quick quizzes, and subject-wise notes. Your flashcard progress is saved on this device.</p></div>
     <div className="flex flex-wrap items-center gap-3">
       <div role="tablist" className="flex rounded-full bg-white p-1">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`rounded-full px-4 py-2 text-sm ${tab === key ? 'bg-sage text-white' : 'text-slate-600'}`}>{label}</button>)}</div>
-      <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>
+      {tab !== 'progress' && <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>}
       <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{recentMonths().map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
     </div>
-    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : <Notes subjectId={subjectId} month={month} />}
+    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : <Progress month={month} />}
   </section>;
 }

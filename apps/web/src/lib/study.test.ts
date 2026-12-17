@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCards, groupBySubject, orderDeck, type StudyArticle } from './study';
+import { buildCards, groupBySubject, orderDeck, progressBySubject, type StudyArticle } from './study';
 
 const article = (id: string, subject: string, importantFacts?: unknown): StudyArticle => ({ id, headlineEn: `H${id}`, summaryEn: `S${id}`, importantFacts, subjects: subject ? [{ subject: { id: subject, nameEn: subject } }] : [] });
 
@@ -19,5 +19,10 @@ describe('study helpers', () => {
   });
   it('groups notes by subject alphabetically', () => {
     expect(groupBySubject([article('1', 'Polity'), article('2', 'Economy'), article('3', 'Polity')]).map((g) => [g.subject, g.articles.length])).toEqual([['Economy', 1], ['Polity', 2]]);
+  });
+  it('ranks subjects with the most cards marked for practice first', () => {
+    const cards = buildCards([article('1', 'Polity', ['a', 'b']), article('2', 'Economy', ['c', 'd', 'e'])]);
+    const rows = progressBySubject(cards, { '1:0': 'known', '2:0': 'again', '2:1': 'again', '2:2': 'known' });
+    expect(rows.map((r) => [r.subject, r.known, r.again, r.unseen])).toEqual([['Economy', 1, 2, 0], ['Polity', 1, 0, 1]]);
   });
 });
