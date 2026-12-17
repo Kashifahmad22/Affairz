@@ -68,6 +68,21 @@ describe('import format and staging', () => {
     expect((await request(app).get('/api/v1/admin/imports').set(asStudent())).status).toBe(403);
   });
 
+  it('stages and approves a PYQ paper whose key kind is UNOFFICIAL, and rejects unknown kinds', async () => {
+    const doc = pyqDoc([pyqItem()]);
+    const unofficial = { ...doc, paper: { ...doc.paper, paperCode: `SYN-UNOFF-${suffix}`, answerKeyKind: 'UNOFFICIAL', answerKeySha256: 'b'.repeat(64) } };
+    const staged = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(unofficial);
+    expect(staged.status).toBe(201);
+    const [item] = (await request(app).get(`/api/v1/admin/imports/${staged.body.data.batch.id}/items?status=PENDING`).set(asAdmin())).body.data;
+    const approved = await request(app).post(`/api/v1/admin/imports/items/${item.id}/approve`).set(asAdmin()).send({ subjectId });
+    expect(approved.status).toBe(200);
+    const paper = await prisma.pYQPaper.findFirstOrThrow({ where: { paperName: { contains: `SYN-UNOFF-${suffix}` } } });
+    expect(paper.answerKeyKind).toBe('UNOFFICIAL');
+    const unknown = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ ...doc, paper: { ...doc.paper, answerKeyKind: 'GUESSED' } });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.issues.map((issue: { path: unknown[] }) => issue.path)).toContainEqual(['paper', 'answerKeyKind']);
+  });
+
   it('rejects an answer label that is not an option', async () => {
     const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(pyqDoc([pyqItem({ answerLabel: 'Z' })]));
     expect(response.status).toBe(400);

@@ -40,6 +40,21 @@ describe('authentication and public data security', () => {
     const practice = await request(app).get('/api/v1/practice/questions?pageSize=50'); const exposed = practice.body.data.find((item: { id: string }) => item.id === questionId); expect(exposed).toBeTruthy(); expect(exposed).not.toHaveProperty('correctOptionId');
   });
 
+  it('exposes the paper answer key kind to students but never the key, source text, structured data or reviewer metadata', async () => {
+    await prisma.pYQPaper.updateMany({ where: { paperName }, data: { answerKeyKind: 'UNOFFICIAL' } });
+    const forbidden = ['correctOptionId', 'correctOption', 'sourceText', 'structuredData', 'reviewedById', 'reviewedAt', 'reviewNote', 'createdById'];
+    const keysOf = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(keysOf) : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => [key, ...keysOf(inner)]) : []);
+    const detail = await request(app).get(`/api/v1/pyqs/${questionId}`);
+    expect(detail.body.data.paper.answerKeyKind).toBe('UNOFFICIAL');
+    const list = await request(app).get('/api/v1/pyqs?page=1&pageSize=50&year=2098');
+    const listed = list.body.data.find((item: { id: string }) => item.id === questionId);
+    expect(listed.paper.answerKeyKind).toBe('UNOFFICIAL');
+    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50');
+    const practiced = practice.body.data.find((item: { id: string }) => item.id === questionId);
+    expect(practiced.paper.answerKeyKind).toBe('UNOFFICIAL');
+    for (const body of [detail.body.data, listed, practiced]) for (const key of forbidden) expect(keysOf(body)).not.toContain(key);
+  });
+
   it('scopes bookmarks and attempts to their authenticated users', async () => {
     await request(app).post('/api/v1/bookmarks').set('Authorization', `Bearer ${studentToken}`).send({ type: 'news', id: newsId });
     const studentBookmarks = await request(app).get('/api/v1/bookmarks').set('Authorization', `Bearer ${studentToken}`); const otherBookmarks = await request(app).get('/api/v1/bookmarks').set('Authorization', `Bearer ${otherStudentToken}`);

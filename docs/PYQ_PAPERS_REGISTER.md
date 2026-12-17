@@ -30,14 +30,12 @@ on the commission's site. So no official key PDF is reachable for any year. What
 Which booklet set matters: question order differs between sets A to D. The 2024 table is Set D; the 2025 solutions follow the
 CIZU-1-23 booklet; the 2026 scan is booklet HBAL-1-23.
 
-## 3. Blocking decision for the owner
+## 3. Decision (resolved)
 
-The import format only has key kinds PROVISIONAL, FINAL and NONE, and the toolkit only reads answers from an official key PDF.
-None of the keys above is an official PDF, so importing them as PROVISIONAL would mislabel them. Options:
-
-1. Add an UNOFFICIAL key kind (one small migration plus API and UI label), import these keys, and replace them when an
-   official key is obtained.
-2. Import the questions with no answers (key kind NONE) and attach keys only when an official PDF is available.
+The owner chose option 1. The import format and database now have the key kind UNOFFICIAL. Third-party keys are imported with
+`affairz pyq extract ... --answer-key-csv key.csv --key-kind UNOFFICIAL`, students see the label "Unofficial answer key (not
+verified against UPPSC)", and each key is replaced when an official key is obtained (SOP-5 corrections). The rejected
+alternative was importing with no answers (key kind NONE).
 
 The files are in `data/derived/keys/` (2024 and 2025). Third-party sources forbid copying their explanations; only the
 bare answer letters were taken, and none of their text is stored or shown.

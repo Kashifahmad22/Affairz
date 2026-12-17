@@ -80,6 +80,7 @@ enum ExtractionMethod {
 enum AnswerKeyKind {
   PROVISIONAL
   FINAL
+  UNOFFICIAL
   NONE
 }
 

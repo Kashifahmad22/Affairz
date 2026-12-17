@@ -73,7 +73,7 @@ export const pyqDocumentSchema = z.object({
     heldOn: isoDate,
     bookletSeries: z.string().optional(),
     officialUrl: httpUrl.optional(),
-    answerKeyKind: z.enum(['PROVISIONAL', 'FINAL', 'NONE']),
+    answerKeyKind: z.enum(['PROVISIONAL', 'FINAL', 'UNOFFICIAL', 'NONE']),
     answerKeySha256: hex64.optional(),
   }),
   items: z.array(pyqItemSchema).min(1).max(500),

@@ -55,6 +55,8 @@ Used for the 10–15 year backfill, then yearly for new papers.
    - Read every warning on screen (numbering gaps, "no options parsed", withdrawn answers, skipped pages). Warnings mean "a human must look".
    - Use `--no-ocr` if OCR is not installed and the PDF has a text layer; scanned PDFs need OCR.
    - `--extractor ai` (needs `AI_PROVIDER=gemini`) is allowed only as a fallback; its output is marked AI.
+   - Answer key kinds: `FINAL` (official final key), `PROVISIONAL` (official provisional key), `UNOFFICIAL` (a third-party key table, used only when no official key PDF can be had), `NONE` (no key). Students see a visible label for UNOFFICIAL ("Unofficial answer key (not verified against UPPSC)") and PROVISIONAL ("Provisional key").
+   - For a third-party key table, type it as a CSV (`question_number,answer,note`; only the bare answer letters, never the third party's explanations) and run with `--answer-key-csv key.csv --key-kind UNOFFICIAL`. A question the key does not settle (for example `B/C`) gets no answer and a warning; the reviewer decides or rejects it.
    - Alternative for hand-typed data: `affairz pyq from-csv questions.csv ...`.
 3. Upload: `affairz import out.json`. Nothing is live yet.
 4. Admin → **Review queue**: open the batch. For each item compare against the PDF, fix text/options/answer, then approve or reject. Duplicates are flagged; items with blank options or placeholder text cannot be approved.
@@ -131,7 +133,8 @@ Run after each new year of PYQs is loaded and then at a fixed cadence (e.g. mont
 1. Error arrives (student report, reviewer notice, owner notice). Log it with the item id and time.
 2. Reviewer checks against the source (or the official paper for a PYQ) within the agreed turnaround [ASSUMPTION: same day].
 3. If wrong: edit or unpublish immediately (the admin desks support editing and unpublishing), then fix related items (the same fact may appear in cards and questions).
-4. If a pattern of errors appears from one source or one prompt version, pause that generation path until fixed (SOP-6 step 3).
+4. **Replacing an UNOFFICIAL key:** when an official key is obtained, re-extract the paper with `--answer-key official.pdf --key-kind FINAL` (or `PROVISIONAL`) and compare it with the published answers. Correct each differing answer on the existing question from the PYQ desk. Approving an item from the new import updates the paper's key kind to the official kind (re-imported questions are flagged as duplicates, so approve only the one item needed to carry the new kind, or ask the developer to set it). Do not leave a paper marked UNOFFICIAL once an official key is in; the student label disappears with the kind.
+5. If a pattern of errors appears from one source or one prompt version, pause that generation path until fixed (SOP-6 step 3).
 
 ## 8. SOP-6 — Quality audit
 

@@ -63,7 +63,7 @@ test.describe.serial('authenticated Affairz workflows', () => {
     const subjectName = `Synthetic E2E Subject ${stamp}`; const seed = await request.newContext({ baseURL: 'http://127.0.0.1:4000', extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } }); expect((await seed.post('/api/v1/admin/subjects', { data: { nameEn: subjectName } })).ok()).toBeTruthy(); await seed.dispose();
     await login(page, adminEmail!, adminPassword!); await page.getByRole('button', { name: 'Review queue' }).click();
     await page.getByLabel('Import file').setInputFiles(path.resolve(process.cwd(), 'tests/e2e/fixtures/synthetic-pyq-import.json')); await expect(page.getByText('Import staged')).toBeVisible();
-    const first = page.locator('[data-testid="import-item"]').filter({ hasText: 'Synthetic E2E question one' }); await expect(first.getByText('PDF_TEXT')).toBeVisible(); await expect(first.getByText('93%')).toBeVisible();
+    const first = page.locator('[data-testid="import-item"]').filter({ hasText: 'Synthetic E2E question one' }); await expect(first.getByText('PDF_TEXT')).toBeVisible(); await expect(first.getByText('93%')).toBeVisible(); await expect(first.getByText('answer key UNOFFICIAL')).toBeVisible();
     await first.getByRole('button', { name: 'Approve' }).click(); await expect(first.getByText('Subject is required')).toBeVisible();
     await first.getByLabel('Subject').selectOption({ label: subjectName }); await first.getByRole('button', { name: 'Approve' }).click(); await expect(first.getByText('Approved', { exact: true })).toBeVisible();
     const second = page.locator('[data-testid="import-item"]').nth(1);

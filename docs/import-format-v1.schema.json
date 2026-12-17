@@ -75,6 +75,7 @@
                   "enum": [
                     "PROVISIONAL",
                     "FINAL",
+                    "UNOFFICIAL",
                     "NONE"
                   ]
                 },

@@ -18,6 +18,7 @@ from .pdf.ocr import OcrUnavailable, PdfUnreadable, page_count, render_pages_png
 from .pdf.text import HINDI_NOT_EXTRACTED, read_pages
 from .pyq.answer_key import has_answer_entries, parse_answer_key_full
 from .pyq.build import build_document, extract_with_ai
+from .pyq.key_csv import KeyCsvError, coverage_error, parse_key_csv
 from .pyq.parse import parse_mains, parse_prelims
 from .evaluation.backtest import combine, run_backtest
 from .evaluation.export import fetch_export
@@ -74,7 +75,7 @@ def from_csv(
     stage: str = typer.Option(..., help="PRELIMS or MAINS"),
     paper_code: str = typer.Option(...),
     held_on: str = typer.Option(..., help="YYYY-MM-DD"),
-    answer_key_kind: str = typer.Option("NONE", help="PROVISIONAL, FINAL or NONE (required when the CSV has answers)"),
+    answer_key_kind: str = typer.Option("NONE", help="PROVISIONAL, FINAL, UNOFFICIAL or NONE (required when the CSV has answers)"),
     out: Path = typer.Option(..., "-o", "--out"),
 ) -> None:
     """Convert a PYQ CSV to an import document."""
@@ -130,7 +131,8 @@ def extract(
     held_on: str = typer.Option(..., help="YYYY-MM-DD"),
     series: str = typer.Option(None, help="Booklet series, e.g. A; also selects the series in a multi-series answer key"),
     answer_key: Path = typer.Option(None, "--answer-key", exists=True, dir_okay=False, help="Answer key PDF (Prelims)"),
-    key_kind: str = typer.Option("NONE", "--key-kind", help="PROVISIONAL, FINAL or NONE (required with --answer-key)"),
+    answer_key_csv: Path = typer.Option(None, "--answer-key-csv", exists=True, dir_okay=False, help="Third-party answer key table, columns question_number,answer,note (Prelims; instead of --answer-key)"),
+    key_kind: str = typer.Option("NONE", "--key-kind", help="PROVISIONAL, FINAL, UNOFFICIAL or NONE (required with --answer-key or --answer-key-csv)"),
     max_pages: int = typer.Option(60, "--max-pages", min=1, help="Page limit for --extractor ai (each page is one model call)"),
     extractor: str = typer.Option("text", help="text (PDF text layer, OCR fallback) or ai"),
     ocr: bool = typer.Option(True, "--ocr/--no-ocr", help="OCR pages that have little or no text layer"),
@@ -152,11 +154,14 @@ def extract(
     provider = None
     if extractor == "ai":
         provider = _require_provider()
-    if answer_key and kind == "NONE":
-        raise _fail("--answer-key requires --key-kind PROVISIONAL or FINAL")
-    if answer_key and stage == "MAINS":
+    if answer_key and answer_key_csv:
+        raise _fail("--answer-key and --answer-key-csv cannot be used together")
+    has_key = bool(answer_key or answer_key_csv)
+    if has_key and kind == "NONE":
+        raise _fail("--answer-key and --answer-key-csv require --key-kind PROVISIONAL, FINAL or UNOFFICIAL")
+    if has_key and stage == "MAINS":
         raise _fail("Mains papers have no answer key")
-    paper = {"year": year, "stage": stage, "paperCode": paper_code, "heldOn": held_on, "answerKeyKind": kind if answer_key else "NONE"}
+    paper = {"year": year, "stage": stage, "paperCode": paper_code, "heldOn": held_on, "answerKeyKind": kind if has_key else "NONE"}
     if series:
         paper["bookletSeries"] = series
     general: list[str] = []
@@ -184,6 +189,17 @@ def extract(
             shown = "; ".join(repr(line) for line in parsed.unrecognised[:3])
             general.append(f"{answer_key.name}: {len(parsed.unrecognised)} line(s) with digits not recognised as answers, e.g. {shown}")
         paper["answerKeySha256"] = sha256_file(answer_key)
+    if answer_key_csv:
+        try:
+            parsed_csv = parse_key_csv(answer_key_csv)
+        except KeyCsvError as error:
+            for message in error.errors:
+                typer.echo(message, err=True)
+            raise typer.Exit(1)
+        key, key_notes, key_entries = parsed_csv.answers, parsed_csv.warnings, parsed_csv.rows
+        paper["answerKeySha256"] = sha256_file(answer_key_csv)
+        if series:
+            general.append(f"{answer_key_csv.name}: a CSV key has no series; applied to series {series}")
     if provider is not None:
         try:
             pages_total = page_count(pdf)
@@ -211,10 +227,15 @@ def extract(
         if number in per_question:
             per_question[number].append(note)
         else:
-            general.append(f"{answer_key.name}: {note}")
+            general.append(f"{(answer_key or answer_key_csv).name}: {note}")
     for note in build_notes:
         per_question[int(note[1 : note.index(":")])].append(note)
     if key is not None:
+        if answer_key_csv:
+            applied = sum(1 for item in doc["items"] if "answerLabel" in item)
+            problem = coverage_error(applied, len(doc["items"]))
+            if problem:
+                raise _fail(problem)
         highest = max(per_question)
         if key_entries < highest:
             general.append(f"answer key has {key_entries} entries but the paper has questions up to Q{highest}")

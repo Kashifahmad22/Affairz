@@ -9,4 +9,5 @@
 - **Human review before anything is live (Phase 1):** imports are staged, approved item by item and created as `VERIFIED` + `DRAFT`. AI output is always marked and reviewed.
 - **No student-facing score until it beats the baselines (Phase 1):** linking and predictability numbers are admin-only measurements. Nothing is shown to students until a method beats the BM25 and frequency baselines recorded in Phase 1 evaluation runs.
 - **Provenance fields are server-authoritative:** approval writes the staged page number, extraction method and AI flags, ignoring edited payloads.
+- **UNOFFICIAL answer-key kind:** no official key PDF is reachable for most real UPPSC papers, so third-party key tables are imported as `UNOFFICIAL` (shown to students with a visible label) instead of being mislabelled `PROVISIONAL`, and are replaced when an official key is obtained.
 - **Model routing:** the owner's Model Routing Protocol is in the lowercase `claude.md`; keep that file name.
