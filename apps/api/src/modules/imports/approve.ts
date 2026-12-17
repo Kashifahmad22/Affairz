@@ -107,7 +107,7 @@ async function createQuestion(tx: Prisma.TransactionClient, context: Extract<Ite
   const paperRow = await tx.pYQPaper.upsert({
     where: { examinationId_year_paperName: { examinationId: examination.id, year: paper.year, paperName } },
     update: paperFields,
-    create: { examinationId: examination.id, year: paper.year, paperName, ...paperFields, ...defaultScheme(examination.code, paper.stage ?? 'PRELIMS') },
+    create: { examinationId: examination.id, year: paper.year, paperName, ...paperFields, ...defaultScheme(examination.code, paper.stage ?? 'PRELIMS', paper.paperCode) },
   });
   const question = await tx.pYQQuestion.create({
     data: {

@@ -3,13 +3,28 @@ export type Scheme = { marksPerQuestion: number; negativeMarks: number };
 export type Outcome = 'correct' | 'wrong' | 'skipped' | 'unscored';
 export type Mode = 'PYQ' | 'PRACTICE';
 
-export const UPPCS_PRELIMS_NOTE = 'UPPCS Prelims: 200 marks for 150 questions, one-third of the marks deducted for a wrong answer (as printed on the 2025 question booklet).';
+const PENALTY = 'one-third of the marks for a wrong answer';
+export const UPPCS_GS1_NOTE = `UPPCS Prelims GS Paper 1: 200 marks for 150 questions (1.33 each), ${PENALTY} (0.44), as printed on the 2025 question booklet.`;
+export const UPPCS_GS2_NOTE = `UPPCS Prelims GS Paper 2: 200 marks for 100 questions (2 each), ${PENALTY} (0.67).`;
 
-/** UPPCS Prelims, from the printed 2025 booklet: 200 marks, 150 equal-mark questions, one-third penalty. Other exams have no default. */
-export function defaultScheme(examCode: string, stage: string): (Scheme & { markingNote: string }) | null {
+/** "GS-I", "GS 1", "gs1" -> 1; "GS-II", "GS 2", "CSAT" -> 2; anything else is unknown. */
+export function paperNumber(paperCode: string | null | undefined): 1 | 2 | null {
+  const code = (paperCode ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (code === 'gsi' || code === 'gs1' || code === 'paper1') return 1;
+  if (code === 'gsii' || code === 'gs2' || code === 'paper2' || code === 'csat') return 2;
+  return null;
+}
+
+/**
+ * UPPCS Prelims marking. GS Paper 1 has 150 questions for 200 marks (1.33 each, 0.44 off for a wrong answer).
+ * GS Paper 2 has 100 questions for 200 marks (2 each, 0.67 off). Other exams, and papers whose number is unknown, have no default.
+ */
+export function defaultScheme(examCode: string, stage: string, paperCode?: string | null): (Scheme & { markingNote: string }) | null {
   if (examCode !== 'UPPCS' || stage !== 'PRELIMS') return null;
-  const marksPerQuestion = 200 / 150;
-  return { marksPerQuestion, negativeMarks: marksPerQuestion / 3, markingNote: UPPCS_PRELIMS_NOTE };
+  const paper = paperNumber(paperCode);
+  if (!paper) return null;
+  const marksPerQuestion = paper === 1 ? 200 / 150 : 200 / 100;
+  return { marksPerQuestion, negativeMarks: marksPerQuestion / 3, markingNote: paper === 1 ? UPPCS_GS1_NOTE : UPPCS_GS2_NOTE };
 }
 
 export function schemeOf(paper: { marksPerQuestion: number | null; negativeMarks: number | null }): Scheme | null {
