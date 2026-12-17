@@ -3,6 +3,7 @@
 Rules (spec): the model may use only the text it is given, must say when it cannot, and
 its output is validated here; invalid output is rejected, never repaired by guessing.
 """
+import re
 from typing import Protocol, runtime_checkable
 
 ARTICLE_STRING_FIELDS = ("headlineEn", "headlineHi", "summaryEn", "summaryHi", "contentEn", "contentHi")
@@ -98,6 +99,60 @@ def check_question_tag(raw) -> dict:
     if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
         raise AiOutputError("confidence must be a number from 0 to 1")
     return {"subject": subject, "currentAffairsLevel": level, "caType": ca_type, "reason": reason.strip(), "confidence": float(confidence)}
+
+
+PRACTICE_SYSTEM_PROMPT = (
+    "You write exam practice questions for UPPCS Prelims aspirants from ONE current-affairs note. "
+    + GROUNDING_RULES
+    + " " + UNTRUSTED_RULES
+    + " Write each question in your own words in the exam style requested. For every question: the correct "
+    "answer must be stated in the note; every wrong statement or option must be clearly contradicted by the "
+    "note or be an item the note does not support, never a fact you add from outside; use plausible, "
+    "non-trivial distractors; exactly one option is correct. Styles: MULTIPLE_STATEMENTS = 'Consider the "
+    "following statements:' with numbered statements, then 'Which of the statements given above is/are "
+    "correct?' with options such as '1 only', '1 and 2 only'; MATCH_FOLLOWING = pair items from two lists "
+    "using only pairs in the note; CHRONOLOGY = order events using only dates or order in the note; "
+    "ASSERTION_REASON = an Assertion and a Reason with the standard four options; SINGLE_CORRECT = a direct "
+    "question with four options. Option labels must be the letters A, B, C, D. MULTIPLE_STATEMENTS must have three or four numbered "
+    "statements, at least one of them false (a deliberately false statement is a true fact altered so that the "
+    "note contradicts it), so that the answer is not simply 'Both'. Give each question an explanationEn of one "
+    "to three sentences that states the fact and why each wrong statement is wrong; write it for a student and "
+    "never refer to 'the note', 'the text', 'the passage' or 'the source'. Skip a requested style if the note cannot support it honestly (return fewer questions)."
+)
+PRACTICE_FIELDS = ("format", "questionEn", "options", "correctLabel", "explanationEn")
+
+
+def check_practice_questions(raw, allowed_formats=PYQ_FORMATS) -> list[dict]:
+    """Validate model-written practice questions; return clean ones or raise AiOutputError. Never repairs."""
+    if not isinstance(raw, list):
+        raise AiOutputError("practice questions are not a JSON list")
+    out = []
+    for index, item in enumerate(raw):
+        where = f"practice question {index + 1}"
+        if not isinstance(item, dict) or set(item) - set(PRACTICE_FIELDS):
+            raise AiOutputError(f"{where} has missing or unexpected fields")
+        if item.get("format") not in allowed_formats:
+            raise AiOutputError(f"{where} has a format that was not requested: {item.get('format')!r}")
+        question, explanation = (item.get("questionEn") or "").strip(), (item.get("explanationEn") or "").strip()
+        options = item.get("options")
+        if not question or not explanation or not isinstance(options, list) or not 2 <= len(options) <= 5:
+            raise AiOutputError(f"{where} needs a question, an explanation and 2 to 5 options")
+        clean = []
+        for option in options:
+            if not isinstance(option, dict) or set(option) - {"label", "textEn"} or not str(option.get("label", "")).strip() or not str(option.get("textEn", "")).strip():
+                raise AiOutputError(f"{where} has a malformed option")
+            clean.append({"label": str(option["label"]).strip(), "textEn": str(option["textEn"]).strip()})
+        labels = [o["label"] for o in clean]
+        if len(set(labels)) != len(labels) or item.get("correctLabel") not in labels:
+            raise AiOutputError(f"{where} has duplicate labels or a correct label that is not an option")
+        if not all(re.fullmatch(r"[A-E]", label) for label in labels):
+            raise AiOutputError(f"{where} must label its options with letters A to E")
+        if re.search(r"\b(the|provided|given) (note|text|passage|source|article)\b", explanation, re.I):
+            raise AiOutputError(f"{where} explanation refers to the source material instead of stating the fact")
+        if item["format"] == "MULTIPLE_STATEMENTS" and (len(re.findall(r"(?:^|\s)[1-4]\s*[.)]\s", question)) < 3 or "statement" not in question.lower()):
+            raise AiOutputError(f"{where} is statement-wise but does not have three or four numbered statements")
+        out.append({"format": item["format"], "questionEn": question, "options": clean, "correctLabel": item["correctLabel"], "explanationEn": explanation})
+    return out
 
 
 class AiOutputError(ValueError):

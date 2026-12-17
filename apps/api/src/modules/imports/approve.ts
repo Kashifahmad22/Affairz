@@ -53,7 +53,7 @@ export async function approveItem(itemId: string, reviewerId: string, input: App
     const { [CONTEXT_KEY]: _ignored, ...storedItem } = stored;
     const storedHasEnglish = isPyq && Boolean((storedItem as { questionEn?: string }).questionEn?.trim());
     // Provenance is server-authoritative: whatever the client sends, the stored values win (and are filled in when omitted).
-    const provenance = isPyq ? ['pageNumber', 'extractionMethod', 'extractionConfidence'] : ['aiDrafted', 'retrievedAt'];
+    const provenance = isPyq ? ['pageNumber', 'extractionMethod', 'extractionConfidence'] : ['aiDrafted', 'retrievedAt', 'caType', 'likelyFormats', 'practiceQuestions'];
     const candidate = { ...((input.payload ?? storedItem) as Record<string, unknown>) };
     for (const key of provenance) { const value = (storedItem as Record<string, unknown>)[key]; if (value === undefined) delete candidate[key]; else candidate[key] = value; }
     const payload = itemSchema.parse(candidate);
@@ -168,6 +168,7 @@ async function createArticle(tx: Prisma.TransactionClient, context: Extract<Item
       aiDrafted: item.aiDrafted,
       caType: item.caType,
       likelyFormats: item.likelyFormats ?? [],
+      practiceQuestions: { create: (item.practiceQuestions ?? []).map((question, position) => ({ position, format: question.format, questionEn: question.questionEn, options: question.options, correctLabel: question.correctLabel, explanationEn: question.explanationEn })) },
       status: 'VERIFIED',
       publicationStatus: 'DRAFT',
       reviewedById: reviewerId,

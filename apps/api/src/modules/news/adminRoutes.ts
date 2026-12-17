@@ -54,4 +54,5 @@ router.patch('/:id', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => { try { await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { publicationStatus: 'ARCHIVED' } }); res.status(204).send(); } catch (error) { next(error); } });
 router.post('/:id/verify', async (req, res, next) => { try { const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { status: 'VERIFIED' }, include }); res.json({ success: true, data: item }); } catch (error) { next(error); } });
 router.post('/:id/publish', async (req, res, next) => { try { const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { status: 'VERIFIED', publicationStatus: 'PUBLISHED' }, include }); res.json({ success: true, data: item }); } catch (error) { next(error); } });
+router.delete('/practice-questions/:id', async (req, res, next) => { try { await prisma.newsPracticeQuestion.delete({ where: { id: id.parse(req.params.id) } }); res.status(204).send(); } catch (error) { next(error); } });
 export default router;

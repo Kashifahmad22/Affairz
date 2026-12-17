@@ -520,6 +520,49 @@ def magazine_draft(
     typer.echo(f"Wrote {len(items)} AI-drafted items to {out}; {len(failed)} could not be drafted{': ' + '; '.join(f'{n} ({why})' for n, why in failed[:5]) if failed else ''}. Review before approval.")
 
 
+@magazine_app.command("questions")
+def magazine_questions(
+    articles: Path = typer.Argument(..., exists=True, dir_okay=False, help="Output of `affairz magazine draft`"),
+    out: Path = typer.Option(..., "-o", "--out", help="Article import document with practiceQuestions added; <out>.progress.json lets a stopped run resume"),
+    per_item: int = typer.Option(2, "--per-item", min=1, max=3, help="Most questions to write per item (in its most likely styles)"),
+    limit: int = typer.Option(0, "--limit", help="Only the first N items (0 = all)"),
+) -> None:
+    """Write AI practice questions for each drafted item, from our own rewrite only. They are drafts: a person reviews them before approval."""
+    try:
+        provider = get_provider(load_settings())
+        doc = json.loads(articles.read_text(encoding="utf-8"))
+    except (ConfigError, AiProviderError, OSError, ValueError) as error:
+        raise _fail(f"Cannot start: {error}")
+    if provider is None or not hasattr(provider, "write_practice_questions"):
+        raise _fail("Set AI_PROVIDER=gemini: this command writes AI drafts and has no placeholder mode.")
+    items = doc["items"][:limit] if limit else doc["items"]
+    progress_path = out.with_suffix(".progress.json")
+    done: dict = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path.exists() else {}
+    skipped = []
+    for index, item in enumerate(items, 1):
+        key = item["headlineEn"]
+        if key in done:
+            continue
+        formats = (item.get("likelyFormats") or ["MULTIPLE_STATEMENTS", "SINGLE_CORRECT"])[:per_item]
+        try:
+            done[key] = provider.write_practice_questions(item, formats)
+        except (ValueError, AiProviderError) as error:
+            skipped.append((index, str(error)[:100]))
+            typer.echo(f"{index}/{len(items)} FAILED: {str(error)[:100]}", err=True)
+            continue
+        progress_path.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
+        typer.echo(f"{index}/{len(items)} {len(done[key])} questions: {key[:50]}", err=True)
+    result = {**doc, "items": [{**item, "practiceQuestions": done[item["headlineEn"]]} if done.get(item["headlineEn"]) else item for item in items]}
+    errors = validate_document(result)
+    if errors:
+        for error in errors[:10]:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    total = sum(len(i.get("practiceQuestions", [])) for i in result["items"])
+    typer.echo(f"Wrote {len(result['items'])} items with {total} AI-drafted practice questions to {out}; {len(skipped)} items failed. Review before approval.")
+
+
 def _fetch_and_post(run_fn, dry_run: bool) -> None:
     try:
         client = AffairzClient(load_settings())

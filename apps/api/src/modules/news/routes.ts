@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { publicNewsSelect, publicPyqSelect, publishedNewsWhere, publishedPyqWhere, withLicensedText } from '../../lib/publicProjections';
 
@@ -29,11 +30,21 @@ router.get('/:id', async (req, res, next) => {
   try {
     const item = await prisma.currentAffair.findFirst({
       where: { id: req.params.id, ...publishedNewsWhere },
-      select: { ...publicNewsSelect, examinations: { include: { examination: true } }, mappings: publicMapping, sourceText: true },
+      select: { ...publicNewsSelect, examinations: { include: { examination: true } }, mappings: publicMapping, sourceText: true, practiceQuestions: { orderBy: { position: 'asc' }, select: { id: true, format: true, questionEn: true, options: true, aiDrafted: true } } },
     });
     if (!item) return res.status(404).json({ success: false, error: { message: 'Current affair not found' } });
     const { sourceText, ...article } = item;
     res.json({ success: true, data: withLicensedText(article, sourceText) });
+  } catch (error) { next(error); }
+});
+
+/** Checks one answer to an AI-drafted practice question. The key is revealed only in the reply to an attempt, and only for published articles. */
+router.post('/practice/:questionId/check', async (req, res, next) => {
+  try {
+    const { label } = z.object({ label: z.string().min(1).max(3) }).parse(req.body);
+    const question = await prisma.newsPracticeQuestion.findFirst({ where: { id: z.string().uuid().parse(req.params.questionId), currentAffair: publishedNewsWhere } });
+    if (!question) return res.status(404).json({ success: false, error: { message: 'Practice question not found' } });
+    res.json({ success: true, data: { correct: label === question.correctLabel, correctLabel: question.correctLabel, explanationEn: question.explanationEn } });
   } catch (error) { next(error); }
 });
 

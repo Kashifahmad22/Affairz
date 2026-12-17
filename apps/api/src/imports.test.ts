@@ -365,6 +365,32 @@ describe('import format and staging', () => {
     expect(record).toMatchObject({ caType: 'SCHEME_OR_POLICY', likelyFormats: ['MULTIPLE_STATEMENTS', 'MATCH_FOLLOWING'] });
   });
 
+  it('creates practice questions with the article, hides the key until an answer is checked, and only for published articles', async () => {
+    const question = (n: number) => ({ format: 'MULTIPLE_STATEMENTS', questionEn: `Synthetic practice ${n} ${uniq()}`, options: [{ label: 'A', textEn: '1 only' }, { label: 'B', textEn: '1 and 2' }], correctLabel: 'B', explanationEn: 'Synthetic explanation' });
+    const base = { headlineEn: `Synthetic with questions ${uniq()}`, summaryEn: 's', contentEn: 'c', contentKind: 'EXPLAINER', originalUrl: 'https://example.com/q', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', aiDrafted: true };
+    const invalid = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, practiceQuestions: [{ ...question(1), correctLabel: 'Z' }] }] });
+    expect(invalid.status).toBe(400);
+    const [item] = await stage({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, practiceQuestions: [question(1), question(2)] }] });
+    const response = await approve(item.id, { subjectIds: [subjectId] });
+    expect(response.status).toBe(200);
+    const articleId = response.body.data.recordId as string;
+    const stored = await prisma.newsPracticeQuestion.findMany({ where: { currentAffairId: articleId }, orderBy: { position: 'asc' } });
+    expect(stored).toHaveLength(2);
+    expect((await request(app).get(`/api/v1/news/${articleId}`)).status).toBe(404);
+    expect((await request(app).post(`/api/v1/news/practice/${stored[0].id}/check`).send({ label: 'B' })).status).toBe(404);
+    expect((await request(app).post(`/api/v1/admin/news/${articleId}/publish`).set(asAdmin())).status).toBe(200);
+    const page = await request(app).get(`/api/v1/news/${articleId}`);
+    expect(page.status).toBe(200);
+    expect(page.body.data.practiceQuestions).toHaveLength(2);
+    const text = JSON.stringify(page.body);
+    for (const hidden of ['correctLabel', 'explanationEn', 'Synthetic explanation']) expect(text).not.toContain(hidden);
+    const wrong = await request(app).post(`/api/v1/news/practice/${stored[0].id}/check`).send({ label: 'A' });
+    expect(wrong.body.data).toMatchObject({ correct: false, correctLabel: 'B', explanationEn: 'Synthetic explanation' });
+    expect((await request(app).post(`/api/v1/news/practice/${stored[0].id}/check`).send({ label: 'B' })).body.data.correct).toBe(true);
+    expect((await request(app).delete(`/api/v1/admin/news/practice-questions/${stored[1].id}`).set(asAdmin())).status).toBe(204);
+    expect(await prisma.newsPracticeQuestion.count({ where: { currentAffairId: articleId } })).toBe(1);
+  });
+
   it('approving an article creates a draft linked to its source and keeps sourceText private', async () => {
     const tag = uniq();
     const article = { headlineEn: `Synthetic headline ${tag}`, summaryEn: 's', contentEn: 'c', contentKind: 'EDITORIAL', originalUrl: 'https://example.com/a', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', sourceText: `Synthetic private text ${tag}`, aiDrafted: true };

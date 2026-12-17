@@ -206,9 +206,27 @@ model CurrentAffair {
   examinations      CurrentAffairExamination[]
   mappings          NewsPYQMapping[]
   bookmarks         CurrentAffairBookmark[]
+  practiceQuestions NewsPracticeQuestion[]
 
   @@index([publishedAt])
   @@index([status])
+}
+
+/// An AI-drafted practice question written from one current-affairs item, in a style UPPCS uses. Never a real PYQ.
+model NewsPracticeQuestion {
+  id              String         @id @default(uuid()) @db.Uuid
+  currentAffairId String         @db.Uuid
+  position        Int            @default(0)
+  format          QuestionFormat
+  questionEn      String
+  options         Json
+  correctLabel    String
+  explanationEn   String
+  aiDrafted       Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  currentAffair   CurrentAffair  @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+
+  @@index([currentAffairId])
 }
 
 model CurrentAffairSubject {

@@ -40,6 +40,16 @@ export const pyqItemSchema = z.object({
   if (item.answerLabel && !labels.includes(item.answerLabel)) ctx.addIssue({ code: 'custom', path: ['answerLabel'], message: 'answerLabel must be one of the option labels' });
 });
 
+/** An AI-drafted practice question for one article: not a PYQ, and always reviewed by a person before students see it. */
+export const practiceQuestionSchema = z.object({
+  format: likelyFormat,
+  questionEn: z.string().min(1).max(2000),
+  options: z.array(z.object({ label: z.string().min(1).max(3), textEn: z.string().min(1).max(600) })).min(2).max(5),
+  correctLabel: z.string().min(1).max(3),
+  explanationEn: z.string().min(1).max(1500),
+}).refine((q) => q.options.some((option) => option.label === q.correctLabel), { message: 'correctLabel must match an option label' })
+  .refine((q) => new Set(q.options.map((option) => option.label)).size === q.options.length, { message: 'option labels must be unique' });
+
 export const articleItemSchema = z.object({
   headlineEn: z.string().min(1).max(300),
   headlineHi: z.string().optional(),
@@ -57,6 +67,7 @@ export const articleItemSchema = z.object({
   suggestedTopics: z.array(z.string()).optional(),
   caType: caType.optional(),
   likelyFormats: z.array(likelyFormat).max(3).optional(),
+  practiceQuestions: z.array(practiceQuestionSchema).max(6).optional(),
   aiDrafted: z.boolean(),
 });
 
