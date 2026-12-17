@@ -9,6 +9,13 @@ const publicMapping = {
   select: { relevanceNote: true, relevanceStrength: true, examinationId: true, pyqQuestion: { select: publicPyqSelect } },
 } as const;
 
+/** `month=YYYY-MM` becomes a publishedAt range (UTC); anything else is ignored. */
+const monthRange = (value: unknown) => {
+  const match = typeof value === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value) : null;
+  if (!match) return {};
+  const start = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
+  return { publishedAt: { gte: start, lt: new Date(Date.UTC(Number(match[1]), Number(match[2]), 1)) } };
+};
 router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -21,26 +28,20 @@ router.get('/', async (req, res, next) => {
     const subjectId = typeof req.query.subjectId === 'string' && /^[0-9a-f-]{36}$/i.test(req.query.subjectId) ? req.query.subjectId : undefined;
     const where = {
       ...publishedNewsWhere,
+      ...monthRange(req.query.month),
       ...(caType ? { caType } : {}),
       ...(format ? { likelyFormats: { has: format } } : {}),
       ...(subjectId ? { subjects: { some: { subjectId } } } : {}),
       ...(search ? { OR: [{ headlineEn: { contains: search, mode: 'insensitive' as const } }, { headlineHi: { contains: search, mode: 'insensitive' as const } }] } : {}),
     };
     const [items, total] = await Promise.all([
-      prisma.currentAffair.findMany({ where, orderBy: [{ publishedAt: 'desc' }, { headlineEn: 'asc' }], skip: (page - 1) * pageSize, take: pageSize, select: { ...publicNewsSelect, _count: { select: { practiceQuestions: true } } } }),
+      prisma.currentAffair.findMany({ where, orderBy: [{ publishedAt: 'desc' }, { headlineEn: 'asc' }], skip: (page - 1) * pageSize, take: pageSize, select: { ...publicNewsSelect, _count: { select: { practiceQuestions: { where: { published: true } } } } } }),
       prisma.currentAffair.count({ where }),
     ]);
     res.json({ success: true, data: items, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
   } catch (error) { next(error); }
 });
 
-/** `month=YYYY-MM` becomes a publishedAt range (UTC); anything else is ignored. */
-const monthRange = (value: unknown) => {
-  const match = typeof value === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value) : null;
-  if (!match) return {};
-  const start = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
-  return { publishedAt: { gte: start, lt: new Date(Date.UTC(Number(match[1]), Number(match[2]), 1)) } };
-};
 const uuidParam = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
 
 /** Study material for flashcards and notes: published articles with their summary and key facts. Student-safe projection only. */
@@ -63,7 +64,7 @@ router.get('/quiz', async (req, res, next) => {
     const subjectId = uuidParam(req.query.subjectId);
     const count = Math.min(Math.max(Number(req.query.count) || 10, 1), 30);
     const rows = await prisma.newsPracticeQuestion.findMany({
-      where: { currentAffair: { ...publishedNewsWhere, ...monthRange(req.query.month), ...(subjectId ? { subjects: { some: { subjectId } } } : {}) } },
+      where: { published: true, currentAffair: { ...publishedNewsWhere, ...monthRange(req.query.month), ...(subjectId ? { subjects: { some: { subjectId } } } : {}) } },
       take: 300, select: { id: true, format: true, questionEn: true, options: true, currentAffair: { select: { id: true, headlineEn: true } } },
     });
     for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j]!, rows[i]!]; }
@@ -71,11 +72,25 @@ router.get('/quiz', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+/** Months that have published articles, newest first, with how many articles and practice questions each holds. Drives the month filter. */
+router.get('/months', async (_req, res, next) => {
+  try {
+    const rows = await prisma.currentAffair.findMany({ where: publishedNewsWhere, select: { publishedAt: true, _count: { select: { practiceQuestions: { where: { published: true } } } } }, take: 20000 });
+    const months = new Map<string, { month: string; articles: number; questions: number }>();
+    for (const row of rows) {
+      const key = row.publishedAt.toISOString().slice(0, 7);
+      const entry = months.get(key) ?? months.set(key, { month: key, articles: 0, questions: 0 }).get(key)!;
+      entry.articles++; entry.questions += row._count.practiceQuestions;
+    }
+    res.json({ success: true, data: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)) });
+  } catch (error) { next(error); }
+});
+
 router.get('/:id', async (req, res, next) => {
   try {
     const item = await prisma.currentAffair.findFirst({
       where: { id: req.params.id, ...publishedNewsWhere },
-      select: { ...publicNewsSelect, examinations: { include: { examination: true } }, mappings: publicMapping, sourceText: true, practiceQuestions: { orderBy: { position: 'asc' }, select: { id: true, format: true, questionEn: true, options: true, aiDrafted: true } } },
+      select: { ...publicNewsSelect, examinations: { include: { examination: true } }, mappings: publicMapping, sourceText: true, practiceQuestions: { where: { published: true }, orderBy: { position: 'asc' }, select: { id: true, format: true, questionEn: true, options: true, aiDrafted: true } } },
     });
     if (!item) return res.status(404).json({ success: false, error: { message: 'Current affair not found' } });
     const { sourceText, ...article } = item;
@@ -87,7 +102,7 @@ router.get('/:id', async (req, res, next) => {
 router.post('/practice/:questionId/check', async (req, res, next) => {
   try {
     const { label } = z.object({ label: z.string().min(1).max(3) }).parse(req.body);
-    const question = await prisma.newsPracticeQuestion.findFirst({ where: { id: z.string().uuid().parse(req.params.questionId), currentAffair: publishedNewsWhere } });
+    const question = await prisma.newsPracticeQuestion.findFirst({ where: { id: z.string().uuid().parse(req.params.questionId), published: true, currentAffair: publishedNewsWhere } });
     if (!question) return res.status(404).json({ success: false, error: { message: 'Practice question not found' } });
     res.json({ success: true, data: { correct: label === question.correctLabel, correctLabel: question.correctLabel, explanationEn: question.explanationEn } });
   } catch (error) { next(error); }

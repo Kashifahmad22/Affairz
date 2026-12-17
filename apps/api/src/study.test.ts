@@ -43,6 +43,17 @@ describe('study material (flashcards, notes, quiz)', () => {
     expect((await request(app).get(`/api/v1/news/study?subjectId=${subjectId}&month=junk`)).body.data).toHaveLength(1);
   });
 
+  it('filters the news list by month and lists the months that have published articles', async () => {
+    const inMay = (await request(app).get(`/api/v1/news?subjectId=${subjectId}&month=2092-05`)).body;
+    expect(inMay.data).toHaveLength(1);
+    expect(inMay.meta.total).toBe(1);
+    expect((await request(app).get(`/api/v1/news?subjectId=${subjectId}&month=2092-06`)).body.data).toHaveLength(0);
+    expect((await request(app).get(`/api/v1/news?subjectId=${subjectId}&month=junk`)).body.data).toHaveLength(1);
+    const months = (await request(app).get('/api/v1/news/months')).body.data as { month: string; articles: number; questions: number }[];
+    expect(months.find((row) => row.month === '2092-05')).toMatchObject({ articles: 1 });
+    expect(months.map((row) => row.month)).toEqual([...months.map((row) => row.month)].sort().reverse());
+  });
+
   it('ignores a malformed subject filter', async () => {
     expect((await request(app).get('/api/v1/news/study?subjectId=nope')).status).toBe(200);
     expect((await request(app).get('/api/v1/news/quiz?subjectId=nope&count=abc')).status).toBe(200);

@@ -228,10 +228,13 @@ model NewsPracticeQuestion {
   correctLabel    String
   explanationEn   String
   aiDrafted       Boolean        @default(true)
+  /// false = a draft added to an already published article; students see it only after an admin publishes it
+  published       Boolean        @default(true)
   createdAt       DateTime       @default(now())
   currentAffair   CurrentAffair  @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
 
   @@index([currentAffairId])
+  @@index([published])
 }
 
 model CurrentAffairSubject {

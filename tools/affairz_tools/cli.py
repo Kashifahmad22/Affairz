@@ -11,7 +11,7 @@ from .api_client import AffairzClient, ApiError
 from .config import load_settings
 from .csv_import import ANSWER_KEY_KINDS, CsvImportError, pyq_csv_to_document
 from .hashing import sha256_file
-from .ai.base import TAG_SUBJECTS, AiOutputError, AiProviderError
+from .ai.base import PYQ_FORMATS, TAG_SUBJECTS, AiOutputError, AiProviderError
 from .ai.registry import get_provider
 from .magazine.split import pdf_text, split_magazine
 from .article.draft import build_article_document, build_article_item, now_iso, read_source_text
@@ -524,7 +524,7 @@ def magazine_draft(
 def magazine_questions(
     articles: Path = typer.Argument(..., exists=True, dir_okay=False, help="Output of `affairz magazine draft`"),
     out: Path = typer.Option(..., "-o", "--out", help="Article import document with practiceQuestions added; <out>.progress.json lets a stopped run resume"),
-    per_item: int = typer.Option(2, "--per-item", min=1, max=3, help="Most questions to write per item (in its most likely styles)"),
+    per_item: int = typer.Option(5, "--per-item", min=1, max=5, help="Most questions to write per item, one per style, starting with its most likely styles"),
     limit: int = typer.Option(0, "--limit", help="Only the first N items (0 = all)"),
 ) -> None:
     """Write AI practice questions for each drafted item, from our own rewrite only. They are drafts: a person reviews them before approval."""
@@ -543,7 +543,7 @@ def magazine_questions(
         key = item["headlineEn"]
         if key in done:
             continue
-        formats = (item.get("likelyFormats") or ["MULTIPLE_STATEMENTS", "SINGLE_CORRECT"])[:per_item]
+        formats = question_styles(item, per_item)
         try:
             done[key] = provider.write_practice_questions(item, formats)
         except (ValueError, AiProviderError) as error:
@@ -561,6 +561,58 @@ def magazine_questions(
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     total = sum(len(i.get("practiceQuestions", [])) for i in result["items"])
     typer.echo(f"Wrote {len(result['items'])} items with {total} AI-drafted practice questions to {out}; {len(skipped)} items failed. Review before approval.")
+
+
+def question_styles(item: dict, count: int, already: tuple = ()) -> list[str]:
+    """Styles to write for an item, most likely first, then the rest of the five, skipping styles it already has."""
+    likely = [f for f in (item.get("likelyFormats") or []) if f in PYQ_FORMATS]
+    order = list(dict.fromkeys([*likely, "MULTIPLE_STATEMENTS", "SINGLE_CORRECT", *PYQ_FORMATS]))
+    return [f for f in order if f not in already][:count]
+
+
+@magazine_app.command("more-questions")
+def magazine_more_questions(
+    articles: Path = typer.Argument(..., exists=True, dir_okay=False, help="Output of `affairz magazine draft`"),
+    have: Path = typer.Option(..., "--have", exists=True, dir_okay=False, help="The import document whose questions already exist (output of `magazine questions`)"),
+    out: Path = typer.Option(..., "-o", "--out", help="Questions-only document to upload in Admin > Question drafts; <out>.progress.json lets a stopped run resume"),
+    per_item: int = typer.Option(5, "--per-item", min=1, max=5, help="Aim for this many questions per item in total"),
+    limit: int = typer.Option(0, "--limit", help="Only the first N items (0 = all)"),
+) -> None:
+    """Top up items that already have questions: write one new question in each style they do not have yet, from our own rewrite only."""
+    try:
+        provider = get_provider(load_settings())
+        doc = json.loads(articles.read_text(encoding="utf-8"))
+        existing = json.loads(have.read_text(encoding="utf-8"))
+    except (ConfigError, AiProviderError, OSError, ValueError) as error:
+        raise _fail(f"Cannot start: {error}")
+    if provider is None or not hasattr(provider, "write_practice_questions"):
+        raise _fail("Set AI_PROVIDER=gemini: this command writes AI drafts and has no placeholder mode.")
+    held = {i["headlineEn"]: [q["format"] for q in i.get("practiceQuestions", [])] for i in existing.get("items", [])}
+    items = doc["items"][:limit] if limit else doc["items"]
+    progress_path = out.with_suffix(".progress.json")
+    done: dict = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path.exists() else {}
+    skipped = []
+    for index, item in enumerate(items, 1):
+        key = item["headlineEn"]
+        if key in done:
+            continue
+        have_styles = held.get(key, [])
+        formats = question_styles(item, max(per_item - len(have_styles), 0), tuple(have_styles))
+        if not formats:
+            done[key] = []
+            continue
+        try:
+            done[key] = provider.write_practice_questions(item, formats)
+        except (ValueError, AiProviderError) as error:
+            skipped.append((index, str(error)[:100]))
+            typer.echo(f"{index}/{len(items)} FAILED: {str(error)[:100]}", err=True)
+            continue
+        progress_path.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
+        typer.echo(f"{index}/{len(items)} {len(done[key])} new questions: {key[:50]}", err=True)
+    result = {"formatVersion": 1, "kind": "ARTICLE_QUESTIONS", "items": [{"headlineEn": i["headlineEn"], "practiceQuestions": done[i["headlineEn"]]} for i in items if done.get(i["headlineEn"])]}
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    total = sum(len(i["practiceQuestions"]) for i in result["items"])
+    typer.echo(f"Wrote {total} new AI-drafted questions for {len(result['items'])} items to {out}; {len(skipped)} items failed. They are drafts: review them in Admin > Question drafts before students see them.")
 
 
 def _fetch_and_post(run_fn, dry_run: bool) -> None:

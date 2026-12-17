@@ -174,6 +174,38 @@ describe('phase 0 regressions', () => {
     expect((await request(app).get('/api/v1/admin/students/not-a-uuid/audit').set(asAdmin())).status).toBe(400);
   });
 
+  it('keeps extra AI questions for a published article hidden until an admin publishes them', async () => {
+    const headline = `Drafts news ${suffix}`;
+    const article = await createNews(true, { headlineEn: headline });
+    const q = (text: string) => ({ format: 'SINGLE_CORRECT', questionEn: text, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.' });
+    const upload = (body: object, headers = asAdmin()) => request(app).post('/api/v1/admin/news/question-drafts').set(headers).send(body);
+    const doc = { kind: 'ARTICLE_QUESTIONS', items: [{ headlineEn: headline.toUpperCase(), practiceQuestions: [q(`First ${suffix}?`), q(`Second ${suffix}?`), q(`first ${suffix}?`)] }, { headlineEn: 'No such article', practiceQuestions: [q('x?')] }] };
+    expect((await upload(doc, asStudent())).status).toBe(403);
+    expect((await upload({ kind: 'ARTICLE', items: [] })).status).toBe(400);
+    expect((await upload({ kind: 'ARTICLE_QUESTIONS', items: [{ headlineEn: headline, practiceQuestions: [{ ...q('bad?'), correctLabel: 'Z' }] }] })).status).toBe(400);
+    const result = await upload(doc);
+    expect(result.status).toBe(201);
+    expect(result.body.data).toMatchObject({ added: 2, duplicates: 1, unmatchedCount: 1, unmatched: ['No such article'] });
+    expect((await upload(doc)).body.data).toMatchObject({ added: 0, duplicates: 3 });
+    // Drafts are invisible to students everywhere.
+    const page = (await request(app).get(`/api/v1/news/${article.id}`)).body.data;
+    expect(page.practiceQuestions).toHaveLength(0);
+    const months = (await request(app).get('/api/v1/news/months')).body.data as { questions: number }[];
+    expect(JSON.stringify(months)).not.toContain('correctLabel');
+    const drafts = (await request(app).get('/api/v1/admin/news/question-drafts').set(asAdmin())).body;
+    const mine = drafts.data.filter((row: { currentAffair: { id: string } }) => row.currentAffair.id === article.id);
+    expect(mine).toHaveLength(2);
+    expect((await request(app).get(`/api/v1/news/practice/${mine[0].id}/check`).send({ label: 'B' })).status).toBe(404);
+    expect((await request(app).post(`/api/v1/news/practice/${mine[0].id}/check`).send({ label: 'B' })).status).toBe(404);
+    expect((await request(app).get('/api/v1/admin/news/question-drafts').set(asStudent())).status).toBe(403);
+    // Publish one, discard the other.
+    expect((await request(app).post('/api/v1/admin/news/question-drafts/publish').set(asAdmin()).send({ ids: [mine[0].id] })).body.data.published).toBe(1);
+    expect((await request(app).get(`/api/v1/news/${article.id}`)).body.data.practiceQuestions).toHaveLength(1);
+    expect((await request(app).post(`/api/v1/news/practice/${mine[0].id}/check`).send({ label: 'B' })).body.data).toMatchObject({ correct: true });
+    expect((await request(app).post('/api/v1/admin/news/question-drafts/discard').set(asAdmin()).send({ ids: [mine[1].id] })).body.data.discarded).toBe(1);
+    expect((await request(app).post('/api/v1/admin/news/question-drafts/publish').set(asAdmin()).send({ ids: [] })).status).toBe(400);
+  });
+
   it('serves the next unsolved question for the solve flow and honours the session exclude list', async () => {
     const first = await createQuestion(true);
     const second = await createQuestion(true);

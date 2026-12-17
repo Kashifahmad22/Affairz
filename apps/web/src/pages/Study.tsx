@@ -4,6 +4,7 @@ import { OptionButton } from '../components/OptionButton';
 import { useProgress } from '../lib/progress';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiRequest, getJson } from '../lib/api';
+import { monthLabel, useMonths } from '../lib/months';
 import { buildCards, groupBySubject, loadMarks, orderDeck, progressBySubject, recordStudyDay, loadDays, streakStats, saveMarks, type Mark, type StudyArticle } from '../lib/study';
 
 type Subject = { id: string; nameEn: string };
@@ -12,7 +13,6 @@ const tabs = [['flashcards', 'Flashcards'], ['quiz', 'Quiz'], ['notes', 'Notes']
 const select = 'field';
 
 const filterQuery = (subjectId: string, month: string) => [subjectId && `subjectId=${subjectId}`, month && `month=${month}`].filter(Boolean).join('&');
-const recentMonths = () => Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); return { value: d.toISOString().slice(0, 7), label: d.toLocaleString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }) }; });
 
 function useArticles(subjectId: string, month: string) {
   return useQuery({ queryKey: ['study', subjectId, month], queryFn: () => getJson<StudyArticle[]>(`/news/study?limit=100&${filterQuery(subjectId, month)}`) });
@@ -106,6 +106,7 @@ function Streak() {
 
 export function Study() {
   const [params, setParams] = useSearchParams();
+  const months = useMonths();
   const tab = tabs.find(([key]) => key === params.get('tab'))?.[0] ?? 'flashcards';
   const subjectId = params.get('subjectId') ?? '';
   const month = /^\d{4}-\d{2}$/.test(params.get('month') ?? '') ? params.get('month')! : '';
@@ -117,7 +118,7 @@ export function Study() {
     <div className="space-y-3 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0">
       <div role="tablist" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:overflow-visible md:p-0">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`min-h-[44px] flex-none rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-pen bg-pen text-white' : 'border-line bg-white text-slate-700'}`}>{label}</button>)}</div>
       <div className="grid grid-cols-2 gap-2 md:flex">{tab !== 'progress' && <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>}
-      <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{recentMonths().map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select></div>
+      <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{(months.data ?? []).map((m) => <option key={m.month} value={m.month}>{monthLabel(m.month)}</option>)}</select></div>
     </div>
     {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : <Progress month={month} />}
   </section>;
