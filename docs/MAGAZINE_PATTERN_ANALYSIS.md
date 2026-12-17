@@ -93,3 +93,27 @@ Rules that carry over from Phase 1: output marked AI-generated, validated agains
 2. Legitimate copies, or at least confirmation of how you obtained these, before we rely on them for anything more than internal study.
 3. The real UPPSC PYQs (PDFs in `data/`) so the pattern miner can produce the second input in §6.
 4. A Hindi sample when we reach the Hindi phase; Ghatna Chakra's Hindi edition is the natural comparison.
+
+## 9. Six months of Vision IAS monthlies: is the template stable? (added 2026-12-17)
+
+Files processed with plain text extraction (`pdftotext`, no page images, so the cost in tokens is low): December 2025, January, February, April, August and September 2026. Counts come from heading patterns and are approximate (about plus or minus 2 per month).
+
+| Month | Sections | Full articles | Median words | News-in-Shorts items | Median words |
+|---|---|---|---|---|---|
+| Dec 2025 | 11 | 45 | 787 | 55 | 110 |
+| Jan 2026 | 11 | 25 | 857 | 77 | 123 |
+| Feb 2026 | 11 | 32 | 714 | 55 | 120 |
+| Apr 2026 | 11 | 27 | 819 | 75 | 111 |
+| Aug 2026 | 9 | 28 | 621 | 53 | 157 |
+| Sep 2026 | 12 | 32 | 719 | 55 | 198 |
+
+Findings:
+- **The method is stable.** The same subject order (Polity, International Relations, Economy, Security, Environment, Social Issues, Science & Technology, Culture, Ethics, Schemes), the same trigger-first article template (a "Why in the News" line in almost every article), and long articles of about 620–860 words with shorts of about 110–200 words.
+- **Mix per month:** about 25–45 analytical articles and 55–80 short items. Shorts are about two thirds of the items, and Economy and Environment carry the most shorts (Environment 24 in January, Economy 26 in April). So the **short, fact-dense unit is the main Prelims workhorse**, and it should be the main unit of our daily product too.
+- **Fixed tail sections** (Schemes, Places, Personalities in News) are mostly images, so their content cannot be read from the text layer.
+- **No MCQs or "Prelims pointer" markers in any of the six issues.** Confirmed gap.
+- Within the sample the tags differ slightly between months (for example Ethics and Schemes appear in some months only), so our section list should be configurable, not hard-coded.
+
+**Derived topic inventory.** I wrote the list of article and short titles per month (564 rows, with section) to `data/derived/institute_topics_2025-12_to_2026-09.csv` (git-ignored, internal). Purpose: later compare "what institutes chose to cover in a month" with "what the commission asked next", as one more signal for the pattern backtest. It holds titles only, not text.
+
+**Still missing for continuity:** March, May, June, July, October and November issues, and the weekly products.
