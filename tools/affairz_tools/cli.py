@@ -99,6 +99,54 @@ def from_csv(
 
 
 
+@pyq_app.command("read-key-boxes")
+def read_key_boxes_cmd(
+    scan: Path = typer.Argument(..., exists=True, dir_okay=False, help="Commission key-booklet scan (the correct option boxed in both columns)"),
+    out: Path = typer.Option(..., "--out", help="Review CSV to write (question_number,answer,note); also writes <out>.questions.json"),
+    series: str = typer.Option("", help="Booklet series label, recorded in the sidecar only"),
+    english_column: str = typer.Option("auto", "--english-column", help="left, right or auto"),
+    dpi: int = typer.Option(300, help="Render resolution; thresholds scale from 300"),
+    workers: int = typer.Option(3, help="Pages read in parallel"),
+) -> None:
+    """Read the commission's boxed correct options from a key-booklet scan (a deliberate exception to 'never read marks').
+
+    Only for commission key scans you supply. English and Hindi boxes must agree; disagreements, missing or
+    multiple boxes leave the answer empty with a note. Always review the CSV.
+    """
+    from .pdf.ocr import OcrUnavailable
+    from .pyq.key_boxes import read_key_boxes, write_outputs
+
+    if english_column.lower() not in ("auto", "left", "right"):
+        raise _fail("--english-column must be left, right or auto")
+    try:
+        rows, general = read_key_boxes(scan, dpi, english_column.lower(), workers, progress=lambda p, n: typer.echo(f"page {p}/{n}", err=True))
+    except (OcrUnavailable, PdfUnreadable) as error:
+        raise _fail(str(error))
+    meta = {"scanSha256": sha256_file(scan), "series": series, "dpi": dpi, "notes": general}
+    csv_path, sidecar = write_outputs(rows, out, meta)
+    counts = {s: sum(1 for r in rows if r.status == s) for s in ("confident", "one-column", "blank")}
+    typer.echo(f"Questions read: {len(rows)}; confident (both columns agree): {counts['confident']}; one column only: {counts['one-column']}; blank: {counts['blank']}")
+    for note in general:
+        typer.echo(f"WARNING: {note}", err=True)
+    typer.echo(f"Wrote {csv_path} and {sidecar} - review every row before use")
+
+
+@pyq_app.command("map-key")
+def map_key_cmd(
+    key_questions: Path = typer.Option(..., "--key-questions", exists=True, dir_okay=False, help="<key>.questions.json from read-key-boxes"),
+    key: Path = typer.Option(..., "--key", exists=True, dir_okay=False, help="Key CSV (question_number,answer,note) of the key booklet"),
+    import_json: Path = typer.Option(..., "--import", exists=True, dir_okay=False, help="Extracted import JSON of the target booklet"),
+    out: Path = typer.Option(..., "--out", help="Mapped CSV in the import's question numbering"),
+) -> None:
+    """Carry a key from one booklet set to a differently ordered set of the same paper, by question and option text."""
+    from .pyq.key_map import load_import_questions, load_key_answers, load_key_questions, map_key, write_mapped_csv
+
+    rows = map_key(load_key_questions(key_questions), load_key_answers(key), load_import_questions(import_json))
+    write_mapped_csv(rows, out)
+    answered = sum(1 for r in rows if r.answer)
+    typer.echo(f"Mapped {answered} of {len(rows)} questions; the rest are left empty with a note. Wrote {out} - review before use")
+
+
 def _require_provider():
     try:
         provider = get_provider(load_settings())

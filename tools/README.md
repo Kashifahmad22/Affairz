@@ -53,6 +53,16 @@ Extracts questions from an official PDF.
 - `--answer-key` (or `--answer-key-csv`) needs `--key-kind`. A key is never invented or forced: an answer the key does not give is left empty, and no answer is attached to placeholder options.
 - Warnings (questions with no options, merged text, unrecognised key lines) go to stderr only; the import format has no notes field.
 
+Reading the commission's boxed answers (a deliberate, narrow exception to "never read marks"):
+
+    affairz pyq read-key-boxes KEY_SCAN.pdf --out key.csv [--series D] [--english-column left|right|auto]
+    affairz pyq map-key --key-questions key.csv.questions.json --key key.csv --import IMPORT.json --out mapped.csv
+
+- Policy: the toolkit never reads hand marks as answers. `read-key-boxes` is the single exception, used only on a commission key-booklet scan you supply (the correct option of every question drawn inside a rectangle in both the English and the Hindi column). It is never called by `extract`. The output is a review CSV (`question_number,answer,note`, loadable with `--answer-key-csv`, kind `UNOFFICIAL` until a human has checked it) plus a sidecar `<out>.questions.json` (English stem and option text as OCR'd).
+- Per question the English and Hindi boxes must agree. Agree: answer, empty note. One column readable: answer with a note. Disagreement, several boxed options or no box: the answer is left empty with a note; a letter is never guessed. Question numbers are read from the scan and a missing or repeated number is reported on stderr.
+- Method: the page is levelled, OCR'd, every OCR'd word is painted out of the ink map and each option is tested for pen along a rectangle just outside its text (top and bottom edges allow a slight tilt). Expect gaps (questions whose option markers the OCR missed); always review the CSV, ideally against the page images.
+- `map-key` carries a key between booklet sets of one paper that print the questions in a different order: questions are matched by text similarity (one-to-one) and the answer is carried by option text, not letter. Matches below a similarity threshold, or options that cannot be matched confidently, leave the answer empty with a note; every note carries the match score.
+
     affairz article draft FILE... --source "Source name" --url URL (once per file) --published-at 2026-01-05T06:00:00Z \
         [--kind EDITORIAL|NEWS|EXPLAINER] [--subject NAME ...] -o out.json
 Drafts article import items from `.txt`/`.html` files. With `AI_PROVIDER=gemini` the summary and body are AI-written and marked `aiDrafted = true`; with `none` it writes placeholder text (`TODO: write summary`) that must be edited by hand. The source name must match a Source registered in the admin.
