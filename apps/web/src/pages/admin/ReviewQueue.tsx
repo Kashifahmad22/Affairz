@@ -27,6 +27,7 @@ export function ReviewQueue({ onMessage }: { onMessage: (message: string) => voi
   }
   return <div className="space-y-6">
     <section className="space-y-3 rounded-2xl bg-white p-6"><h2 className="text-2xl">Import a document</h2><p className="text-sm text-slate-500">Upload an import JSON (format v1). Nothing goes live until you approve each item; approved items are created as drafts.</p><input type="file" accept=".json,application/json" aria-label="Import file" onChange={upload} className="block text-sm" />{uploadError.length > 0 && <div role="alert" className="space-y-1 rounded-lg bg-red-50 p-2 text-sm text-red-700">{uploadError.map((line, i) => <p key={i}>{line}</p>)}</div>}</section>
+    <ApplyTags onMessage={onMessage} />
     <section><h2 className="mb-3 text-2xl">Batches</h2><div className="space-y-3">{batches.data?.data.map((batch) => <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 ${batch.id === batchId ? 'ring-2 ring-saffron' : ''}`} key={batch.id}><div><h3 className="text-lg">{batch.kind} · {batch.fileName ?? 'unnamed file'}</h3><p className="text-sm text-slate-500">{new Date(batch.createdAt).toLocaleString()} · {batch.itemCount} items · {batch.counts.PENDING} pending · {batch.counts.APPROVED} approved · {batch.counts.REJECTED} rejected</p></div><div className="flex flex-wrap items-center gap-2">{batch.kind === 'PYQ' && batch.counts.APPROVED > 0 && <PublishApproved batch={batch} onMessage={onMessage} onDone={refresh} />}{batch.kind === 'PYQ' && batch.counts.PENDING > 0 && <BulkApprove batch={batch} subjects={subjects.data?.data ?? []} onMessage={onMessage} onDone={refresh} />}<button onClick={() => setBatchId(batch.id === batchId ? undefined : batch.id)} className="rounded-full border px-3 py-1 text-sm">{batch.id === batchId ? 'Hide items' : 'Review items'}</button></div></div>)}{batches.data && !batches.data.data.length && <p className="text-sm text-slate-500">No imports yet.</p>}</div></section>
     {batchId && <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-2xl">Items</h2><select aria-label="Item status filter" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border p-2 text-sm"><option value="">All</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></div>{items.data?.data.map((item) => <ReviewItem key={`${item.id}-${suggestions.data?.data[item.id]?.subjectId ?? 'none'}`} item={item} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} suggestion={suggestions.data?.data[item.id]} onChanged={refresh} />)}</section>}
   </div>;
@@ -64,4 +65,23 @@ function PublishApproved({ batch, onMessage, onDone }: { batch: Batch; onMessage
     } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
   }
   return <button disabled={busy} onClick={run} className="rounded-full bg-saffron px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Publishing…' : 'Publish approved'}</button>;
+}
+
+type TagFile = { meta: { year: number; stage: string; paperCode: string; tagMethod?: string }; tags: Record<string, unknown>[] };
+type TagResult = { paper: string; applied: number; skippedReviewed: number; notFound: number[]; subjectSet: number; subjectKept: number; subjectUnknown: string[] };
+
+/** Uploads a tag file made by `affairz pyq tag`: AI-draft labels (pattern, subject, current-affairs level/type) for questions already imported. */
+function ApplyTags({ onMessage }: { onMessage: (message: string) => void }) {
+  const [errors, setErrors] = React.useState<string[]>([]); const [result, setResult] = React.useState<TagResult>();
+  async function upload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; setErrors([]); setResult(undefined);
+    if (file.size > 900 * 1024) { setErrors(['That file is too large for one upload (limit about 900 KB).']); return; }
+    try {
+      const doc = JSON.parse(await file.text()) as TagFile;
+      const body = { meta: { year: doc.meta.year, stage: doc.meta.stage, paperCode: doc.meta.paperCode, tagMethod: doc.meta.tagMethod ?? 'AI-draft' }, tags: doc.tags.map((tag) => ({ questionNumber: tag.questionNumber, format: tag.format, subject: tag.subject, currentAffairsLevel: tag.currentAffairsLevel, caType: tag.caType, reason: tag.reason, confidence: tag.confidence })).map((tag) => Object.fromEntries(Object.entries(tag).filter(([, value]) => value !== null && value !== undefined))) };
+      const response = await apiRequest<TagResult>('/admin/pyqs/tags', { method: 'POST', body: JSON.stringify(body) });
+      setResult(response.data); onMessage(`Tags applied to ${response.data.paper}: ${response.data.applied} questions.`);
+    } catch (error) { setErrors(error instanceof SyntaxError || error instanceof TypeError ? ['That is not a tag file made by "affairz pyq tag".'] : [(error as Error).message, ...formatIssues(error instanceof ApiError ? error.issues : undefined)]); }
+  }
+  return <section className="space-y-3 rounded-2xl bg-white p-6"><h2 className="text-2xl">Apply pattern tags</h2><p className="text-sm text-slate-500">Upload a tag file (AI draft) for a paper that is already imported. It sets each question's pattern, current-affairs level and type, and fills an empty subject. Subjects already set and tags marked reviewed are kept. Nothing is published and no answers change.</p><input type="file" accept=".json,application/json" aria-label="Tag file" onChange={upload} className="block text-sm" />{errors.length > 0 && <div role="alert" className="space-y-1 rounded-lg bg-red-50 p-2 text-sm text-red-700">{errors.map((line, i) => <p key={i}>{line}</p>)}</div>}{result && <p role="status" className="rounded-lg bg-green-50 p-2 text-sm text-green-800">{result.paper}: applied {result.applied}, kept reviewed {result.skippedReviewed}, not found {result.notFound.length ? `${result.notFound.length} (question numbers not imported yet, e.g. ${result.notFound.slice(0, 8).join(', ')})` : 'none'}; subject set {result.subjectSet}, kept {result.subjectKept}{result.subjectUnknown.length ? `, unknown subjects: ${result.subjectUnknown.join(', ')}` : ''}.</p>}</section>;
 }
