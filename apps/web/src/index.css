@@ -7,7 +7,7 @@
   h1 { font-size: clamp(1.9rem, 5vw, 3rem); }
   h2 { font-size: clamp(1.3rem, 3vw, 1.7rem); }
   :focus-visible { outline: 3px solid theme('colors.pen'); outline-offset: 2px; border-radius: 6px; }
-  main :where(p, li) { max-width: 70ch; }
+  main :where(p) { max-width: 70ch; }
   h1, h2, h3, p, li { overflow-wrap: anywhere; }
   img, svg { max-width: 100%; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
