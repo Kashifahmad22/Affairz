@@ -28,7 +28,7 @@ export function ReviewQueue({ onMessage }: { onMessage: (message: string) => voi
   return <div className="space-y-6">
     <section className="space-y-3 rounded-2xl bg-white p-6"><h2 className="text-2xl">Import a document</h2><p className="text-sm text-slate-500">Upload an import JSON (format v1). Nothing goes live until you approve each item; approved items are created as drafts.</p><input type="file" accept=".json,application/json" aria-label="Import file" onChange={upload} className="block text-sm" />{uploadError.length > 0 && <div role="alert" className="space-y-1 rounded-lg bg-red-50 p-2 text-sm text-red-700">{uploadError.map((line, i) => <p key={i}>{line}</p>)}</div>}</section>
     <ApplyTags onMessage={onMessage} />
-    <section><h2 className="mb-3 text-2xl">Batches</h2><div className="space-y-3">{batches.data?.data.map((batch) => <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 ${batch.id === batchId ? 'ring-2 ring-saffron' : ''}`} key={batch.id}><div><h3 className="text-lg">{batch.kind} · {batch.fileName ?? 'unnamed file'}</h3><p className="text-sm text-slate-500">{new Date(batch.createdAt).toLocaleString()} · {batch.itemCount} items · {batch.counts.PENDING} pending · {batch.counts.APPROVED} approved · {batch.counts.REJECTED} rejected</p></div><div className="flex flex-wrap items-center gap-2">{batch.kind === 'PYQ' && batch.counts.APPROVED > 0 && <PublishApproved batch={batch} onMessage={onMessage} onDone={refresh} />}{batch.kind === 'PYQ' && batch.counts.PENDING > 0 && <BulkApprove batch={batch} subjects={subjects.data?.data ?? []} onMessage={onMessage} onDone={refresh} />}<button onClick={() => setBatchId(batch.id === batchId ? undefined : batch.id)} className="rounded-full border px-3 py-1 text-sm">{batch.id === batchId ? 'Hide items' : 'Review items'}</button></div></div>)}{batches.data && !batches.data.data.length && <p className="text-sm text-slate-500">No imports yet.</p>}</div></section>
+    <section><h2 className="mb-3 text-2xl">Batches</h2><div className="space-y-3">{batches.data?.data.map((batch) => <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 ${batch.id === batchId ? 'ring-2 ring-saffron' : ''}`} key={batch.id}><div><h3 className="text-lg">{batch.kind} · {batch.fileName ?? 'unnamed file'}</h3><p className="text-sm text-slate-500">{new Date(batch.createdAt).toLocaleString()} · {batch.itemCount} items · {batch.counts.PENDING} pending · {batch.counts.APPROVED} approved · {batch.counts.REJECTED} rejected</p></div><div className="flex flex-wrap items-center gap-2">{batch.counts.APPROVED > 0 && <PublishApproved batch={batch} onMessage={onMessage} onDone={refresh} />}{batch.kind === 'PYQ' && batch.counts.PENDING > 0 && <BulkApprove batch={batch} subjects={subjects.data?.data ?? []} onMessage={onMessage} onDone={refresh} />}{batch.kind === 'ARTICLE' && batch.counts.PENDING > 0 && <ArticleBulkApprove batch={batch} subjects={subjects.data?.data ?? []} onMessage={onMessage} onDone={refresh} />}<button onClick={() => setBatchId(batch.id === batchId ? undefined : batch.id)} className="rounded-full border px-3 py-1 text-sm">{batch.id === batchId ? 'Hide items' : 'Review items'}</button></div></div>)}{batches.data && !batches.data.data.length && <p className="text-sm text-slate-500">No imports yet.</p>}</div></section>
     {batchId && <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-2xl">Items</h2><select aria-label="Item status filter" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border p-2 text-sm"><option value="">All</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></div>{items.data?.data.map((item) => <ReviewItem key={`${item.id}-${suggestions.data?.data[item.id]?.subjectId ?? 'none'}`} item={item} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} suggestion={suggestions.data?.data[item.id]} onChanged={refresh} />)}</section>}
   </div>;
 }
@@ -65,14 +65,33 @@ function BulkApprove({ batch, subjects, onMessage, onDone }: { batch: Batch; sub
 }
 
 /** Makes the questions you approved from this batch visible to students. Only those with an answer go live. */
+type ArticleBulkResult = { approved: number; withPracticeQuestions: number; skipped: { itemId: string; reason: string }[] };
+
+/** Approves clean AI-drafted articles as drafts, each under its own suggested subject (or one chosen subject). Nothing is published until you publish. */
+function ArticleBulkApprove({ batch, subjects, onMessage, onDone }: { batch: Batch; subjects: Subject[]; onMessage: (message: string) => void; onDone: () => void }) {
+  const [subjectId, setSubjectId] = React.useState(''); const [busy, setBusy] = React.useState(false);
+  async function run(useDraftSubjects: boolean) {
+    const where = useDraftSubjects ? 'under the subjects the AI suggested for each' : `under "${subjects.find((subject) => subject.id === subjectId)?.nameEn ?? 'the chosen subject'}"`;
+    if (!window.confirm(`Approve all clean pending articles in this batch as drafts ${where}? You should have read a sample of them first. Duplicates and articles with no matching subject stay pending. Nothing is published.`)) return;
+    setBusy(true);
+    try {
+      const result = await apiRequest<ArticleBulkResult>(`/admin/imports/${batch.id}/approve-all`, { method: 'POST', body: JSON.stringify(useDraftSubjects ? { useDraftSubjects: true } : { subjectId }) });
+      const { approved, withPracticeQuestions, skipped } = result.data;
+      onMessage(`Approved ${approved} articles as drafts (${withPracticeQuestions} with practice questions). ${skipped.length} left pending${skipped.length ? `: ${skipped.slice(0, 5).map((row) => row.reason).join('; ')}${skipped.length > 5 ? '; …' : ''}` : '.'}`);
+      onDone();
+    } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
+  }
+  return <div className="flex items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={() => run(false)} className="rounded-full bg-ink px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Approving…' : 'Approve all under subject'}</button><button disabled={busy} onClick={() => run(true)} className="rounded-full border border-ink px-3 py-1 text-sm disabled:opacity-40">Approve with AI-suggested subjects</button></div>;
+}
+
 function PublishApproved({ batch, onMessage, onDone }: { batch: Batch; onMessage: (message: string) => void; onDone: () => void }) {
   const [busy, setBusy] = React.useState(false);
   async function run() {
-    if (!window.confirm(`Publish the ${batch.counts.APPROVED} approved questions from this batch to students? Questions without an answer stay as drafts.`)) return;
+    if (!window.confirm(`Publish the ${batch.counts.APPROVED} approved ${batch.kind === 'ARTICLE' ? 'articles (with their practice questions)' : 'questions'} from this batch to students?${batch.kind === 'ARTICLE' ? '' : ' Questions without an answer stay as drafts.'}`)) return;
     setBusy(true);
     try {
       const result = await apiRequest<{ published: number; skippedNoAnswer: number }>(`/admin/imports/${batch.id}/publish-approved`, { method: 'POST', body: JSON.stringify({}) });
-      onMessage(`Published ${result.data.published} questions.${result.data.skippedNoAnswer ? ` ${result.data.skippedNoAnswer} stay as drafts because they have no answer.` : ''}`); onDone();
+      onMessage(`Published ${result.data.published} ${batch.kind === 'ARTICLE' ? 'articles' : 'questions'}.${result.data.skippedNoAnswer ? ` ${result.data.skippedNoAnswer} stay as drafts because they have no answer.` : ''}`); onDone();
     } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
   }
   return <button disabled={busy} onClick={run} className="rounded-full bg-saffron px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Publishing…' : 'Publish approved'}</button>;

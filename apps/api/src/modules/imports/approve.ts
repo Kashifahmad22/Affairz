@@ -265,11 +265,57 @@ export async function approveBatch(batchId: string, reviewerId: string, input: {
   return { approved, skipped, pendingLeft: skipped.length, ...(tagged ? { tagged } : {}) };
 }
 
+export const articleBatchInputSchema = z.object({ subjectId: uuid.optional(), useDraftSubjects: z.boolean().optional() })
+  .refine((input) => Boolean(input.subjectId) !== Boolean(input.useDraftSubjects), { message: 'Give either subjectId or useDraftSubjects, not both and not neither' });
+
+/**
+ * Approves every clean pending article of a batch as a draft (never published). The subject comes from the one chosen, or from each article's own
+ * AI-suggested subjects (only names found in the catalog). Articles with no resolvable subject, a headline that already exists (in the library or
+ * earlier in this batch), or that fail the normal approval checks stay pending with a reason.
+ */
+export async function approveArticleBatch(batchId: string, reviewerId: string, input: { subjectId?: string; useDraftSubjects?: boolean }): Promise<{ approved: number; withPracticeQuestions: number; skipped: BatchSkip[]; pendingLeft: number }> {
+  const batch = await prisma.importBatch.findUnique({ where: { id: batchId } });
+  if (!batch) throw new ImportError('Import batch not found', 404);
+  if (batch.kind !== 'ARTICLE') throw new ImportError('This is not an article batch', 400);
+  const subjectIds = new Map((await prisma.subject.findMany()).map((subject) => [subject.nameEn, subject.id]));
+  const pending = await prisma.importItem.findMany({ where: { batchId, status: 'PENDING' }, orderBy: { position: 'asc' } });
+  const headlines = pending.map((item) => String((item.payload as Record<string, unknown>).headlineEn ?? '').trim()).filter(Boolean);
+  const existing = new Set((await prisma.currentAffair.findMany({ where: { headlineEn: { in: headlines, mode: 'insensitive' } }, select: { headlineEn: true } })).map((row) => row.headlineEn.toLowerCase()));
+  let approved = 0, withPracticeQuestions = 0;
+  const skipped: BatchSkip[] = [];
+  for (const item of pending) {
+    const payload = item.payload as Record<string, unknown>;
+    const headline = String(payload.headlineEn ?? '').trim();
+    const skip = (reason: string) => skipped.push({ itemId: item.id, questionNumber: null, reason: `${headline.slice(0, 60) || 'Untitled'}: ${reason}` });
+    if (!headline) { skip('No headline'); continue; }
+    if (existing.has(headline.toLowerCase())) { skip('An article with this headline already exists'); continue; }
+    const ids = input.subjectId ? [input.subjectId] : [...new Set(((payload.suggestedSubjects as string[] | undefined) ?? []).map((name) => subjectIds.get(name)).filter((id): id is string => Boolean(id)))];
+    if (!ids.length) { skip('No subject in the catalog matches the AI suggestion; pick the subject yourself'); continue; }
+    try {
+      await approveItem(item.id, reviewerId, { subjectIds: ids });
+      existing.add(headline.toLowerCase());
+      approved += 1;
+      if (Array.isArray(payload.practiceQuestions) && payload.practiceQuestions.length) withPracticeQuestions += 1;
+    } catch (error) {
+      if (error instanceof ImportError) skip(error.message);
+      else if (error instanceof z.ZodError) skip(error.issues.map((issue) => issue.message).join('; '));
+      else throw error;
+    }
+  }
+  return { approved, withPracticeQuestions, skipped, pendingLeft: skipped.length };
+}
+
 /** Publishes the draft questions that a person approved from this batch. Questions without an answer (objective ones) stay draft: students must never see an unanswered question. */
 export async function publishApproved(batchId: string): Promise<{ published: number; skippedNoAnswer: number }> {
-  if (!(await prisma.importBatch.findUnique({ where: { id: batchId }, select: { id: true } }))) throw new ImportError('Import batch not found', 404);
+  const batch = await prisma.importBatch.findUnique({ where: { id: batchId }, select: { id: true, kind: true } });
+  if (!batch) throw new ImportError('Import batch not found', 404);
   const items = await prisma.importItem.findMany({ where: { batchId, status: 'APPROVED', createdRecordId: { not: null } }, select: { createdRecordId: true } });
-  const questions = await prisma.pYQQuestion.findMany({ where: { id: { in: items.map((item) => item.createdRecordId as string) }, publicationStatus: 'DRAFT' }, select: { id: true, format: true, correctOptionId: true } });
+  const recordIds = items.map((item) => item.createdRecordId as string);
+  if (batch.kind === 'ARTICLE') {
+    const { count } = await prisma.currentAffair.updateMany({ where: { id: { in: recordIds }, status: 'VERIFIED', publicationStatus: 'DRAFT' }, data: { publicationStatus: 'PUBLISHED' } });
+    return { published: count, skippedNoAnswer: 0 };
+  }
+  const questions = await prisma.pYQQuestion.findMany({ where: { id: { in: recordIds }, publicationStatus: 'DRAFT' }, select: { id: true, format: true, correctOptionId: true } });
   const ready = questions.filter((question) => question.format === 'DESCRIPTIVE' || question.correctOptionId);
   const { count } = await prisma.pYQQuestion.updateMany({ where: { id: { in: ready.map((question) => question.id) } }, data: { verificationStatus: 'VERIFIED', publicationStatus: 'PUBLISHED' } });
   return { published: count, skippedNoAnswer: questions.length - ready.length };

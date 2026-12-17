@@ -10,6 +10,7 @@ let adminId = '';
 let adminToken = '';
 let studentToken = '';
 let subjectId = '';
+const sourceName = `Synthetic Bulk Source ${suffix}`;
 const asAdmin = () => ({ Authorization: `Bearer ${adminToken}` });
 const asStudent = () => ({ Authorization: `Bearer ${studentToken}` });
 
@@ -28,6 +29,7 @@ const stage = async (items: unknown[], kind?: string) => (await request(app).pos
 describe('bulk approve a batch', () => {
   beforeAll(async () => {
     subjectId = (await prisma.subject.create({ data: { nameEn: `Synthetic Bulk Subject ${suffix}` } })).id;
+    await prisma.source.create({ data: { name: sourceName, kind: 'MAGAZINE' } });
     const passwordHash = await bcrypt.hash(password, 4);
     adminId = (await prisma.user.create({ data: { email: `admin-${suffix}@example.com`, name: 'Bulk Admin', passwordHash, role: 'ADMIN' } })).id;
     await prisma.user.create({ data: { email: `student-${suffix}@example.com`, name: 'Bulk Student', passwordHash } });
@@ -38,6 +40,8 @@ describe('bulk approve a batch', () => {
     await prisma.importBatch.deleteMany({ where: { createdById: adminId } });
     await prisma.pYQQuestion.deleteMany({ where: { paper: { paperName: { contains: suffix } } } });
     await prisma.pYQPaper.deleteMany({ where: { paperName: { contains: suffix } } });
+    await prisma.currentAffair.deleteMany({ where: { sourceName: sourceName } });
+    await prisma.source.deleteMany({ where: { name: sourceName } });
     await prisma.subject.deleteMany({ where: { id: subjectId } });
     await prisma.user.deleteMany({ where: { email: { endsWith: `${suffix}@example.com` } } });
     await prisma.$disconnect();
@@ -138,5 +142,29 @@ describe('bulk approve a batch', () => {
     expect(response.body.data.tagged).toMatchObject({ applied: 1 });
     const row = await prisma.pYQQuestion.findFirstOrThrow({ where: { questionNumber: 21, paper: { paperCode: `SYN-${suffix}` } } });
     expect(row).toMatchObject({ subjectId, format: 'MULTIPLE_STATEMENTS', currentAffairsLevel: 1, tagMethod: 'AI-draft', publicationStatus: 'DRAFT' });
+  });
+  it('bulk-approves articles using their own suggested subjects, skips what needs a person, and publishes the approved ones', async () => {
+    const subjectName = `Synthetic Bulk Subject ${suffix}`;
+    const article = (title: string, extra: Record<string, unknown> = {}) => ({ headlineEn: `${title} ${suffix}`, summaryEn: 's', contentEn: 'c', contentKind: 'EXPLAINER', originalUrl: 'https://example.com/m', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', aiDrafted: true, suggestedSubjects: [subjectName], ...extra });
+    const question = { format: 'MULTIPLE_STATEMENTS', questionEn: 'Consider the following statements:\n1. A\n2. B\n3. C', options: [{ label: 'A', textEn: '1 only' }, { label: 'B', textEn: '2 only' }], correctLabel: 'B', explanationEn: 'Because.' };
+    const id = (await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [article('Alpha'), article('Beta', { suggestedSubjects: ['No Such Subject'] }), article('Alpha'), article('Gamma', { practiceQuestions: [question] })] })).body.data.batch.id as string;
+    const both = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ subjectId, useDraftSubjects: true });
+    expect(both.status).toBe(400);
+    const response = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ useDraftSubjects: true });
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({ approved: 2, withPracticeQuestions: 1, pendingLeft: 2 });
+    expect(response.body.data.skipped.map((row: { reason: string }) => row.reason).join(' | ')).toMatch(/No subject in the catalog.*already exists|already exists.*No subject in the catalog/);
+    const record = await prisma.currentAffair.findFirstOrThrow({ where: { headlineEn: `Gamma ${suffix}` }, include: { subjects: true, practiceQuestions: true } });
+    expect(record).toMatchObject({ status: 'VERIFIED', publicationStatus: 'DRAFT', aiDrafted: true });
+    expect(record.subjects.map((row) => row.subjectId)).toEqual([subjectId]);
+    expect(record.practiceQuestions).toHaveLength(1);
+    expect((await request(app).get(`/api/v1/news/${record.id}`)).status).toBe(404);
+    const published = await request(app).post(`/api/v1/admin/imports/${id}/publish-approved`).set(asAdmin());
+    expect(published.body.data).toMatchObject({ published: 2 });
+    expect((await request(app).get(`/api/v1/news/${record.id}`)).status).toBe(200);
+    const rest = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ subjectId });
+    expect(rest.body.data.approved).toBe(1);
+    expect(rest.body.data.skipped).toHaveLength(1);
+    expect((await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asStudent()).send({ subjectId })).status).toBe(403);
   });
 });
