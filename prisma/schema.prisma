@@ -285,6 +285,12 @@ model PYQQuestion {
   reviewedById         String?            @db.Uuid
   reviewedAt           DateTime?
   contentHash          String?
+  currentAffairsLevel  Int?
+  currentAffairsType   String?
+  tagReason            String?
+  tagConfidence        Float?
+  tagMethod            String?
+  tagReviewed          Boolean            @default(false)
   reviewedBy           User?              @relation("ReviewedQuestions", fields: [reviewedById], references: [id])
   judgments            EvalJudgment[]
   paper                PYQPaper           @relation(fields: [paperId], references: [id], onDelete: Cascade)
@@ -300,6 +306,7 @@ model PYQQuestion {
   @@index([subjectId])
   @@index([topicId])
   @@index([contentHash])
+  @@index([currentAffairsLevel])
 }
 
 model QuestionOption {

@@ -99,6 +99,25 @@ def from_csv(
 
 
 
+@pyq_app.command("apply-tags")
+def apply_tags_cmd(tags_file: Path = typer.Argument(..., exists=True, dir_okay=False, help="Output of `affairz pyq tag`")) -> None:
+    """Save AI-draft tags onto the imported questions in the app (never publishes, never touches answers)."""
+    try:
+        doc = json.loads(tags_file.read_text(encoding="utf-8"))
+        payload = {"meta": {k: doc["meta"][k] for k in ("year", "stage", "paperCode", "tagMethod")},
+                   "tags": [{k: t[k] for k in ("questionNumber", "format", "subject", "currentAffairsLevel", "caType", "reason", "confidence") if t.get(k) is not None} for t in doc["tags"]]}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise _fail(f"Cannot read {tags_file}: {type(error).__name__}: {error}")
+    try:
+        result = AffairzClient(load_settings()).post_tags(payload)
+    except ApiError as error:
+        raise _fail(f"Upload failed: {error}")
+    except httpx.HTTPError as error:
+        raise _fail(f"Cannot reach the API: {type(error).__name__}")
+    typer.echo(f"{result['paper']}: applied {result['applied']}, kept reviewed {result['skippedReviewed']}, not found {result['notFound']}, "
+               f"subject set {result['subjectSet']}, subject kept {result['subjectKept']}, unknown subjects {result['subjectUnknown']}")
+
+
 @pyq_app.command("read-key-boxes")
 def read_key_boxes_cmd(
     scan: Path = typer.Argument(..., exists=True, dir_okay=False, help="Commission key-booklet scan (the correct option boxed in both columns)"),

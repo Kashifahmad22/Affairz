@@ -39,6 +39,9 @@ class AffairzClient:
     def post_import(self, doc: dict) -> dict:
         return self._request("POST", "/admin/imports", doc)
 
+    def post_tags(self, doc: dict) -> dict:
+        return self._request("POST", "/admin/pyqs/tags", doc)
+
     def export(self) -> dict:
         return self._request("GET", "/admin/eval/export")
 

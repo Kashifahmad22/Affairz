@@ -10,7 +10,7 @@ export const publishedNewsWhere = { status: 'VERIFIED', publicationStatus: 'PUBL
  * that embeds a PYQ must use this select instead of `include`.
  */
 export const publicPyqSelect = {
-  id: true, paperId: true, subjectId: true, topicId: true, questionNumber: true, originalLanguage: true, format: true,
+  id: true, paperId: true, subjectId: true, topicId: true, questionNumber: true, originalLanguage: true, format: true, currentAffairsLevel: true, currentAffairsType: true,
   marks: true, wordLimit: true, questionEn: true, questionHi: true, explanationEn: true, explanationHi: true, sourceDocument: true,
   options: { select: { id: true, label: true, textEn: true, textHi: true }, orderBy: { label: 'asc' } },
   paper: { select: { id: true, year: true, paperName: true, answerKeyKind: true, examination: { select: { id: true, code: true, name: true } } } },
