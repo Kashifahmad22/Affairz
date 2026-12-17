@@ -70,8 +70,8 @@ def test_cached_questions_are_not_sent_again():
 
 
 def test_profile_counts_levels_types_formats_and_years():
-    a = tag_document(doc([item(1, "q1"), item(2, "q2", "MULTIPLE_STATEMENTS")], 2090), FakeProvider({1: GOOD, 2: NEWS}))
-    b = tag_document(doc([item(1, "q3", "MATCH_FOLLOWING")], 2091), FakeProvider({1: {**NEWS, "subject": "Geography", "caType": "PLACE_OR_PERSON_IN_NEWS"}}))
+    a = tag_document(doc([item(1, "q1"), item(2, "Consider the following statements: which of the statements are correct?", "SINGLE_CORRECT")], 2090), FakeProvider({1: GOOD, 2: NEWS}))
+    b = tag_document(doc([item(1, "Match List-I with List-II using the codes", "SINGLE_CORRECT")], 2091), FakeProvider({1: {**NEWS, "subject": "Geography", "caType": "PLACE_OR_PERSON_IN_NEWS"}}))
     profile = build_profile([a, b])
     assert profile["total"] == 3 and profile["currentAffairsTotal"] == 2
     assert profile["byYear"]["2090"]["currentAffairs"] == 1 and profile["byYear"]["2091"]["currentAffairs"] == 1
@@ -121,3 +121,9 @@ def test_checkpoint_is_called_after_each_batch_so_a_stop_keeps_finished_work():
     seen = []
     tag_document(doc(items), BatchProvider({n: GOOD for n in range(1, 16)}), checkpoint=lambda partial: seen.append(len(partial["tags"])))
     assert seen == [10, 15]
+
+
+def test_the_pattern_is_detected_from_the_wording_not_taken_from_the_extractor():
+    d = doc([item(1, "Given below are two statements: Assertion (A) and Reason (R)"), item(2, "Who wrote the synthetic book?")])
+    result = tag_document(d, FakeProvider({1: NEWS, 2: GOOD}))
+    assert [t["format"] for t in result["tags"]] == ["ASSERTION_REASON", "SINGLE_CORRECT"]

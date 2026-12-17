@@ -14,6 +14,8 @@ OPTION_FIELDS = ("label", "textEn", "textHi")
 
 # Keep SUBJECTS in sync with apps/api/src/modules/catalog/taxonomy.ts (the subject names the admin catalog is seeded with).
 SUBJECTS = ("History", "Art & Culture", "Indian Polity & Governance", "Geography", "Indian Economy", "Environment & Ecology", "General Science", "Uttar Pradesh Special", "Current Affairs")
+# Current affairs is a flag (currentAffairsLevel), not a subject: a question keeps its domain subject.
+TAG_SUBJECTS = tuple(name for name in SUBJECTS if name != "Current Affairs")
 CA_TYPES = ("SCHEME_OR_POLICY", "LAW_OR_BODY", "AWARD_OR_HONOUR", "SPORTS", "SUMMIT_OR_INTERNATIONAL", "REPORT_OR_INDEX", "PLACE_OR_PERSON_IN_NEWS", "SCIENCE_TECH_OR_SPACE", "DEFENCE_OR_EXERCISE", "ECONOMY_DATA_OR_INSTITUTION", "ENVIRONMENT_OR_WILDLIFE", "UP_SPECIFIC", "OTHER")
 TAG_FIELDS = ("subject", "currentAffairsLevel", "caType", "reason", "confidence")
 
@@ -74,7 +76,7 @@ def check_question_tag(raw) -> dict:
     if unknown:
         raise AiOutputError(f"tag has unexpected fields: {unknown}")
     subject = raw.get("subject")
-    if subject not in SUBJECTS:
+    if subject not in TAG_SUBJECTS:
         raise AiOutputError(f"subject must be one of the supplied subjects, got {subject!r}")
     level = raw.get("currentAffairsLevel")
     if isinstance(level, bool) or level not in (0, 1, 2):

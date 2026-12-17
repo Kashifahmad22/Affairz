@@ -8,7 +8,8 @@ import hashlib
 from collections import Counter
 from datetime import datetime, timezone
 
-from ..ai.base import SUBJECTS, AiOutputError, AiProvider, check_question_tag
+from .formats import detect_format
+from ..ai.base import TAG_SUBJECTS, AiOutputError, AiProvider, check_question_tag
 
 LEVEL_LABELS = {0: "static", 1: "static concept with a news hook", 2: "pure current event"}
 
@@ -35,8 +36,9 @@ def tag_document(doc: dict, provider: AiProvider, cache: dict[str, dict] | None 
     prepared = []
     for item in items:
         key = content_hash(item)
-        base = {"questionNumber": item["questionNumber"], "format": item["format"], "contentHash": key}
-        question = {"questionNumber": item["questionNumber"], "format": item["format"], "questionEn": item.get("questionEn", ""),
+        pattern = detect_format(item.get("questionEn") or "", [o.get("textEn") or "" for o in item.get("options") or []]) if item["format"] != "DESCRIPTIVE" else "DESCRIPTIVE"
+        base = {"questionNumber": item["questionNumber"], "format": pattern, "contentHash": key}
+        question = {"questionNumber": item["questionNumber"], "format": pattern, "questionEn": item.get("questionEn", ""),
                     "options": [{"label": o["label"], "textEn": o.get("textEn", "")} for o in item.get("options") or []]}
         prepared.append((base, question))
     results: dict[int, dict] = {}
@@ -49,12 +51,12 @@ def tag_document(doc: dict, provider: AiProvider, cache: dict[str, dict] | None 
     for start in range(0, len(todo), batch_size):
         chunk = todo[start:start + batch_size]
         if classify_batch:
-            answers = {a["questionNumber"]: a for a in classify_batch([q for _, q in chunk], held_on, list(SUBJECTS))}
+            answers = {a["questionNumber"]: a for a in classify_batch([q for _, q in chunk], held_on, list(TAG_SUBJECTS))}
         else:
             answers = {}
             for _, question in chunk:
                 try:
-                    answers[question["questionNumber"]] = {"questionNumber": question["questionNumber"], **check_question_tag(provider.classify_question(question, held_on, list(SUBJECTS)))}
+                    answers[question["questionNumber"]] = {"questionNumber": question["questionNumber"], **check_question_tag(provider.classify_question(question, held_on, list(TAG_SUBJECTS)))}
                 except AiOutputError as error:  # a bad answer is recorded for review, never repaired; provider/network errors stop the run
                     answers[question["questionNumber"]] = {"questionNumber": question["questionNumber"], "error": str(error)}
         for base, question in chunk:

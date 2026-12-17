@@ -6,7 +6,7 @@ from .base import (
     ARTICLE_SYSTEM_PROMPT,
     CA_TYPES,
     CLASSIFY_SYSTEM_PROMPT,
-    SUBJECTS,
+    TAG_SUBJECTS,
     QUESTION_SYSTEM_PROMPT,
     AiOutputError,
     AiProviderError,
@@ -35,7 +35,7 @@ ARTICLE_SCHEMA = {
 TAG_SCHEMA = {
     "type": "object",
     "properties": {
-        "subject": {"type": "string", "enum": list(SUBJECTS)}, "currentAffairsLevel": {"type": "integer"},
+        "subject": {"type": "string", "enum": list(TAG_SUBJECTS)}, "currentAffairsLevel": {"type": "integer"},
         "caType": {"type": "string", "enum": ["NONE", *CA_TYPES]}, "reason": _STR, "confidence": {"type": "number"},
     },
     "required": ["subject", "currentAffairsLevel", "caType", "reason", "confidence"],
