@@ -94,3 +94,30 @@ def test_cli_tag_and_profile_round_trip(tmp_path, monkeypatch):
     result = runner.invoke(cli.app, ["pyq", "profile", str(out), "-o", str(report)])
     assert result.exit_code == 0, result.output
     assert "Current-affairs share" in report.read_text()
+
+
+class BatchProvider:
+    name = "fake-batch"
+
+    def __init__(self, answers):
+        self.answers, self.batches = answers, []
+
+    def classify_batch(self, questions, held_on, subjects):
+        self.batches.append([q["questionNumber"] for q in questions])
+        return [{"questionNumber": q["questionNumber"], **self.answers[q["questionNumber"]]} if q["questionNumber"] in self.answers else {"questionNumber": q["questionNumber"], "error": "no tag"} for q in questions]
+
+
+def test_batch_provider_gets_ten_questions_per_request_and_keeps_order():
+    items = [item(n, f"question {n}") for n in range(1, 26)]
+    provider = BatchProvider({n: GOOD for n in range(1, 25)})  # 25 has no tag
+    result = tag_document(doc(items), provider)
+    assert provider.batches == [list(range(1, 11)), list(range(11, 21)), list(range(21, 26))]
+    assert [t["questionNumber"] for t in result["tags"]] == list(range(1, 26))
+    assert "error" in result["tags"][24] and result["tags"][0]["subject"] == "History"
+
+
+def test_checkpoint_is_called_after_each_batch_so_a_stop_keeps_finished_work():
+    items = [item(n, f"question {n}") for n in range(1, 16)]
+    seen = []
+    tag_document(doc(items), BatchProvider({n: GOOD for n in range(1, 16)}), checkpoint=lambda partial: seen.append(len(partial["tags"])))
+    assert seen == [10, 15]

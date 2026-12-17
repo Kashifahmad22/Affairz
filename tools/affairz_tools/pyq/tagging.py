@@ -18,33 +18,57 @@ def content_hash(item: dict) -> str:
     return hashlib.sha256(f"{(item.get('questionEn') or '').strip()}||{options}".encode("utf-8")).hexdigest()[:24]
 
 
-def tag_document(doc: dict, provider: AiProvider, cache: dict[str, dict] | None = None, limit: int | None = None, progress=None) -> dict:
+def _meta(doc: dict, provider: AiProvider) -> dict:
+    paper = doc["paper"]
+    return {"year": paper["year"], "stage": paper["stage"], "paperCode": paper["paperCode"], "heldOn": paper["heldOn"], "answerKeyKind": paper.get("answerKeyKind", "NONE"),
+            "tagMethod": "AI-draft", "reviewed": False, "provider": getattr(provider, "name", "unknown"), "taggedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+def tag_document(doc: dict, provider: AiProvider, cache: dict[str, dict] | None = None, limit: int | None = None, progress=None, checkpoint=None) -> dict:
     """Classify each question of one import document. `cache` maps content hash to an earlier good tag so reruns cost nothing."""
     cache = cache if cache is not None else {}
     paper = doc["paper"]
     held_on = paper["heldOn"]
     tags: list[dict] = []
     items = doc["items"][:limit] if limit else doc["items"]
-    for index, item in enumerate(items):
+    batch_size = 10
+    prepared = []
+    for item in items:
         key = content_hash(item)
         base = {"questionNumber": item["questionNumber"], "format": item["format"], "contentHash": key}
-        if key in cache:
-            tags.append({**base, **cache[key]})
+        question = {"questionNumber": item["questionNumber"], "format": item["format"], "questionEn": item.get("questionEn", ""),
+                    "options": [{"label": o["label"], "textEn": o.get("textEn", "")} for o in item.get("options") or []]}
+        prepared.append((base, question))
+    results: dict[int, dict] = {}
+    todo = [(base, question) for base, question in prepared if base["contentHash"] not in cache]
+    for base, _ in prepared:
+        if base["contentHash"] in cache:
+            results[base["questionNumber"]] = {**base, **cache[base["contentHash"]]}
+    classify_batch = getattr(provider, "classify_batch", None)
+    done = len(prepared) - len(todo)
+    for start in range(0, len(todo), batch_size):
+        chunk = todo[start:start + batch_size]
+        if classify_batch:
+            answers = {a["questionNumber"]: a for a in classify_batch([q for _, q in chunk], held_on, list(SUBJECTS))}
         else:
-            question = {"questionNumber": item["questionNumber"], "format": item["format"], "questionEn": item.get("questionEn", ""),
-                        "options": [{"label": o["label"], "textEn": o.get("textEn", "")} for o in item.get("options") or []]}
-            try:
-                tag = check_question_tag(provider.classify_question(question, held_on, list(SUBJECTS)))
-            except AiOutputError as error:  # a bad answer is recorded for review, never repaired; provider/network errors stop the run
-                tags.append({**base, "error": str(error)})
-                tag = None
-            if tag is not None:
-                cache[key] = tag
-                tags.append({**base, **tag})
+            answers = {}
+            for _, question in chunk:
+                try:
+                    answers[question["questionNumber"]] = {"questionNumber": question["questionNumber"], **check_question_tag(provider.classify_question(question, held_on, list(SUBJECTS)))}
+                except AiOutputError as error:  # a bad answer is recorded for review, never repaired; provider/network errors stop the run
+                    answers[question["questionNumber"]] = {"questionNumber": question["questionNumber"], "error": str(error)}
+        for base, question in chunk:
+            answer = {k: v for k, v in answers[question["questionNumber"]].items() if k != "questionNumber"}
+            if "error" not in answer:
+                cache[base["contentHash"]] = answer
+            results[base["questionNumber"]] = {**base, **answer}
+        done += len(chunk)
+        if checkpoint:
+            checkpoint({"meta": _meta(doc, provider), "tags": [results[b["questionNumber"]] for b, _ in prepared if b["questionNumber"] in results]})
         if progress:
-            progress(index + 1, len(items))
-    meta = {"year": paper["year"], "stage": paper["stage"], "paperCode": paper["paperCode"], "heldOn": held_on, "answerKeyKind": paper.get("answerKeyKind", "NONE"),
-            "tagMethod": "AI-draft", "reviewed": False, "provider": getattr(provider, "name", "unknown"), "taggedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            progress(done, len(prepared))
+    tags = [results[base["questionNumber"]] for base, _ in prepared]
+    meta = _meta(doc, provider)
     return {"meta": meta, "tags": tags}
 
 

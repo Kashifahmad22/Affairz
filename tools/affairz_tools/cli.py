@@ -205,9 +205,9 @@ def tag_cmd(
             if "error" not in tag and "contentHash" in tag:
                 cache[tag["contentHash"]] = {k: tag[k] for k in ("subject", "currentAffairsLevel", "caType", "reason", "confidence")}
     try:
-        result = tag_document(doc, provider, cache, limit or None, progress=lambda i, n: typer.echo(f"{i}/{n}", err=True) if i % 25 == 0 or i == n else None)
+        result = tag_document(doc, provider, cache, limit or None, checkpoint=lambda partial: out.write_text(json.dumps(partial, ensure_ascii=False, indent=1), encoding="utf-8"), progress=lambda i, n: typer.echo(f"{i}/{n}", err=True) if i % 25 == 0 or i == n else None)
     except AiProviderError as error:
-        raise _fail(f"AI provider error: {error}")
+        raise _fail(f"AI provider error: {error}. Progress so far is saved in {out}; run the same command again to resume.")
     out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     bad = sum(1 for t in result["tags"] if "error" in t)
     typer.echo(f"Tagged {len(result['tags']) - bad} questions ({bad} could not be tagged). Wrote {out}. AI draft: review before use.")
