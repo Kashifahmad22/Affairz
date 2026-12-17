@@ -20,7 +20,7 @@ Python 3.12+ is required. Install the system packages (not pip): Poppler (`pdfto
 | --- | --- | --- |
 | `AI_PROVIDER` | `none` | `none` or `gemini` |
 | `GEMINI_API_KEY` | unset | required when `AI_PROVIDER=gemini` |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | the only place a model name is configured |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | the only place a model name is configured |
 | `AFFAIRZ_API_URL` | `http://localhost:4000/api/v1` | |
 | `AFFAIRZ_ADMIN_TOKEN` | unset | an admin JWT, obtained by logging in to the API |
 
