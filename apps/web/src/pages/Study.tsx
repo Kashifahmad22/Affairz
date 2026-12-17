@@ -1,3 +1,5 @@
+import { playCorrect, primeSound } from '../lib/sound';
+import { BackButton } from '../components/BackButton';
 import { SkeletonList } from '../components/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -56,7 +58,7 @@ function Quiz({ subjectId, month }: { subjectId: string; month: string }) {
   const [score, setScore] = useState(0);
   const query = useQuery({ queryKey: ['quiz', subjectId, month, round], staleTime: Infinity, gcTime: 0, queryFn: () => getJson<QuizQuestion[]>(`/news/quiz?count=10&${filterQuery(subjectId, month)}`) });
   const question = query.data?.[position];
-  const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question!.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((r) => r.data), onMutate: setPicked, onSuccess: (r) => { if (r.correct) setScore((s) => s + 1); recordStudyDay(); window.dispatchEvent(new Event('affairz-study')); } });
+  const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question!.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((r) => r.data), onMutate: setPicked, onSuccess: (r) => { if (r.correct) { setScore((s) => s + 1); playCorrect(); } recordStudyDay(); window.dispatchEvent(new Event('affairz-study')); } });
   const restart = () => { setRound((r) => r + 1); setPosition(0); setScore(0); setPicked(undefined); check.reset(); };
   if (query.isLoading) return <SkeletonList rows={3} />;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load the quiz. Please try again.</p>;
@@ -65,7 +67,7 @@ function Quiz({ subjectId, month }: { subjectId: string; month: string }) {
   const result = check.data;
   return <div className="space-y-4"><p className="text-sm text-slate-500">Question {position + 1} of {query.data.length}</p>
     <div className="space-y-3 card p-5"><p className="whitespace-pre-wrap font-medium">{question.questionEn}</p>
-      <div className="space-y-2">{question.options.map((option) => <OptionButton key={option.label} label={option.label} text={option.textEn} state={result ? (option.label === result.correctLabel ? 'correct' : option.label === picked ? 'wrong' : 'muted') : 'idle'} disabled={Boolean(result) || check.isPending} onClick={() => check.mutate(option.label)} />)}</div>
+      <div className="space-y-2">{question.options.map((option) => <OptionButton key={option.label} label={option.label} text={option.textEn} state={result ? (option.label === result.correctLabel ? 'correct' : option.label === picked ? 'wrong' : 'muted') : 'idle'} disabled={Boolean(result) || check.isPending} onClick={() => { primeSound(); check.mutate(option.label); }} />)}</div>
       {check.isError && <p role="alert" className="text-sm text-red-700">Could not check the answer. Please try again.</p>}
       {result && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm"><strong>{result.correct ? 'Correct.' : `Not quite. The answer is ${result.correctLabel}.`}</strong> {result.explanationEn}</p>}
     </div>
@@ -114,6 +116,7 @@ export function Study() {
   const subjects = useQuery({ queryKey: ['catalog-subjects'], queryFn: () => getJson<Subject[]>('/catalog/subjects'), staleTime: 300000 });
   const set = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
   return <section className="space-y-6">
+    <BackButton to="/" where="home" />
     <div><h1>Study</h1><p className="mt-3 max-w-2xl text-slate-600">Turn what you read into what you remember: flashcards from key facts, quick quizzes, and subject-wise notes. Your flashcard progress is saved on this device.</p></div>
     <Streak />
     <div className="space-y-3 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0">

@@ -120,6 +120,8 @@ PRACTICE_SYSTEM_PROMPT = (
     "never refer to 'the note', 'the text', 'the passage' or 'the source'. Skip a requested style if the note cannot support it honestly (return fewer questions)."
 )
 PRACTICE_FIELDS = ("format", "questionEn", "options", "correctLabel", "explanationEn")
+STRAY_IN_HINDI = re.compile(r"[\u0600-\u08FF\u0980-\u0DFF\u0370-\u05FF\u3040-\uFFEF]")  # Arabic, Bengali, Gujarati… , Greek, Cyrillic, Hebrew, CJK: none belongs in Hindi text
+INDIC_SCRIPT = re.compile(r"[\u0900-\u0DFF]")  # Devanagari to Sinhala: English fields must hold none of it
 
 
 def check_practice_questions(raw, allowed_formats=PYQ_FORMATS) -> list[dict]:
@@ -142,6 +144,8 @@ def check_practice_questions(raw, allowed_formats=PYQ_FORMATS) -> list[dict]:
             if not isinstance(option, dict) or set(option) - {"label", "textEn"} or not str(option.get("label", "")).strip() or not str(option.get("textEn", "")).strip():
                 raise AiOutputError(f"{where} has a malformed option")
             clean.append({"label": str(option["label"]).strip(), "textEn": str(option["textEn"]).strip()})
+        if INDIC_SCRIPT.search(question) or INDIC_SCRIPT.search(explanation) or any(INDIC_SCRIPT.search(o["textEn"]) for o in clean):
+            raise AiOutputError(f"{where} mixes Hindi or another Indian script into its English text")
         labels = [o["label"] for o in clean]
         if len(set(labels)) != len(labels) or item.get("correctLabel") not in labels:
             raise AiOutputError(f"{where} has duplicate labels or a correct label that is not an option")
@@ -193,6 +197,10 @@ def check_article_draft(raw, subjects: list[str] | None = None) -> dict:
         if not isinstance(value, str):
             raise AiOutputError(f"article draft field {key} must be a string")
         if value.strip():
+            if key.endswith("Hi") and STRAY_IN_HINDI.search(value):
+                raise AiOutputError(f"article draft field {key} contains a script that is not Devanagari or Latin")
+            if key.endswith("En") and INDIC_SCRIPT.search(value):
+                raise AiOutputError(f"article draft field {key} mixes Hindi or another Indian script into English text")
             out[key] = value.strip()
     for key in ARTICLE_LIST_FIELDS:
         value = raw.get(key, [])

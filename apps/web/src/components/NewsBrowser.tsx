@@ -45,7 +45,7 @@ export function NewsCard({ item, language }: { item: NewsItem; language: 'en' | 
     <p className="text-xs font-semibold text-pen">{item.subjects[0]?.subject.nameEn ?? item.category ?? 'UPPCS'}{item.caType ? ` · ${labelFor(typeLabels, item.caType)}` : ''}</p>
     <h3 className="mt-3 text-xl leading-snug">{language === 'hi' && item.headlineHi ? item.headlineHi : item.headlineEn}</h3>
     <p className="mt-2 line-clamp-3 text-sm text-slate-600">{item.summaryEn}</p>
-    {!!item.likelyFormats?.length && <div className="mt-4 flex flex-wrap items-center gap-2 text-xs"><span className="text-slate-500">Likely asked as</span>{item.likelyFormats.map((format) => <span key={format} className="rounded-full bg-mark/40 px-2 py-1">{labelFor(formatLabels, format)}</span>)}</div>}
-    <div className="mt-4 flex items-center justify-between text-xs text-slate-600"><time>{new Date(item.publishedAt).toLocaleDateString()}</time>{practice > 0 && <span className="rounded-full bg-pen/10 px-2 py-1 text-pen">{practice} practice question{practice > 1 ? 's' : ''}</span>}</div>
+    {!!item.likelyFormats?.length && <div className="mt-4 flex flex-wrap items-center gap-2 text-xs"><span className="text-slate-500">Likely asked as</span>{item.likelyFormats.map((format) => <span key={format} className="rounded-full bg-mark-soft px-2 py-1">{labelFor(formatLabels, format)}</span>)}</div>}
+    <div className="mt-4 flex items-center justify-between text-xs text-slate-600"><time>{new Date(item.publishedAt).toLocaleDateString()}</time>{practice > 0 && <span className="rounded-full bg-pen-soft px-2 py-1 text-pen">{practice} practice question{practice > 1 ? 's' : ''}</span>}</div>
   </Link>;
 }

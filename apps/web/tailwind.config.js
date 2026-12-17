@@ -8,7 +8,8 @@ export default {
     extend: {
       colors: {
         ink: v('ink'), paper: v('paper'), pen: v('pen'), mark: v('mark'), line: v('line'), ok: v('ok'), bad: v('bad'),
-        surface: v('surface'), hero: v('hero'), 'on-accent': v('on-accent'), 'on-ink': v('on-ink'),
+        surface: v('surface'), raised: v('raised'), edge: v('edge'), 'mark-soft': v('mark-soft'), 'ok-soft': v('ok-soft'), 'bad-soft': v('bad-soft'), 'pen-soft': v('pen-soft'),
+        heat: { 0: v('heat-0'), 1: v('heat-1'), 2: v('heat-2'), 3: v('heat-3'), 4: v('heat-4') }, hero: v('hero'), 'on-accent': v('on-accent'), 'on-ink': v('on-ink'),
         slate: { 50: v('slate-50'), 100: v('slate-100'), 300: v('slate-300'), 400: v('slate-400'), 500: v('slate-500'), 600: v('slate-600'), 700: v('slate-700') },
         red: { 50: v('red-50'), 100: v('red-100'), 200: v('red-200'), 700: v('red-700') },
         amber: { 50: v('amber-50'), 100: v('amber-100'), 300: v('amber-300'), 800: v('amber-800'), 900: v('amber-900') },

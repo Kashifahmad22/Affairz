@@ -6,6 +6,34 @@ import { formatLabels, labelFor } from '../../lib/patternLabels';
 type Draft = { id: string; format: string; questionEn: string; options: { label: string; textEn: string }[]; correctLabel: string; explanationEn: string; currentAffair: { id: string; headlineEn: string; publishedAt: string } };
 type UploadResult = { added: number; duplicates: number; unmatched: string[]; unmatchedCount: number };
 
+type Flagged = { id: string; format: string; published: boolean; questionEn: string; options: { label: string; textEn: string }[]; correctLabel: string; explanationEn: string; currentAffair: { id: string; headlineEn: string } };
+
+/** Finds questions whose English text has Hindi or other Indian-script words mixed in, so they can be removed. */
+function LanguageCheck() {
+  const client = useQueryClient();
+  const [run, setRun] = React.useState(false);
+  const [message, setMessage] = React.useState('');
+  const audit = useQuery({ queryKey: ['question-audit'], queryFn: () => apiRequest<Flagged[]>('/admin/news/question-audit'), enabled: run });
+  const remove = useMutation({
+    mutationFn: (id: string) => apiRequest(`/admin/news/practice-questions/${id}`, { method: 'DELETE' }),
+    onSuccess: () => { setMessage('Question removed.'); void client.invalidateQueries({ queryKey: ['question-audit'] }); void client.invalidateQueries({ queryKey: ['news-months'] }); },
+    onError: () => setMessage('That did not work. Try again.'),
+  });
+  const rows = audit.data?.data ?? [];
+  const meta = audit.data?.meta as { checked?: number; flagged?: number } | undefined;
+  return <section aria-label="Language check" className="card space-y-3 p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3>Language check</h3><p className="text-sm text-slate-600">Finds questions with Hindi or other Indian-script words mixed into the English text, live or draft.</p></div><button type="button" onClick={() => { setRun(true); void audit.refetch(); }} className="btn-ghost" disabled={audit.isFetching}>{audit.isFetching ? 'Checking…' : 'Check all questions'}</button></div>
+    {message && <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p>}
+    {audit.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">Could not run the check.</p>}
+    {audit.isSuccess && <p className="text-sm font-medium">{meta?.checked ?? 0} questions checked · {rows.length === 0 ? 'none mixed' : `${rows.length} need fixing`}</p>}
+    <ul className="space-y-3">{rows.map((row) => <li key={row.id} className="space-y-2 rounded-xl border border-bad/40 p-3">
+      <p className="text-sm text-slate-600">{row.currentAffair.headlineEn} · {row.published ? 'live' : 'draft'}</p>
+      <p className="whitespace-pre-line font-medium">{row.questionEn}</p>
+      <button type="button" disabled={remove.isPending} onClick={() => { if (window.confirm('Remove this question for good?')) remove.mutate(row.id); }} className="btn-ghost min-h-[40px] text-bad">Remove question</button>
+    </li>)}</ul>
+  </section>;
+}
+
 /** Admin: extra AI-written questions for articles that are already live. Nothing here reaches students until it is published. */
 export function QuestionDraftsDesk() {
   const client = useQueryClient();
@@ -30,7 +58,8 @@ export function QuestionDraftsDesk() {
   return <div className="space-y-5">
     <div><h2 className="text-2xl">Question drafts</h2><p className="mt-1 max-w-2xl text-slate-600">Extra practice questions for articles that are already published. They are AI-written and stay hidden from students until you publish them. Check the answer and the explanation against the article first.</p></div>
     <label className="card block p-4"><span className="text-sm font-medium">Upload a questions file (the <code>more-questions</code> output)</span><input type="file" accept="application/json,.json" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) upload.mutate(file); event.target.value = ''; }} className="mt-2 block w-full text-sm" /></label>
-    {notice && <p role="status" className="rounded-xl bg-pen/10 p-3 text-sm">{notice}</p>}
+    <LanguageCheck />
+    {notice && <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{notice}</p>}
     <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-medium">{total} draft question{total === 1 ? '' : 's'} waiting</p>
       {total > 0 && <div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => { if (window.confirm(`Publish all ${total} draft questions? Students will see them straight away.`)) act.mutate({ action: 'publish', body: { all: true } }); }} className="btn-primary">Publish all {total}</button><button type="button" disabled={busy} onClick={() => { if (window.confirm(`Discard all ${total} draft questions? This cannot be undone.`)) act.mutate({ action: 'discard', body: { all: true } }); }} className="btn-ghost">Discard all</button></div>}</div>
     {drafts.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">Could not load the drafts.</p>}

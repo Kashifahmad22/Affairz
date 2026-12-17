@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../lib/api';
 import { formatMarks } from '../lib/progress';
+import { BackButton } from '../components/BackButton';
 import { PyqAnswer, type AnswerableQuestion, type Reply } from '../components/PyqAnswer';
 
 type Next = { question: (AnswerableQuestion & { paper: { year: number; paperName: string; answerKeyKind?: string; examination: { name: string } } }) | null; scheme: { marksPerQuestion: number; negativeMarks: number } | null; remaining: number };
@@ -28,7 +29,7 @@ export function Solve() {
   if (next.isLoading) return <SkeletonList rows={2} label="Loading question" />;
   if (next.isError) return <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">Could not load the next question. Reload the page to try again.</p>;
   return <section className="mx-auto max-w-3xl space-y-5">
-    <div className="flex items-center justify-between gap-3"><Link to={back} className="text-sm font-medium text-pen">← Back to PYQs</Link>{data && <p className="text-sm text-slate-600">{data.remaining} left in this set</p>}</div>
+    <div className="flex items-start justify-between gap-3"><BackButton to={back} where="PYQs" />{data && <p className="text-sm text-slate-600">{data.remaining} left in this set</p>}</div>
     <div className="card flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-3 text-sm" aria-label="This session">
       <span><strong>{session.answered}</strong> answered</span><span><strong className="text-ok">{session.correct}</strong> right</span><span><strong className="text-bad">{session.wrong}</strong> wrong</span><span><strong>{session.skipped}</strong> skipped</span><span className="ml-auto font-semibold">{formatMarks(session.marks)} marks</span>
     </div>

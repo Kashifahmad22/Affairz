@@ -24,6 +24,8 @@ def _follows(last: tuple[int, ...], number: tuple[int, ...]) -> bool:
     if not last:
         return number == (1,)
     options = {last[:-1] + (last[-1] + 1,), last + (1,)}
+    if len(last) == 1:
+        options.add(last + (1, 1))  # a chapter whose first item has no parent heading of its own
     if len(last) == 3:
         options.add(last[:1] + (last[1] + 1,))
     if len(last) >= 2:
