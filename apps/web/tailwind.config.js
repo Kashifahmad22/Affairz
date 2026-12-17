@@ -17,6 +17,7 @@ export default {
       },
       fontFamily: { sans: ['Hind', 'system-ui', 'sans-serif'], display: ['"Bricolage Grotesque"', 'Hind', 'system-ui', 'sans-serif'] },
       borderRadius: { card: '14px' },
+      boxShadow: { card: '0 1px 2px rgb(var(--shadow) / .05), 0 1px 1px rgb(var(--shadow) / .03)', lift: '0 10px 24px -10px rgb(var(--shadow) / .22), 0 2px 4px rgb(var(--shadow) / .06)' },
     },
   },
   plugins: [],

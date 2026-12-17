@@ -1,3 +1,4 @@
+import { SkeletonList } from '../components/Skeleton';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -24,7 +25,7 @@ export function Solve() {
   const data = next.data; const question = data?.question;
   const record = (reply: Reply) => setSession((s) => ({ answered: s.answered + 1, correct: s.correct + (reply.outcome === 'correct' ? 1 : 0), wrong: s.wrong + (reply.outcome === 'wrong' ? 1 : 0), skipped: s.skipped, marks: s.marks + reply.points }));
   const advance = () => { if (question) setSeen((ids) => [...ids, question.id]); };
-  if (next.isLoading) return <p>Loading question…</p>;
+  if (next.isLoading) return <SkeletonList rows={2} label="Loading question" />;
   if (next.isError) return <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">Could not load the next question. Reload the page to try again.</p>;
   return <section className="mx-auto max-w-3xl space-y-5">
     <div className="flex items-center justify-between gap-3"><Link to={back} className="text-sm font-medium text-pen">← Back to PYQs</Link>{data && <p className="text-sm text-slate-600">{data.remaining} left in this set</p>}</div>

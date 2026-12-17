@@ -1,3 +1,4 @@
+import { SkeletonList } from '../components/Skeleton';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, getJson } from '../lib/api';
@@ -9,7 +10,7 @@ type BookmarkData = { news: unknown[]; pyqs: { pyqQuestionId: string }[] };
 export function PyqDetail() {
   const { id } = useParams(); const query = useQuery({ queryKey: ['pyq', id], queryFn: () => getJson<Pyq>(`/pyqs/${id}`), enabled: Boolean(id) }); const bookmarks = useQuery({ queryKey: ['bookmarks'], queryFn: () => apiRequest<BookmarkData>('/bookmarks'), retry: false });
   const bookmark = useMutation({ mutationFn: () => apiRequest('/bookmarks', { method: 'POST', body: JSON.stringify({ type: 'pyq', id }) }), onSuccess: () => bookmarks.refetch() });
-  if (query.isLoading) return <p>Loading question…</p>; if (query.isError || !query.data) return <p className="rounded-xl bg-red-50 p-4 text-red-700">Question unavailable.</p>;
+  if (query.isLoading) return <SkeletonList rows={2} label="Loading question" />; if (query.isError || !query.data) return <p className="rounded-xl bg-red-50 p-4 text-red-700">Question unavailable.</p>;
   const item = query.data; const saved = bookmarks.data?.data.pyqs.some((entry) => entry.pyqQuestionId === id);
   return <article className="mx-auto max-w-3xl space-y-7"><Link to="/pyqs" className="text-sm text-pen">← Back to PYQs</Link><p className="text-sm text-pen">{item.paper.examination.name} · {item.paper.year} · {item.paper.paperName}</p><AnswerKeyNote kind={item.paper.answerKeyKind} />{item.format === 'DESCRIPTIVE' && <p className="text-sm text-slate-500">{[`Mains`, item.marks ? `${item.marks} marks` : '', item.wordLimit ? `${item.wordLimit} words` : ''].filter(Boolean).join(' · ')}</p>}{item.options.length > 0 && item.format !== 'DESCRIPTIVE' && id ? <PyqAnswer key={id} mode="PYQ" question={{ id, questionEn: item.questionEn, options: item.options, paper: item.paper }}><Link to={`/pyqs/solve?exclude=${id}`} className="btn-primary w-full sm:w-auto">Solve the next question</Link></PyqAnswer> : <><h1 className="whitespace-pre-line text-2xl leading-snug md:text-3xl">{formatQuestion(item.questionEn)}</h1>{item.explanationEn && <section className="rounded-card bg-pen/10 p-6"><h2 className="text-xl">Explanation</h2><p className="mt-2 whitespace-pre-line text-slate-700">{formatQuestion(item.explanationEn)}</p></section>}</>}<button onClick={() => bookmark.mutate()} className="btn-ghost">{saved || bookmark.isSuccess ? 'Saved' : 'Save PYQ'}</button></article>;
 }

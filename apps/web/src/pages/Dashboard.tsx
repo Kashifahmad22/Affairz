@@ -27,7 +27,7 @@ export function Dashboard({ language }: { language: Language }) {
       <div className="mt-6 flex flex-col gap-3 sm:flex-row md:mt-8"><Link to="/news" className="btn bg-mark text-[#0f1530] hover:bg-white">Explore current affairs</Link><Link to="/patterns" className="btn border border-white/30 text-white hover:border-white">How it is asked</Link></div>
     </section>
     <section aria-label="Ways to study" className="grid gap-3 sm:grid-cols-3">
-      {[['/study', 'Study', 'Flashcards, quizzes and notes from the latest news'], ['/practice', 'Practice', 'Past questions, with the answer after each attempt'], ['/patterns', 'Patterns', 'How past papers asked current affairs']].map(([to, title, text]) => <Link key={to} to={to} className="card block p-4 transition-colors hover:border-pen"><h2 className="text-lg">{title}</h2><p className="mt-1 text-sm text-slate-600">{text}</p></Link>)}
+      {[['/study', 'Study', 'Flashcards, quizzes and notes from the latest news'], ['/practice', 'Practice', 'Past questions, with the answer after each attempt'], ['/patterns', 'Patterns', 'How past papers asked current affairs']].map(([to, title, text]) => <Link key={to} to={to} className="card-link p-4"><h2 className="text-lg">{title}</h2><p className="mt-1 text-sm text-slate-600">{text}</p></Link>)}
     </section>
 
     <section><div className="mb-4 flex items-end justify-between gap-3"><h2>{t.today}</h2><Link to={`/news${params.toString() ? `?${params}` : ''}`} className="text-sm text-pen">View all</Link></div><NewsBrowser language={language} limit={6} /></section>

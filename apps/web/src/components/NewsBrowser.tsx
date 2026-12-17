@@ -1,3 +1,4 @@
+import { SkeletonList } from '../components/Skeleton';
 import * as React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -26,10 +27,10 @@ export function NewsBrowser({ language, limit, showSearch = false }: { language:
       <select aria-label="Month" value={get('month')} onChange={(e) => set('month', e.target.value)} className={select}><option value="">All months</option>{months.data?.map((m) => <option key={m.month} value={m.month}>{monthLabel(m.month)} ({m.articles})</option>)}</select>
       <select aria-label="Subject" value={get('subjectId')} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>
       <select aria-label="Kind of item" value={get('caType')} onChange={(e) => set('caType', e.target.value)} className={select}><option value="">Any kind</option>{Object.entries(typeLabels).map(([key, label]) => <option key={key} value={key}>{label.name}</option>)}</select>
-      <select aria-label="Likely asked as" value={get('format')} onChange={(e) => set('format', e.target.value)} className={`${select} col-span-2 sm:col-span-1`}><option value="">Any question style</option>{Object.entries(formatLabels).map(([key, label]) => <option key={key} value={key}>{label.name}</option>)}</select>
+      <select aria-label="Likely asked as" value={get('format')} onChange={(e) => set('format', e.target.value)} className={`${select} sm:col-span-1`}><option value="">Any question style</option>{Object.entries(formatLabels).map(([key, label]) => <option key={key} value={key}>{label.name}</option>)}</select>
       {filtered && <button onClick={() => setParams(new URLSearchParams(), { replace: true })} className="min-h-[44px] rounded-xl px-3 text-sm font-medium text-pen underline">Clear</button>}
     </div>
-    {query.isLoading && <p className="text-slate-500">Loading…</p>}
+    {query.isLoading && <SkeletonList rows={4} label="Loading articles" />}
     {query.isError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">Unable to load current affairs.</p>}
     {query.data && <p className="text-sm text-slate-600" aria-live="polite">{query.data.meta?.total ?? query.data.data.length} article{(query.data.meta?.total ?? query.data.data.length) === 1 ? '' : 's'}{get('month') ? ` in ${monthLabel(get('month'))}` : ''}{(query.data.meta?.totalPages ?? 1) > 1 ? ` · page ${page} of ${query.data.meta?.totalPages}` : ''}</p>}
     {query.data?.data.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center text-slate-500">{filtered || get('search') ? 'Nothing matches these filters.' : 'Verified content will appear here once it is published.'}</p>}
@@ -40,7 +41,7 @@ export function NewsBrowser({ language, limit, showSearch = false }: { language:
 
 export function NewsCard({ item, language }: { item: NewsItem; language: 'en' | 'hi' }) {
   const practice = item._count?.practiceQuestions ?? 0;
-  return <Link to={`/news/${item.id}`} className="card flex flex-col p-5 transition-colors hover:border-pen md:p-6">
+  return <Link to={`/news/${item.id}`} className="card-link flex flex-col p-5 md:p-6">
     <p className="text-xs font-semibold text-pen">{item.subjects[0]?.subject.nameEn ?? item.category ?? 'UPPCS'}{item.caType ? ` · ${labelFor(typeLabels, item.caType)}` : ''}</p>
     <h3 className="mt-3 text-xl leading-snug">{language === 'hi' && item.headlineHi ? item.headlineHi : item.headlineEn}</h3>
     <p className="mt-2 line-clamp-3 text-sm text-slate-600">{item.summaryEn}</p>

@@ -1,3 +1,4 @@
+import { SkeletonList } from '../components/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { OptionButton } from '../components/OptionButton';
@@ -34,7 +35,7 @@ function Flashcards({ subjectId, month }: { subjectId: string; month: string }) 
     const card = deck[index]; if (!card) return;
     const next = { ...marks, [card.id]: value }; setMarks(next); saveMarks(next); recordStudyDay(); window.dispatchEvent(new Event('affairz-study')); setFlipped(false); setIndex((i) => i + 1);
   };
-  if (query.isLoading) return <p>Loading…</p>;
+  if (query.isLoading) return <SkeletonList rows={3} />;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load flashcards. Please try again.</p>;
   if (!cards.length) return <p className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-slate-500">Flashcards appear once current affairs are published.</p>;
   const card = deck[index];
@@ -57,7 +58,7 @@ function Quiz({ subjectId, month }: { subjectId: string; month: string }) {
   const question = query.data?.[position];
   const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question!.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((r) => r.data), onMutate: setPicked, onSuccess: (r) => { if (r.correct) setScore((s) => s + 1); recordStudyDay(); window.dispatchEvent(new Event('affairz-study')); } });
   const restart = () => { setRound((r) => r + 1); setPosition(0); setScore(0); setPicked(undefined); check.reset(); };
-  if (query.isLoading) return <p>Loading…</p>;
+  if (query.isLoading) return <SkeletonList rows={3} />;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load the quiz. Please try again.</p>;
   if (!query.data?.length) return <p className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-slate-500">No practice questions are published for this subject yet.</p>;
   if (!question) return <div className="card p-8 text-center"><p className="text-4xl font-bold text-pen">{score} / {query.data.length}</p><p className="mt-2 text-slate-600">Practice questions are AI-drafted and reviewed by editors.</p><button onClick={restart} className="btn-primary mt-4">New quiz</button></div>;
@@ -76,7 +77,7 @@ function Progress({ month }: { month: string }) {
   const query = useArticles('', month);
   const marks = useMemo(loadMarks, []);
   const rows = useMemo(() => progressBySubject(buildCards(query.data ?? []), marks), [query.data, marks]);
-  if (query.isLoading) return <p>Loading…</p>;
+  if (query.isLoading) return <SkeletonList rows={3} />;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load your progress. Please try again.</p>;
   if (!rows.length) return <p className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-slate-500">Progress appears once you study some flashcards.</p>;
   const weak = rows.filter((row) => row.again > 0);
@@ -87,7 +88,7 @@ function Progress({ month }: { month: string }) {
 
 function Notes({ subjectId, month }: { subjectId: string; month: string }) {
   const query = useArticles(subjectId, month);
-  if (query.isLoading) return <p>Loading…</p>;
+  if (query.isLoading) return <SkeletonList rows={3} />;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load notes. Please try again.</p>;
   const groups = groupBySubject(query.data ?? []);
   if (!groups.length) return <p className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-slate-500">Notes appear once current affairs are published.</p>;
