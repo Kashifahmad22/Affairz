@@ -4,15 +4,8 @@ import { translations, type Language } from '../i18n';
 import { Flame } from './Flame';
 import { useProgress } from '../lib/progress';
 import { useMe, useSignedIn } from '../lib/session';
-import { useThemeChoice, type ThemeChoice } from '../lib/theme';
 
 const icon = (paths: ReactNode) => <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths}</svg>;
-const themeIcons: Record<ThemeChoice, ReactNode> = {
-  system: icon(<><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>),
-  light: icon(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>),
-  dark: icon(<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" />),
-};
-const themeName: Record<ThemeChoice, string> = { system: 'device setting', light: 'light', dark: 'dark' };
 const icons = {
   home: icon(<><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>),
   news: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>),
@@ -27,7 +20,6 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
   const me = useMe();
   const signedIn = useSignedIn();
   const streak = progress.data?.streak;
-  const [themeChoice, cycleTheme] = useThemeChoice();
   /** Main destinations, shown as bottom tabs on phones and as the top menu from tablet width up. */
   const main = [
     { to: '/', label: t.home, short: t.home, icon: icons.home },
@@ -49,8 +41,6 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
         </nav>
         <div className="ml-auto flex items-center gap-2">
           {signedIn && <NavLink to="/profile" aria-label={`Streak: ${streak?.current ?? 0} days`} className="flex min-h-[44px] items-center gap-1 rounded-full border border-line px-3 text-sm font-semibold"><Flame lit={Boolean(streak?.studiedToday)} />{streak?.current ?? 0}</NavLink>}
-          <button onClick={cycleTheme} className="grid h-11 w-11 place-items-center rounded-full border border-line hover:border-pen" aria-label={`Theme: ${themeName[themeChoice]}. Change theme`} title={`Theme: ${themeName[themeChoice]}`}>{themeIcons[themeChoice]}</button>
-          <button onClick={() => onLanguageChange(language === 'en' ? 'hi' : 'en')} className="min-h-[44px] rounded-full border border-line px-4 text-sm font-medium hover:border-pen" aria-label={language === 'en' ? 'Switch to Hindi' : 'Switch to English'}>{language === 'en' ? 'हिंदी' : 'English'}</button>
           {signedIn ? <NavLink to="/profile" aria-label={me.data ? `${t.profile}: ${me.data.name}` : t.profile} className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-on-ink' : 'bg-pen text-on-accent'}`}>{(me.data?.name ?? '?').trim().charAt(0).toUpperCase()}</NavLink> : <NavLink to="/login" className="btn-primary min-h-[44px] px-4 text-sm">Sign in</NavLink>}
         </div>
       </div>

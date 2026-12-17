@@ -41,8 +41,9 @@ export function setChoice(choice: ThemeChoice) {
 
 /** Call once at start-up: applies the saved choice and keeps 'system' in step with the device. */
 export function startTheme() {
-  applyChoice(readChoice());
-  if (typeof window.matchMedia === 'function') window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (readChoice() === 'system') applyChoice('system'); });
+  try { localStorage.removeItem(THEME_KEY); } catch { /* ignore */ } // no switch in the UI: always follow the device
+  applyChoice('system');
+  if (typeof window.matchMedia === 'function') window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyChoice('system'); });
 }
 
 export function useThemeChoice(): [ThemeChoice, () => void] {
