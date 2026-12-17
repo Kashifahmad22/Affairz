@@ -14,12 +14,20 @@ router.get('/', async (req, res, next) => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 20, 1), 50);
     const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const caTypes = ['SCHEME_OR_POLICY', 'LAW_OR_BODY', 'AWARD_OR_HONOUR', 'SPORTS', 'SUMMIT_OR_INTERNATIONAL', 'REPORT_OR_INDEX', 'PLACE_OR_PERSON_IN_NEWS', 'SCIENCE_TECH_OR_SPACE', 'DEFENCE_OR_EXERCISE', 'ECONOMY_DATA_OR_INSTITUTION', 'ENVIRONMENT_OR_WILDLIFE', 'UP_SPECIFIC', 'OTHER'];
+    const formats = ['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY'];
+    const caType = caTypes.find((value) => value === req.query.caType);
+    const format = formats.find((value) => value === req.query.format);
+    const subjectId = typeof req.query.subjectId === 'string' && /^[0-9a-f-]{36}$/i.test(req.query.subjectId) ? req.query.subjectId : undefined;
     const where = {
       ...publishedNewsWhere,
+      ...(caType ? { caType } : {}),
+      ...(format ? { likelyFormats: { has: format } } : {}),
+      ...(subjectId ? { subjects: { some: { subjectId } } } : {}),
       ...(search ? { OR: [{ headlineEn: { contains: search, mode: 'insensitive' as const } }, { headlineHi: { contains: search, mode: 'insensitive' as const } }] } : {}),
     };
     const [items, total] = await Promise.all([
-      prisma.currentAffair.findMany({ where, orderBy: { publishedAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, select: publicNewsSelect }),
+      prisma.currentAffair.findMany({ where, orderBy: [{ publishedAt: 'desc' }, { headlineEn: 'asc' }], skip: (page - 1) * pageSize, take: pageSize, select: { ...publicNewsSelect, _count: { select: { practiceQuestions: true } } } }),
       prisma.currentAffair.count({ where }),
     ]);
     res.json({ success: true, data: items, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
