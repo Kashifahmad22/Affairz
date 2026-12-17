@@ -50,9 +50,9 @@ export function Profile() {
   const session = useSession();
   const query = useQuery({ queryKey: ['bookmarks'], queryFn: () => apiRequest<BookmarkResult>('/bookmarks'), enabled: authenticated, retry: false });
   const remove = useMutation({ mutationFn: ({ type, id }: { type: string; id: string }) => apiRequest('/bookmarks/' + type + '/' + id, { method: 'DELETE' }), onSuccess: () => query.refetch() });
-  if (!authenticated || query.isError) return <section className="space-y-6"><div><p className="text-sm font-semibold text-pen">Your progress</p><h1 className="mt-1">Profile</h1></div><div className="card space-y-3 p-6"><p>Create an account or sign in to see your score, streak and saved items.</p><div className="flex flex-col gap-2 sm:flex-row"><Link to="/login?next=/profile" className="btn-primary">Sign in</Link><Link to="/signup?next=/profile" className="btn-ghost">Create account</Link></div></div></section>;
+  if (!authenticated || query.isError) return <section className="space-y-6"><div><h1>Profile</h1></div><div className="card space-y-3 p-6"><p>Create an account or sign in to see your score, streak and saved items.</p><div className="flex flex-col gap-2 sm:flex-row"><Link to="/login?next=/profile" className="btn-primary">Sign in</Link><Link to="/signup?next=/profile" className="btn-ghost">Create account</Link></div></div></section>;
   return <section className="space-y-8">
-    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm font-semibold text-pen">{me.data ? me.data.name : 'Your progress'}</p><h1 className="mt-1">Profile</h1>{me.data && <p className="text-sm text-slate-600">{me.data.email}</p>}</div><button type="button" onClick={session.end} className="btn-ghost">Sign out</button></div>
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><h1>{me.data ? me.data.name : 'Profile'}</h1>{me.data && <p className="text-sm text-slate-600">{me.data.email}</p>}</div><button type="button" onClick={session.end} className="btn-ghost">Sign out</button></div>
     {progress.isLoading && <SkeletonList rows={3} label="Loading your progress" />}
     {progress.isError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">Could not load your progress. Reload the page to try again.</p>}
     {progress.data && <Dashboard progress={progress.data} />}

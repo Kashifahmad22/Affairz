@@ -31,5 +31,5 @@ Shape: cards 14px radius, hairline border, no shadow. Controls 12px. Buttons and
 - Visible keyboard focus, skip link, reduced motion respected, safe-area padding under the tab bar.
 - Light and dark follow the device (CSS variables in `index.css`; no manual switch).
 - Motion is short and purposeful: a 240ms fade-up on each new screen, press feedback on buttons and cards, a pop on correct/wrong bubbles, shimmer skeletons while loading. Everything stops under reduced-motion.
-- Cards: hairline border plus a very light shadow; cards that link (`.card-link`) lift 2px on hover. Dark mode drops the shadows.
+- Cards: flat, hairline border only. Only cards that link (`.card-link`) get a shadow and lift 2px on hover. No eyebrow labels above page titles. The home page is uneven on purpose: one large Practice card beside two small ones.
 - Scrolling: each new screen starts at the top, the header gains a shadow once the page scrolls, and long rows of buttons (admin sections) scroll sideways on phones (`.rail`) instead of wrapping.

@@ -15,7 +15,7 @@ export function Patterns() {
   const query = useQuery({ queryKey: ['pattern-profile'], queryFn: () => getJson<Profile>('/pyqs/pattern') });
   const data = query.data;
   return <section className="space-y-8">
-    <div><p className="text-sm font-semibold text-pen">UPPCS / Prelims GS-I</p><h1 className="mt-2 text-4xl">How current affairs is asked</h1><p className="mt-3 max-w-2xl text-slate-600">We studied past papers to see which current-affairs topics UPPCS asks, and in what style. Use it to read today's news the way the exam does. Select any bar to see those questions.</p></div>
+    <div><h1 className="text-4xl">How current affairs is asked</h1><p className="mt-3 max-w-2xl text-slate-600">We studied past papers to see which current-affairs topics UPPCS asks, and in what style. Use it to read today's news the way the exam does. Select any bar to see those questions.</p></div>
     {query.isLoading && <SkeletonList rows={3} />}
     {query.isError && <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load the pattern. Please try again.</p>}
     {data && data.questions === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-slate-500">The pattern will appear once tagged questions are published.</p>}

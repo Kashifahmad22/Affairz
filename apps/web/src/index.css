@@ -54,7 +54,7 @@
 
 @layer components {
   /* One surface style everywhere: white, hairline border, no shadow. */
-  .card { @apply rounded-card border border-line bg-surface shadow-card; }
+  .card { @apply rounded-card border border-line bg-surface; }
   /* Cards that go somewhere: lift slightly and tint the border on hover or focus. */
   .card-link { @apply card block transition duration-200 ease-out hover:-translate-y-0.5 hover:border-pen/60 hover:shadow-lift active:translate-y-0 active:scale-[0.995]; }
   .field { @apply min-h-[44px] transition-colors focus:border-pen w-full rounded-xl border border-line bg-surface px-3 text-base text-ink sm:w-auto sm:text-sm; }

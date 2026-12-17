@@ -114,7 +114,7 @@ export function Study() {
   const subjects = useQuery({ queryKey: ['catalog-subjects'], queryFn: () => getJson<Subject[]>('/catalog/subjects'), staleTime: 300000 });
   const set = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
   return <section className="space-y-6">
-    <div><p className="text-sm font-semibold text-pen">Revise</p><h1 className="mt-1">Study</h1><p className="mt-3 max-w-2xl text-slate-600">Turn what you read into what you remember: flashcards from key facts, quick quizzes, and subject-wise notes. Your flashcard progress is saved on this device.</p></div>
+    <div><h1>Study</h1><p className="mt-3 max-w-2xl text-slate-600">Turn what you read into what you remember: flashcards from key facts, quick quizzes, and subject-wise notes. Your flashcard progress is saved on this device.</p></div>
     <Streak />
     <div className="space-y-3 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0">
       <div role="tablist" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:overflow-visible md:p-0">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`min-h-[44px] flex-none rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-pen bg-pen text-on-accent' : 'border-line bg-surface text-slate-700'}`}>{label}</button>)}</div>

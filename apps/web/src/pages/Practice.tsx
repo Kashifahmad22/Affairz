@@ -64,7 +64,7 @@ function PracticeSetup({ setup, setParams, onStart, starting, error }: { setup: 
   const count = Math.min(setup.count, matching ?? setup.count);
   const filtered = Boolean(setup.subjectId || setup.format || (past && (setup.year || setup.currentAffairs)) || (news && setup.month));
   return <section className="mx-auto max-w-3xl space-y-6">
-    <div><p className="text-sm font-semibold text-pen">Practice</p><h1 className="mt-1">Set up your practice</h1><p className="mt-2 text-slate-600">Each right answer is 1 point. Answers appear as soon as you choose.</p></div>
+    <div><h1>Set up your practice</h1><p className="mt-2 text-slate-600">Each right answer is 1 point. Answers appear as soon as you choose.</p></div>
     {progress.data && <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 p-4"><span className="flex items-center gap-2 font-semibold"><Flame lit={progress.data.streak.studiedToday || progress.data.streak.current > 0} size={22} />{progress.data.streak.current}-day streak</span><span className="text-sm text-slate-600">{progress.data.practice.attempted} practised · {progress.data.practice.points} points · {progress.data.practice.accuracy}% right</span><Link to="/profile" className="ml-auto text-sm font-medium text-pen underline">Full progress</Link></div>}
 
     <fieldset className="space-y-2"><legend className="text-lg font-semibold">What do you want to practise?</legend>
