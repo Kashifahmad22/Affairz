@@ -112,3 +112,11 @@ Backtest definitions: the window is 365 days strictly before the earliest exam d
 - Approval guards reject only all-blank options; a partly blank question is reviewer-visible but approvable.
 - Article drafts: AI `suggestedTopics` are not validated; the placeholder constant is duplicated in Python and TypeScript with no sync test.
 - The toolkit does not mirror the API's real-date check on `heldOn` or its http(s)-only URL rule; the API rejects bad values at upload.
+
+### Checking a read key against the scan: `pyq key-review`
+
+`affairz pyq key-review SCAN.pdf --key key.csv --key-questions key.csv.questions.json [--compare PW=other.csv] --out review.html`
+builds one self-contained HTML file (page images embedded, nothing fetched) that shows each scan page next to the questions found on it,
+with the reader's guess and any comparison keys as hints. Confident rows (both columns agreed) are pre-filled; every other answer counts
+only after you tick it against the picture. It exports a key CSV (`question_number,answer,note`) that you can pass to
+`affairz pyq extract --answer-key-csv`. Your ticks are kept in the browser's local storage. The output holds real scan images: keep it under `data/` (git-ignored).

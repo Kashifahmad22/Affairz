@@ -147,6 +147,43 @@ def map_key_cmd(
     typer.echo(f"Mapped {answered} of {len(rows)} questions; the rest are left empty with a note. Wrote {out} - review before use")
 
 
+@pyq_app.command("key-review")
+def key_review_cmd(
+    scan: Path = typer.Argument(..., exists=True, dir_okay=False, help="The commission key scan the reader was run on"),
+    key: Path = typer.Option(..., "--key", exists=True, dir_okay=False, help="Key CSV written by read-key-boxes"),
+    key_questions: Path = typer.Option(..., "--key-questions", exists=True, dir_okay=False, help="<key>.questions.json written by read-key-boxes"),
+    compare: list[str] = typer.Option([], "--compare", help="Another key CSV to show as a hint, as LABEL=path (e.g. PW=pw.csv). Repeatable"),
+    title: str = typer.Option("Answer key review", help="Page title"),
+    dpi: int = typer.Option(110, min=60, max=200, help="Page image resolution (higher is sharper and larger)"),
+    out: Path = typer.Option(..., "--out", help="Review page to write (one self-contained HTML file)"),
+) -> None:
+    """Build a page for checking a read key against the scan, page by page. The picture is the authority; answers export as a key CSV."""
+    import io
+
+    from .pdf.ocr import OcrUnavailable, render_pages_png
+    from .pyq.key_review import build_review_html, load_review_questions
+
+    from PIL import Image
+
+    compare_paths: dict[str, Path] = {}
+    for spec in compare:
+        label, _, raw = spec.partition("=")
+        if not label or not raw or not Path(raw).is_file():
+            raise _fail(f"--compare must be LABEL=path to an existing CSV, got {spec!r}")
+        compare_paths[label] = Path(raw)
+    questions, missing = load_review_questions(key, key_questions, compare_paths)
+    pages: dict[int, bytes] = {}
+    try:
+        for number, png in render_pages_png(scan, dpi=dpi):
+            buffer = io.BytesIO()
+            Image.open(io.BytesIO(png)).convert("RGB").save(buffer, format="JPEG", quality=70)
+            pages[number] = buffer.getvalue()
+    except (OcrUnavailable, PdfUnreadable) as error:
+        raise _fail(str(error))
+    out.write_text(build_review_html(title, pages, questions, missing, list(compare_paths)), encoding="utf-8")
+    typer.echo(f"Wrote {out} ({out.stat().st_size // 1024} KB): {len(pages)} pages, {len(questions)} questions found, {len(missing)} numbers to read off the page yourself")
+
+
 def _require_provider():
     try:
         provider = get_provider(load_settings())
