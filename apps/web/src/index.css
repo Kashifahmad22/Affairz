@@ -8,6 +8,7 @@
   h2 { font-size: clamp(1.3rem, 3vw, 1.7rem); }
   :focus-visible { outline: 3px solid theme('colors.pen'); outline-offset: 2px; border-radius: 6px; }
   main :where(p, li) { max-width: 70ch; }
+  h1, h2, h3, p, li { overflow-wrap: anywhere; }
   img, svg { max-width: 100%; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 }
@@ -21,4 +22,10 @@
   .btn-ghost { @apply btn border border-line bg-white text-ink hover:border-pen; }
   .chip { @apply inline-flex items-center rounded-full bg-paper px-3 py-1 text-sm text-ink; }
   .pad-safe-b { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+@layer base {
+  input[type='file'] { max-width: 100%; font-size: 0.875rem; }
+  input[type='file']::file-selector-button { margin-right: 0.75rem; min-height: 40px; cursor: pointer; border: 1px solid theme('colors.line'); border-radius: 9999px; background: #fff; padding: 0 1rem; font: inherit; font-weight: 600; color: theme('colors.ink'); }
+  input[type='file']::file-selector-button:hover { border-color: theme('colors.pen'); }
 }
