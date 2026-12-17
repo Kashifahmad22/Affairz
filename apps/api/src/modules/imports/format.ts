@@ -11,6 +11,8 @@ const isoDateTime = z.string().datetime({ offset: true });
 const questionFormat = z.enum(['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY', 'DESCRIPTIVE']);
 const extractionMethod = z.enum(['MANUAL', 'PDF_TEXT', 'OCR', 'AI']);
 const contentKind = z.enum(['EDITORIAL', 'NEWS', 'EXPLAINER']);
+const caType = z.enum(['SCHEME_OR_POLICY', 'LAW_OR_BODY', 'AWARD_OR_HONOUR', 'SPORTS', 'SUMMIT_OR_INTERNATIONAL', 'REPORT_OR_INDEX', 'PLACE_OR_PERSON_IN_NEWS', 'SCIENCE_TECH_OR_SPACE', 'DEFENCE_OR_EXERCISE', 'ECONOMY_DATA_OR_INSTITUTION', 'ENVIRONMENT_OR_WILDLIFE', 'UP_SPECIFIC', 'OTHER']);
+const likelyFormat = z.enum(['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY']);
 
 export const pyqItemSchema = z.object({
   questionNumber: z.number().int().positive(),
@@ -53,6 +55,8 @@ export const articleItemSchema = z.object({
   sourceText: z.string().optional(),
   suggestedSubjects: z.array(z.string()).optional(),
   suggestedTopics: z.array(z.string()).optional(),
+  caType: caType.optional(),
+  likelyFormats: z.array(likelyFormat).max(3).optional(),
   aiDrafted: z.boolean(),
 });
 

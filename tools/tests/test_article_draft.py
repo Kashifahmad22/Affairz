@@ -265,3 +265,17 @@ def test_cli_article_draft_bad_date_and_url_count(tmp_path):
     base = ["article", "draft", str(src), "--source", "S", "-o", str(tmp_path / "o.json")]
     assert runner.invoke(cli.app, base + ["--url", "https://e.org", "--published-at", "2026-01-05"]).exit_code == 1
     assert runner.invoke(cli.app, base + ["--url", "https://e.org", "--url", "https://f.org", "--published-at", "2026-01-05T00:00:00Z"]).exit_code == 1
+
+
+def test_pattern_hints_are_validated_and_capped():
+    from affairz_tools.ai.base import AiOutputError, check_article_draft
+    import pytest
+
+    base = {"headlineEn": "h", "summaryEn": "s", "contentEn": "c"}
+    ok = check_article_draft({**base, "caType": "SCHEME_OR_POLICY", "likelyFormats": ["MULTIPLE_STATEMENTS", "MULTIPLE_STATEMENTS", "SINGLE_CORRECT", "CHRONOLOGY", "MATCH_FOLLOWING"]})
+    assert ok["caType"] == "SCHEME_OR_POLICY" and ok["likelyFormats"] == ["MULTIPLE_STATEMENTS", "SINGLE_CORRECT", "CHRONOLOGY"]
+    assert "caType" not in check_article_draft({**base, "caType": ""})
+    with pytest.raises(AiOutputError):
+        check_article_draft({**base, "caType": "NEWS"})
+    with pytest.raises(AiOutputError):
+        check_article_draft({**base, "likelyFormats": ["ESSAY"]})

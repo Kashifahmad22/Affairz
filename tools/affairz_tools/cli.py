@@ -1,6 +1,7 @@
 import csv
 from datetime import datetime
 import json
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -10,8 +11,9 @@ from .api_client import AffairzClient, ApiError
 from .config import load_settings
 from .csv_import import ANSWER_KEY_KINDS, CsvImportError, pyq_csv_to_document
 from .hashing import sha256_file
-from .ai.base import AiOutputError, AiProviderError
+from .ai.base import TAG_SUBJECTS, AiOutputError, AiProviderError
 from .ai.registry import get_provider
+from .magazine.split import pdf_text, split_magazine
 from .article.draft import build_article_document, build_article_item, now_iso, read_source_text
 from .config import ConfigError
 from .pdf.ocr import OcrUnavailable, PdfUnreadable, page_count, render_pages_png
@@ -455,6 +457,67 @@ def article_draft(
         typer.echo(f"Wrote {len(items)} items to {out} (placeholder drafts, not AI-written; must be edited before approval)")
     else:
         typer.echo(f"Wrote {len(items)} items to {out} (AI-drafted; review before approval)")
+
+
+magazine_app = typer.Typer(help="Monthly magazine helpers (facts only, own wording; the magazine text never leaves this machine).", no_args_is_help=True, pretty_exceptions_show_locals=False)
+app.add_typer(magazine_app, name="magazine")
+
+
+@magazine_app.command("draft")
+def magazine_draft(
+    pdf: Path = typer.Argument(..., exists=True, dir_okay=False, help="Monthly current-affairs magazine PDF"),
+    source: str = typer.Option(..., "--source", help="Source name as registered in the admin"),
+    url: str = typer.Option(..., "--url", help="Link back to the magazine or its publisher (https)"),
+    published_at: str = typer.Option(..., "--published-at", help="Issue date as ISO date-time with offset, e.g. 2026-01-31T00:00:00Z"),
+    out: Path = typer.Option(..., "-o", "--out", help="Article import document to write; <out>.progress.json lets a stopped run resume"),
+    limit: int = typer.Option(0, "--limit", help="Only draft the first N items (0 = all)"),
+) -> None:
+    """Draft one AI-written, own-wording article per magazine item, with its kind and likely question styles. The magazine text is NOT included in the output."""
+    try:
+        if datetime.fromisoformat(published_at.replace("Z", "+00:00")).tzinfo is None:
+            raise ValueError
+    except ValueError:
+        raise _fail("--published-at must be an ISO date-time with a timezone, e.g. 2026-01-31T00:00:00Z")
+    try:
+        provider = get_provider(load_settings())
+    except (ConfigError, AiProviderError) as error:
+        raise _fail(f"AI configuration error: {error}")
+    if provider is None:
+        raise _fail("Set AI_PROVIDER=gemini: this command writes AI drafts and has no placeholder mode.")
+    try:
+        sections = split_magazine(pdf_text(pdf))
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise _fail(f"Cannot read {pdf}: {error}")
+    if limit:
+        sections = sections[:limit]
+    progress_path = out.with_suffix(".progress.json")
+    done: dict = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path.exists() else {}
+    retrieved, failed = now_iso(), []
+    for index, section in enumerate(sections, 1):
+        if section["number"] in done:
+            continue
+        try:
+            item = build_article_item(f"{section['title']}\n\n{section['text']}", source_name=source, original_url=url, published_at=published_at, retrieved_at=retrieved, content_kind="EXPLAINER", provider=provider, subjects=list(TAG_SUBJECTS))
+        except (ValueError, AiProviderError) as error:  # AiOutputError is a ValueError
+            failed.append((section["number"], str(error)[:120]))
+            typer.echo(f"{index}/{len(sections)} {section['number']} FAILED: {str(error)[:100]}", err=True)
+            continue
+        item.pop("sourceText", None)  # Option A: facts and own wording only; the magazine's text stays local
+        item["magazineSection"] = section["section"]
+        done[section["number"]] = item
+        progress_path.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
+        typer.echo(f"{index}/{len(sections)} {section['number']} {section['title'][:50]}", err=True)
+    items = [{k: v for k, v in item.items() if k != "magazineSection"} for item in done.values()]
+    if not items:
+        raise _fail("No items were drafted.")
+    doc = build_article_document(source, items)
+    errors = validate_document(doc)
+    if errors:
+        for error in errors[:10]:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"Wrote {len(items)} AI-drafted items to {out}; {len(failed)} could not be drafted{': ' + '; '.join(f'{n} ({why})' for n, why in failed[:5]) if failed else ''}. Review before approval.")
 
 
 def _fetch_and_post(run_fn, dry_run: bool) -> None:

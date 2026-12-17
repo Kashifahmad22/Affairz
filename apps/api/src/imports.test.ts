@@ -354,6 +354,17 @@ describe('import format and staging', () => {
     expect((await approve(item.id, { subjectIds: [subjectId], payload: fixed })).status).toBe(200);
   });
 
+  it('stores the kind and likely question styles of an article and rejects unknown ones', async () => {
+    const base = { headlineEn: `Synthetic pattern ${uniq()}`, summaryEn: 's', contentEn: 'c', contentKind: 'EXPLAINER', originalUrl: 'https://example.com/m', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', aiDrafted: true };
+    const bad = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, likelyFormats: ['ESSAY'] }] });
+    expect(bad.status).toBe(400);
+    const [item] = await stage({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, caType: 'SCHEME_OR_POLICY', likelyFormats: ['MULTIPLE_STATEMENTS', 'MATCH_FOLLOWING'] }] });
+    const response = await approve(item.id, { subjectIds: [subjectId] });
+    expect(response.status).toBe(200);
+    const record = await prisma.currentAffair.findUniqueOrThrow({ where: { id: response.body.data.recordId } });
+    expect(record).toMatchObject({ caType: 'SCHEME_OR_POLICY', likelyFormats: ['MULTIPLE_STATEMENTS', 'MATCH_FOLLOWING'] });
+  });
+
   it('approving an article creates a draft linked to its source and keeps sourceText private', async () => {
     const tag = uniq();
     const article = { headlineEn: `Synthetic headline ${tag}`, summaryEn: 's', contentEn: 'c', contentKind: 'EDITORIAL', originalUrl: 'https://example.com/a', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', sourceText: `Synthetic private text ${tag}`, aiDrafted: true };

@@ -192,6 +192,8 @@ model CurrentAffair {
   reviewedById      String?                    @db.Uuid
   reviewedAt        DateTime?
   aiDrafted         Boolean                    @default(false)
+  caType            String?
+  likelyFormats     String[]                   @default([])
   source            Source?                    @relation(fields: [sourceId], references: [id])
   reviewedBy        User?                      @relation("ReviewedArticles", fields: [reviewedById], references: [id])
   judgments         EvalJudgment[]

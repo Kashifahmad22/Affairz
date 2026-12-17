@@ -166,6 +166,8 @@ async function createArticle(tx: Prisma.TransactionClient, context: Extract<Item
       sourceText: item.sourceText,
       contentKind: item.contentKind,
       aiDrafted: item.aiDrafted,
+      caType: item.caType,
+      likelyFormats: item.likelyFormats ?? [],
       status: 'VERIFIED',
       publicationStatus: 'DRAFT',
       reviewedById: reviewerId,

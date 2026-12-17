@@ -6,6 +6,7 @@ from .base import (
     ARTICLE_SYSTEM_PROMPT,
     CA_TYPES,
     CLASSIFY_SYSTEM_PROMPT,
+    PYQ_FORMATS,
     TAG_SUBJECTS,
     QUESTION_SYSTEM_PROMPT,
     AiOutputError,
@@ -29,6 +30,8 @@ ARTICLE_SCHEMA = {
         "headlineEn": _STR, "headlineHi": _STR, "summaryEn": _STR, "summaryHi": _STR,
         "contentEn": _STR, "contentHi": _STR,
         "importantFacts": _STR_LIST, "suggestedSubjects": _STR_LIST, "suggestedTopics": _STR_LIST,
+        "caType": {"type": "string", "enum": list(CA_TYPES)},
+        "likelyFormats": {"type": "array", "items": {"type": "string", "enum": list(PYQ_FORMATS)}},
     },
     "required": ["headlineEn", "summaryEn", "contentEn"],
 }

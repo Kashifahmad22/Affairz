@@ -29,7 +29,7 @@ const taxonomySelect = { subjects: { include: { subject: true } }, topics: { inc
  */
 export const publicNewsSelect = {
   id: true, headlineEn: true, headlineHi: true, summaryEn: true, summaryHi: true, contentEn: true, contentHi: true,
-  importantFacts: true, category: true, contentKind: true, sourceName: true, sourceUrl: true, originalUrl: true, publishedAt: true,
+  importantFacts: true, caType: true, likelyFormats: true, category: true, contentKind: true, sourceName: true, sourceUrl: true, originalUrl: true, publishedAt: true,
   source: { select: { id: true, name: true, kind: true, homepageUrl: true, displayPolicy: true } },
   ...taxonomySelect,
 } as const satisfies Prisma.CurrentAffairSelect;

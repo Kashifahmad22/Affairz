@@ -7,7 +7,8 @@ from typing import Protocol, runtime_checkable
 
 ARTICLE_STRING_FIELDS = ("headlineEn", "headlineHi", "summaryEn", "summaryHi", "contentEn", "contentHi")
 ARTICLE_LIST_FIELDS = ("importantFacts", "suggestedSubjects", "suggestedTopics")
-ARTICLE_FIELDS = ARTICLE_STRING_FIELDS + ARTICLE_LIST_FIELDS
+ARTICLE_PATTERN_FIELDS = ("caType", "likelyFormats")
+ARTICLE_FIELDS = ARTICLE_STRING_FIELDS + ARTICLE_LIST_FIELDS + ARTICLE_PATTERN_FIELDS
 REQUIRED_ARTICLE_FIELDS = ("headlineEn", "summaryEn", "contentEn")
 QUESTION_FIELDS = ("questionNumber", "questionEn", "questionHi", "format", "options", "marks", "wordLimit")
 OPTION_FIELDS = ("label", "textEn", "textHi")
@@ -41,7 +42,11 @@ ARTICLE_SYSTEM_PROMPT = (
     + " Rewrite everything in your own words; never copy sentences from the source. "
     "Fields: headlineEn, summaryEn (2-3 sentences), contentEn (a fuller rewrite), importantFacts "
     "(short facts stated in the source), suggestedSubjects and suggestedTopics (pick only from the "
-    "subject names supplied; empty if none fits). Provide Hindi fields (headlineHi, summaryHi, contentHi) "
+    "subject names supplied; empty if none fits). Also set caType (the kind of current-affairs item this "
+    "is) and likelyFormats (the exam question styles in which UPPCS could frame a question on THIS item, "
+    "at most three, using only facts that the source states: for example MATCH_FOLLOWING only if the source "
+    "lists several items that can be paired, CHRONOLOGY only if it gives dates or an order); both from the "
+    "allowed values, empty if unsure. Provide Hindi fields (headlineHi, summaryHi, contentHi) "
     "only if you can translate faithfully, otherwise leave them empty. If the source is too short or "
     "unclear to summarise, leave summaryEn and contentEn empty."
 )
@@ -143,6 +148,16 @@ def check_article_draft(raw, subjects: list[str] | None = None) -> dict:
         cleaned = [x.strip() for x in value if x.strip()]
         if cleaned:
             out[key] = cleaned
+    ca_type = raw.get("caType") or ""
+    if ca_type:
+        if ca_type not in CA_TYPES:
+            raise AiOutputError(f"article draft caType is not an allowed value: {ca_type!r}")
+        out["caType"] = ca_type
+    formats = raw.get("likelyFormats") or []
+    if not _is_text_list(formats) or any(f not in PYQ_FORMATS for f in formats):
+        raise AiOutputError("article draft likelyFormats must be a list of allowed question formats")
+    if formats:
+        out["likelyFormats"] = list(dict.fromkeys(formats))[:3]
     missing = [k for k in REQUIRED_ARTICLE_FIELDS if k not in out]
     if missing:
         raise AiOutputError(
