@@ -8,7 +8,7 @@ export type Progress = {
   today: string;
   days: { date: string; answered: number; correct: number }[];
   bySubject: (Tally & { subject: string })[];
-  recent: { id: string; at: string; mode: 'PYQ' | 'PRACTICE'; outcome: 'correct' | 'wrong' | 'skipped' | 'unscored'; points: number; counted?: boolean; question: { id: string; text: string; year: number } }[];
+  recent: { id: string; at: string; mode: 'PYQ' | 'PRACTICE'; outcome: 'correct' | 'wrong' | 'skipped' | 'unscored'; points: number; counted?: boolean; question: { id: string; kind?: 'PYQ' | 'CA'; articleId?: string; text: string; year: number } }[];
 };
 
 export const isSignedIn = () => Boolean(localStorage.getItem('affairz_token'));

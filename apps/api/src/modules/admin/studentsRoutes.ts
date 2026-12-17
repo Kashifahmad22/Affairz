@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { auditAttempts } from '../practice/audit';
+import { loadAttemptRows } from '../practice/attemptRows';
 
 const router = Router();
 
@@ -24,10 +25,7 @@ router.get('/students/:id/audit', async (req, res, next) => {
     const id = z.string().uuid().parse(req.params.id);
     const user = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true, createdAt: true } });
     if (!user) return res.status(404).json({ success: false, error: { message: 'Student not found' } });
-    const rows = await prisma.questionAttempt.findMany({
-      where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 20000,
-      select: { id: true, createdAt: true, mode: true, isCorrect: true, selectedOptionId: true, points: true, pyqQuestion: { select: { id: true, questionEn: true, questionNumber: true, subject: { select: { nameEn: true } }, paper: { select: { id: true, paperName: true, year: true, marksPerQuestion: true, negativeMarks: true } } } } },
-    });
+    const rows = await loadAttemptRows(id);
     res.json({ success: true, data: { user, ...auditAttempts(rows) } });
   } catch (error) { next(error); }
 });

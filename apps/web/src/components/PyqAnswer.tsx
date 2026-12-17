@@ -7,7 +7,7 @@ import { formatQuestion, oneLine } from '../lib/questionText';
 import { AnswerKeyNote } from './AnswerKeyNote';
 import { OptionButton } from './OptionButton';
 
-export type AnswerableQuestion = { id: string; questionEn: string; options: { id: string; label: string; textEn: string }[]; paper: { answerKeyKind?: string } };
+export type AnswerableQuestion = { id: string; questionEn: string; options: { id: string; label: string; textEn: string }[]; paper?: { answerKeyKind?: string } };
 export type Mode = 'PYQ' | 'PRACTICE';
 export type Reply = { isCorrect: boolean; outcome: 'correct' | 'wrong' | 'skipped' | 'unscored'; points: number; repeat?: boolean; correctOptionId: string | null; explanationEn?: string | null };
 
@@ -31,12 +31,12 @@ const scoreLine = (reply: Reply, mode: Mode) => {
  * attempt and the explanation appear, and `children` (for example a Next button) follow. PYQ mode scores by the exam's marking,
  * practice mode gives 1 point for a right answer and 0 otherwise. `onSkip` adds a Skip button that records a skip.
  */
-export function PyqAnswer({ question, mode = 'PRACTICE', onAnswered, onSkip, children }: { question: AnswerableQuestion; mode?: Mode; onAnswered?: (reply: Reply) => void; onSkip?: () => void; children?: React.ReactNode }) {
+export function PyqAnswer({ question, mode = 'PRACTICE', submit, onAnswered, onSkip, children }: { question: AnswerableQuestion; mode?: Mode; submit?: (selectedOptionId: string | null) => Promise<Reply>; onAnswered?: (reply: Reply) => void; onSkip?: (reply: Reply) => void; children?: React.ReactNode }) {
   const client = useQueryClient();
   const [picked, setPicked] = useState<string>();
   const done = () => { void client.invalidateQueries({ queryKey: ['progress'] }); void client.invalidateQueries({ queryKey: ['practice-stats'] }); void client.invalidateQueries({ queryKey: ['practice-attempts'] }); };
-  const check = useMutation({ mutationFn: (id: string) => submitAnswer(question.id, id, mode), onMutate: (id) => setPicked(id), onSuccess: (reply) => { done(); onAnswered?.(reply); } });
-  const skip = useMutation({ mutationFn: () => submitAnswer(question.id, null, mode), onSuccess: () => { done(); onSkip?.(); } });
+  const check = useMutation({ mutationFn: (id: string) => (submit ? submit(id) : submitAnswer(question.id, id, mode)), onMutate: (id) => setPicked(id), onSuccess: (reply) => { done(); onAnswered?.(reply); } });
+  const skip = useMutation({ mutationFn: () => (submit ? submit(null) : submitAnswer(question.id, null, mode)), onSuccess: (reply) => { done(); onSkip?.(reply); } });
   const result = check.data;
   const stateOf = (id: string) => {
     if (!result) return picked === id ? 'picked' : 'idle';
@@ -56,7 +56,7 @@ export function PyqAnswer({ question, mode = 'PRACTICE', onAnswered, onSkip, chi
       <p className="font-semibold">{!result.correctOptionId ? 'No answer key is published for this question yet.' : result.isCorrect ? 'Correct.' : `Not quite. The correct answer is ${correctLabel}.`}{score && <span className={`ml-2 rounded-full px-2.5 py-0.5 text-sm ${result.points > 0 ? 'bg-ok/10 text-ok' : result.points < 0 ? 'bg-bad/10 text-bad' : 'bg-paper text-slate-700'}`}>{score}</span>}</p>
       {!isSignedIn() && <p className="text-sm text-slate-600"><Link to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="font-medium text-pen underline">Sign in</Link> or <Link to="/signup" className="font-medium text-pen underline">create an account</Link> to save your score and streak.</p>}
       {result.explanationEn && <p className="whitespace-pre-line text-slate-700">{formatQuestion(result.explanationEn)}</p>}
-      <AnswerKeyNote kind={question.paper.answerKeyKind} />
+      <AnswerKeyNote kind={question.paper?.answerKeyKind} />
     </div>}
     {result && children}
   </div>;

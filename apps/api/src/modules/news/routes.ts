@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
+import { monthRange } from '../../lib/monthRange';
 import { publicNewsSelect, publicPyqSelect, publishedNewsWhere, publishedPyqWhere, withLicensedText } from '../../lib/publicProjections';
 
 const router = Router();
@@ -9,13 +10,6 @@ const publicMapping = {
   select: { relevanceNote: true, relevanceStrength: true, examinationId: true, pyqQuestion: { select: publicPyqSelect } },
 } as const;
 
-/** `month=YYYY-MM` becomes a publishedAt range (UTC); anything else is ignored. */
-const monthRange = (value: unknown) => {
-  const match = typeof value === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value) : null;
-  if (!match) return {};
-  const start = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
-  return { publishedAt: { gte: start, lt: new Date(Date.UTC(Number(match[1]), Number(match[2]), 1)) } };
-};
 router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(Number(req.query.page) || 1, 1);

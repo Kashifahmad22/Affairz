@@ -3,10 +3,14 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { optionalAuth, requireAuth, type AuthRequest } from '../../middleware/auth';
 import { buildProgress } from './progress';
+import { loadAttemptRows } from './attemptRows';
 import { pointsFor, schemeOf, type Mode, type Outcome } from './scoring';
 import { practicePyqSelect, publicPyqSelect, publishedPyqWhere } from '../../lib/publicProjections';
 
+import sessionRoutes from './sessionRoutes';
+
 const router = Router();
+router.use(sessionRoutes);
 const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' }, paper: { stage: 'PRELIMS' } } as const;
 const attempt = z.object({ pyqQuestionId: z.string().uuid(), selectedOptionId: z.string().uuid().nullable(), mode: z.enum(['PYQ', 'PRACTICE']).default('PRACTICE') });
 const uuid = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
@@ -104,7 +108,7 @@ router.get('/stats', requireAuth, async (req: AuthRequest, res, next) => {
 router.get('/progress', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const offset = Math.min(Math.max(Math.round(Number(req.query.tzOffset)), -840), 840);
-    const rows = await prisma.questionAttempt.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: 'desc' }, take: 20000, select: { id: true, createdAt: true, mode: true, isCorrect: true, selectedOptionId: true, points: true, pyqQuestion: { select: { id: true, questionEn: true, subject: { select: { nameEn: true } }, paper: { select: { year: true, marksPerQuestion: true, negativeMarks: true } } } } } });
+    const rows = await loadAttemptRows(req.user!.id);
     res.json({ success: true, data: buildProgress(rows, Number.isFinite(offset) ? offset : 330) });
   } catch (error) { next(error); }
 });

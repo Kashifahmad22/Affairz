@@ -1,7 +1,7 @@
 import type { Mode, Outcome } from './scoring';
 import { exactPointsFor, round, schemeOf } from './scoring';
 
-export type AttemptRow = { id: string; createdAt: Date; mode: Mode; isCorrect: boolean | null; selectedOptionId: string | null; points: number; pyqQuestion: { id: string; questionEn: string; subject: { nameEn: string } | null; paper: { year: number; marksPerQuestion?: number | null; negativeMarks?: number | null } } };
+export type AttemptRow = { id: string; createdAt: Date; mode: Mode; isCorrect: boolean | null; selectedOptionId: string | null; points: number; pyqQuestion: { id: string; questionEn: string; kind?: 'PYQ' | 'CA'; articleId?: string; subject: { nameEn: string } | null; paper: { year: number; marksPerQuestion?: number | null; negativeMarks?: number | null } } };
 
 export const outcomeOf = (row: Pick<AttemptRow, 'isCorrect' | 'selectedOptionId'>): Outcome => (row.selectedOptionId === null ? 'skipped' : row.isCorrect === true ? 'correct' : row.isCorrect === false ? 'wrong' : 'unscored');
 
@@ -64,6 +64,6 @@ export function buildProgress(rows: AttemptRow[], offsetMinutes: number, now: Da
     today,
     days: [...perDay.entries()].filter(([date]) => date >= oldest).sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, ...value })),
     bySubject: [...subjects.entries()].map(([subject, tally]) => ({ subject, ...finish(tally) })).sort((a, b) => b.attempted - a.attempted),
-    recent: [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 10).map((row) => ({ id: row.id, at: row.createdAt, mode: row.mode, outcome: outcomeOf(row), points: counted.has(row.id) ? round(marksOf(row)) : 0, counted: counted.has(row.id), question: { id: row.pyqQuestion.id, text: row.pyqQuestion.questionEn.replace(/\s+/g, ' ').slice(0, 140), year: row.pyqQuestion.paper.year } })),
+    recent: [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 10).map((row) => ({ id: row.id, at: row.createdAt, mode: row.mode, outcome: outcomeOf(row), points: counted.has(row.id) ? round(marksOf(row)) : 0, counted: counted.has(row.id), question: { id: row.pyqQuestion.id, kind: row.pyqQuestion.kind ?? 'PYQ', articleId: row.pyqQuestion.articleId, text: row.pyqQuestion.questionEn.replace(/\s+/g, ' ').slice(0, 140), year: row.pyqQuestion.paper.year } })),
   };
 }

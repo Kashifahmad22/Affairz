@@ -3,10 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../lib/api';
 import { formatLabels, labelFor, typeLabels } from '../lib/patternLabels';
-import { monthLabel, useMonths } from '../lib/months';
+import { monthLabel, useMonths, useSubjects } from '../lib/months';
 
 export type NewsItem = { id: string; headlineEn: string; headlineHi?: string | null; summaryEn: string; publishedAt: string; category?: string | null; caType?: string | null; likelyFormats?: string[]; subjects: { subject: { id?: string; nameEn: string } }[]; _count?: { practiceQuestions: number } };
-type Subject = { id: string; nameEn: string };
 const keys = ['month', 'subjectId', 'caType', 'format', 'search'] as const;
 
 /** Current-affairs list with filters kept in the page address, so a filtered view can be shared or linked to. */
@@ -14,7 +13,7 @@ export function NewsBrowser({ language, limit, showSearch = false }: { language:
   const [params, setParams] = useSearchParams();
   const get = (key: (typeof keys)[number]) => params.get(key) ?? '';
   const set = (key: (typeof keys)[number], value: string) => { const next = new URLSearchParams(params); next.delete('page'); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
-  const subjects = useQuery({ queryKey: ['catalog-subjects'], queryFn: async () => (await apiRequest<Subject[]>('/catalog/subjects')).data, staleTime: 300000 });
+  const subjects = useSubjects();
   const page = Math.max(Number(params.get('page')) || 1, 1);
   const query = useQuery({ queryKey: ['news-browser', params.toString(), limit], placeholderData: (previous) => previous, queryFn: () => { const q = new URLSearchParams({ page: String(page), pageSize: String(limit) }); for (const key of keys) if (get(key)) q.set(key, get(key)); return apiRequest<NewsItem[]>(`/news?${q}`); } });
   const goTo = (next: number) => { const q = new URLSearchParams(params); if (next > 1) q.set('page', String(next)); else q.delete('page'); setParams(q, { replace: true }); window.scrollTo({ top: 0 }); };

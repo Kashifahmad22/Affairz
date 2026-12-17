@@ -10,3 +10,10 @@ export const monthLabel = (value: string) => new Date(`${value}-01T00:00:00Z`).t
 export function useMonths() {
   return useQuery({ queryKey: ['news-months'], queryFn: () => getJson<MonthInfo[]>('/news/months'), staleTime: 300000 });
 }
+
+export type SubjectInfo = { id: string; nameEn: string };
+
+/** Subjects for filter menus. One shared cache entry, always the unwrapped list. */
+export function useSubjects() {
+  return useQuery({ queryKey: ['subjects-list'], queryFn: () => getJson<SubjectInfo[]>('/catalog/subjects'), staleTime: 300000 });
+}

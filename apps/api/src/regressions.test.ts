@@ -206,6 +206,43 @@ describe('phase 0 regressions', () => {
     expect((await request(app).post('/api/v1/admin/news/question-drafts/publish').set(asAdmin()).send({ ids: [] })).status).toBe(400);
   });
 
+  it('builds practice sets from past and current-affairs questions, hides drafts and keys, and scores current-affairs answers once', async () => {
+    const article = await createNews(true, { headlineEn: `Practice sets news ${suffix}` });
+    const make = (text: string, published: boolean) => prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, format: 'SINGLE_CORRECT', questionEn: text, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.', published } });
+    const live = await make(`Live ${suffix}?`, true); const draft = await make(`Draft ${suffix}?`, false);
+    const month = new Date().toISOString().slice(0, 7);
+    const set = async (query: string) => (await request(app).get(`/api/v1/practice/session?${query}`)).body.data as { available: { pyq: number; ca: number }; questions: { kind: string; id: string; options: { id: string }[] }[] };
+    const all = await set(`source=CA&count=50&month=${month}`);
+    expect(all.questions.some((q) => q.id === live.id)).toBe(true);
+    expect(all.questions.some((q) => q.id === draft.id)).toBe(false);
+    expect(JSON.stringify(all)).not.toMatch(/correctLabel|correctOptionId|explanationEn/);
+    expect((await set('source=CA&count=0&month=1999-01')).available.ca).toBe(0);
+    const years = (await request(app).get('/api/v1/practice/years')).body.data as number[];
+    expect(years).toEqual([...years].sort((a, b) => b - a));
+    expect((await set(`source=PYQ&count=5&month=${month}`)).questions.every((q) => q.kind === 'PYQ')).toBe(true);
+    const mixed = await set('source=MIXED&count=6');
+    expect(mixed.questions.length).toBeLessThanOrEqual(6);
+    expect((await set(`source=CA&count=50&month=${month}&exclude=ca:${live.id}`)).questions.some((q) => q.id === live.id)).toBe(false);
+    expect(new Set((await set('source=MIXED&count=20')).questions.map((q) => q.id)).size).toBe((await set('source=MIXED&count=20')).questions.length);
+    // Checking is public and saves nothing; attempts need an account.
+    const check = (label: string | null) => request(app).post('/api/v1/practice/ca-check').send({ questionId: live.id, label });
+    expect((await check('B')).body.data).toMatchObject({ outcome: 'correct', correctOptionId: 'B', points: 1 });
+    expect((await check('Z')).status).toBe(400);
+    expect((await request(app).post('/api/v1/practice/ca-check').send({ questionId: draft.id, label: 'B' })).status).toBe(404);
+    expect((await request(app).post('/api/v1/practice/ca-attempts').send({ questionId: live.id, label: 'B' })).status).toBe(401);
+    const before = (await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data;
+    const attempt = (label: string | null) => request(app).post('/api/v1/practice/ca-attempts').set(asStudent()).send({ questionId: live.id, label });
+    expect((await attempt('A')).body.data).toMatchObject({ outcome: 'wrong', points: 0, repeat: false });
+    expect((await attempt('B')).body.data).toMatchObject({ outcome: 'correct', points: 0, repeat: true });
+    const after = (await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data;
+    // Counted once, by its first answer (wrong): no points, one more wrong answer, and the second try is a repeat.
+    expect(after.practice.attempted - before.practice.attempted).toBe(1);
+    expect(after.practice.wrong - before.practice.wrong).toBe(1);
+    expect(after.practice.points - before.practice.points).toBe(0);
+    expect(after.repeats - before.repeats).toBe(1);
+    expect(after.recent.some((row: { question: { kind: string; articleId: string } }) => row.question.kind === 'CA' && row.question.articleId === article.id)).toBe(true);
+  });
+
   it('serves the next unsolved question for the solve flow and honours the session exclude list', async () => {
     const first = await createQuestion(true);
     const second = await createQuestion(true);

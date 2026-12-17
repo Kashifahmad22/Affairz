@@ -124,6 +124,7 @@ model User {
   bookmarks              UserBookmark[]
   currentAffairBookmarks CurrentAffairBookmark[]
   attempts               QuestionAttempt[]
+  newsAttempts           NewsQuestionAttempt[]
   reviewedArticles       CurrentAffair[]         @relation("ReviewedArticles")
   reviewedQuestions      PYQQuestion[]           @relation("ReviewedQuestions")
   importBatches          ImportBatch[]           @relation("ImportBatches")
@@ -232,6 +233,8 @@ model NewsPracticeQuestion {
   published       Boolean        @default(true)
   createdAt       DateTime       @default(now())
   currentAffair   CurrentAffair  @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+
+  attempts        NewsQuestionAttempt[]
 
   @@index([currentAffairId])
   @@index([published])
@@ -402,6 +405,22 @@ model QuestionAttempt {
 
   @@index([userId, createdAt])
   @@index([userId, pyqQuestionId])
+}
+
+/// A student's answer to an AI-drafted current-affairs practice question. Practice scoring only: 1 point for a right answer.
+model NewsQuestionAttempt {
+  id             String               @id @default(uuid()) @db.Uuid
+  userId         String               @db.Uuid
+  newsQuestionId String               @db.Uuid
+  selectedLabel  String?
+  isCorrect      Boolean?
+  points         Float                @default(0)
+  createdAt      DateTime             @default(now())
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newsQuestion   NewsPracticeQuestion @relation(fields: [newsQuestionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, newsQuestionId])
 }
 
 model Source {
