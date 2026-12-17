@@ -71,3 +71,16 @@ def test_rate_limits_wait_longer(monkeypatch):
     client = type("C", (), {"models": Models([Err(429), TAG])})()
     gemini.GeminiProvider("k", "m", client=client).classify_question({"questionNumber": 1, "questionEn": "q"}, "2020-10-11", [])
     assert waits == [20.0]
+
+
+class ConnectError(Exception):
+    pass
+
+
+def test_dropped_connections_are_retried_with_a_longer_wait(monkeypatch):
+    waits = []
+    monkeypatch.setattr(gemini, "_sleep", waits.append)
+    client = type("C", (), {"models": Models([ConnectError(), ConnectError(), TAG])})()
+    p = gemini.GeminiProvider("k", "m", client=client)
+    assert p.classify_question({"questionNumber": 1, "questionEn": "q"}, "2020-10-11", [])["subject"] == "History"
+    assert client.models.calls == 3 and waits == [10.0, 20.0]

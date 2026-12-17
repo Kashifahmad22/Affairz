@@ -22,6 +22,8 @@ _ATTEMPTS = 5
 _RATE_WAIT = 20.0
 _TRANSIENT = (429, 500, 502, 503, 504)
 _BACKOFF = 2.0
+# Dropped connections and timeouts carry no HTTP code; they are worth retrying like an overloaded server.
+_NETWORK = {"ConnectError", "ConnectTimeout", "ReadTimeout", "ReadError", "WriteError", "RemoteProtocolError", "PoolTimeout", "TimeoutException", "ConnectionError", "ServerDisconnectedError"}
 _sleep = time.sleep
 
 _STR = {"type": "string"}
@@ -96,8 +98,9 @@ class GeminiProvider:
                 break
             except Exception as error:  # SDK raises many types; never echo the message (could carry request details)
                 code = getattr(error, "code", None)
-                if code in _TRANSIENT and attempt < _ATTEMPTS - 1:
-                    _sleep((_RATE_WAIT * (attempt + 1)) if code == 429 else _BACKOFF * (2 ** attempt))  # rate-limited: wait out the minute; overloaded: short backoff
+                dropped = code is None and type(error).__name__ in _NETWORK
+                if (code in _TRANSIENT or dropped) and attempt < _ATTEMPTS - 1:
+                    _sleep((_RATE_WAIT * (attempt + 1)) if code == 429 else _BACKOFF * (2 ** attempt) * (5 if dropped else 1))  # rate-limited: wait out the minute; overloaded: short backoff
                     continue
                 raise AiProviderError(f"Gemini request failed ({type(error).__name__}{f' {code}' if code else ''})") from None
         try:
