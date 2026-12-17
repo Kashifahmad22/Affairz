@@ -66,4 +66,31 @@ router.get('/:id/related-pyqs', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+/**
+ * Past questions that look like this article: tagged as current affairs, with the same kind and subject first, then the same kind, then the same subject.
+ * Matching uses the saved tags only (no AI at request time). Student-safe projection: never the answer key.
+ */
+router.get('/:id/similar-pyqs', async (req, res, next) => {
+  try {
+    const article = await prisma.currentAffair.findFirst({ where: { id: z.string().uuid().parse(req.params.id), ...publishedNewsWhere }, select: { caType: true, subjects: { select: { subjectId: true } } } });
+    if (!article) return res.status(404).json({ success: false, error: { message: 'Current affair not found' } });
+    const subjectIds = article.subjects.map((row) => row.subjectId);
+    const base = { ...publishedPyqWhere, currentAffairsLevel: { gte: 1 } };
+    const tiers = [
+      { reason: 'Same kind and subject', where: article.caType && subjectIds.length ? { ...base, currentAffairsType: article.caType, subjectId: { in: subjectIds } } : null },
+      { reason: 'Same kind of item', where: article.caType ? { ...base, currentAffairsType: article.caType } : null },
+      { reason: 'Same subject', where: subjectIds.length ? { ...base, subjectId: { in: subjectIds } } : null },
+    ];
+    const limit = 6;
+    const picked: { reason: string; question: unknown }[] = [];
+    const seen = new Set<string>();
+    for (const tier of tiers) {
+      if (!tier.where || picked.length >= limit) continue;
+      const rows = await prisma.pYQQuestion.findMany({ where: { ...tier.where, id: { notIn: [...seen] } }, orderBy: [{ paper: { year: 'desc' } }, { questionNumber: 'asc' }], take: limit - picked.length, select: publicPyqSelect });
+      for (const row of rows) { seen.add(row.id); picked.push({ reason: tier.reason, question: row }); }
+    }
+    res.json({ success: true, data: picked });
+  } catch (error) { next(error); }
+});
+
 export default router;

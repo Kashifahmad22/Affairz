@@ -40,4 +40,41 @@ describe('news list filters', () => {
     const scheme = (response.body.data as { headlineEn: string; _count: { practiceQuestions: number } }[]).find((row) => row.headlineEn.startsWith('Scheme item'));
     expect(scheme?._count.practiceQuestions).toBe(1);
   });
+
+describe('similar past questions for an article', () => {
+  const code = `SYN-SIM-${suffix}`;
+  let articleId = '';
+  beforeAll(async () => {
+    const examId = (await prisma.examination.findUniqueOrThrow({ where: { code: 'UPPCS' } })).id;
+    const paper = await prisma.pYQPaper.create({ data: { examinationId: examId, year: 2093, paperName: `Synthetic ${suffix}`, stage: 'PRELIMS', paperCode: code } });
+    const question = (n: number, extra: Record<string, unknown>) => prisma.pYQQuestion.create({ data: { paperId: paper.id, questionNumber: n, questionEn: `Synthetic similar ${n} ${suffix}`, verificationStatus: 'VERIFIED', publicationStatus: 'PUBLISHED', ...extra } });
+    await question(1, { currentAffairsLevel: 2, currentAffairsType: 'SCHEME_OR_POLICY', subjectId });
+    await question(2, { currentAffairsLevel: 2, currentAffairsType: 'SCHEME_OR_POLICY', subjectId: otherSubjectId });
+    await question(3, { currentAffairsLevel: 1, currentAffairsType: 'SPORTS', subjectId });
+    await question(4, { currentAffairsLevel: 0, currentAffairsType: null, subjectId });
+    await question(5, { currentAffairsLevel: 2, currentAffairsType: 'SCHEME_OR_POLICY', subjectId, publicationStatus: 'DRAFT' });
+    articleId = (await article('Similar source', { caType: 'SCHEME_OR_POLICY', subjects: { create: [{ subjectId }] } })).id;
+  });
+  afterAll(async () => {
+    await prisma.pYQQuestion.deleteMany({ where: { paper: { paperCode: code } } });
+    await prisma.pYQPaper.deleteMany({ where: { paperCode: code } });
+  });
+
+  it('ranks same kind and subject first, then kind, then subject, skipping static, draft and unpublished questions, and hides the key', async () => {
+    const response = await request(app).get(`/api/v1/news/${articleId}/similar-pyqs`);
+    expect(response.status).toBe(200);
+    const mine = (response.body.data as { reason: string; question: { questionEn: string } }[]).filter((row) => row.question.questionEn.includes(suffix));
+    expect(mine.map((row) => [row.question.questionEn.replace(` ${suffix}`, ''), row.reason])).toEqual([
+      ['Synthetic similar 1', 'Same kind and subject'],
+      ['Synthetic similar 2', 'Same kind of item'],
+      ['Synthetic similar 3', 'Same subject'],
+    ]);
+    expect(JSON.stringify(response.body)).not.toContain('correctOptionId');
+  });
+
+  it('answers 404 for an unpublished article', async () => {
+    const draft = await article('Draft similar', { publicationStatus: 'DRAFT' });
+    expect((await request(app).get(`/api/v1/news/${draft.id}/similar-pyqs`)).status).toBe(404);
+  });
+});
 });
