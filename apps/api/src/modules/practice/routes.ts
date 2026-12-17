@@ -1,12 +1,29 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
-import { requireAuth, type AuthRequest } from '../../middleware/auth';
+import { optionalAuth, requireAuth, type AuthRequest } from '../../middleware/auth';
+import { buildProgress } from './progress';
+import { pointsFor, schemeOf, type Mode, type Outcome } from './scoring';
 import { practicePyqSelect, publicPyqSelect, publishedPyqWhere } from '../../lib/publicProjections';
 
 const router = Router();
 const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' }, paper: { stage: 'PRELIMS' } } as const;
-const attempt = z.object({ pyqQuestionId: z.string().uuid(), selectedOptionId: z.string().uuid().nullable() });
+const attempt = z.object({ pyqQuestionId: z.string().uuid(), selectedOptionId: z.string().uuid().nullable(), mode: z.enum(['PYQ', 'PRACTICE']).default('PRACTICE') });
+const uuid = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
+
+/** Judges an answer against the key. No key means the answer cannot be judged and never scores. A null selection is a skip. */
+function judge(question: { correctOptionId: string | null; options: { id: string }[] }, selectedOptionId: string | null): Outcome {
+  if (selectedOptionId === null) return 'skipped';
+  if (!question.options.some((option) => option.id === selectedOptionId)) throw new HttpError(400, 'Selected option does not belong to this question');
+  if (!question.correctOptionId) return 'unscored';
+  return selectedOptionId === question.correctOptionId ? 'correct' : 'wrong';
+}
+class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+const reply = (outcome: Outcome, mode: Mode, scheme: ReturnType<typeof schemeOf>, question: { correctOptionId: string | null; explanationEn: string | null; explanationHi: string | null }) => ({
+  isCorrect: outcome === 'correct', outcome, mode, points: pointsFor(mode, outcome, scheme), correctOptionId: question.correctOptionId, explanationEn: question.explanationEn, explanationHi: question.explanationHi,
+  scheme: scheme && mode === 'PYQ' ? { marksPerQuestion: scheme.marksPerQuestion, negativeMarks: scheme.negativeMarks } : null,
+});
+const withPaper = { options: { select: { id: true } }, paper: { select: { marksPerQuestion: true, negativeMarks: true } } } as const;
 
 router.get('/questions', async (req, res, next) => {
   try {
@@ -24,27 +41,41 @@ router.get('/questions', async (req, res, next) => {
 router.post('/check', async (req, res, next) => {
   try {
     const input = attempt.parse(req.body);
-    const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...practiceWhere }, include: { options: { select: { id: true } } } });
+    const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...practiceWhere }, include: withPaper });
     if (!question) return res.status(404).json({ success: false, error: { message: 'Practice question not found' } });
-    if (input.selectedOptionId && !question.options.some((option) => option.id === input.selectedOptionId)) {
-      return res.status(400).json({ success: false, error: { message: 'Selected option does not belong to this question' } });
-    }
-    const isCorrect = Boolean(input.selectedOptionId && question.correctOptionId && input.selectedOptionId === question.correctOptionId);
-    res.json({ success: true, data: { isCorrect, correctOptionId: question.correctOptionId, explanationEn: question.explanationEn, explanationHi: question.explanationHi } });
-  } catch (error) { next(error); }
+    res.json({ success: true, data: reply(judge(question, input.selectedOptionId), input.mode, schemeOf(question.paper), question) });
+  } catch (error) { if (error instanceof HttpError) return res.status(error.status).json({ success: false, error: { message: error.message } }); next(error); }
 });
 
+/** Saves and scores one attempt. A null selection is a skip: it is saved, scores nothing and costs nothing. */
 router.post('/attempts', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const input = attempt.parse(req.body);
-    const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...practiceWhere }, include: { options: { select: { id: true } } } });
+    const question = await prisma.pYQQuestion.findFirst({ where: { id: input.pyqQuestionId, ...practiceWhere }, include: withPaper });
     if (!question) return res.status(404).json({ success: false, error: { message: 'Practice question not found' } });
-    if (input.selectedOptionId && !question.options.some((option) => option.id === input.selectedOptionId)) {
-      return res.status(400).json({ success: false, error: { message: 'Selected option does not belong to this question' } });
-    }
-    const isCorrect = Boolean(input.selectedOptionId && question.correctOptionId && input.selectedOptionId === question.correctOptionId);
-    const saved = await prisma.questionAttempt.create({ data: { userId: req.user!.id, pyqQuestionId: question.id, selectedOptionId: input.selectedOptionId, isCorrect } });
-    res.status(201).json({ success: true, data: { attempt: saved, isCorrect, correctOptionId: question.correctOptionId, explanationEn: question.explanationEn, explanationHi: question.explanationHi } });
+    const outcome = judge(question, input.selectedOptionId);
+    const data = reply(outcome, input.mode, schemeOf(question.paper), question);
+    const saved = await prisma.questionAttempt.create({ data: { userId: req.user!.id, pyqQuestionId: question.id, selectedOptionId: input.selectedOptionId, isCorrect: outcome === 'correct' ? true : outcome === 'wrong' ? false : null, mode: input.mode, points: data.points } });
+    res.status(201).json({ success: true, data: { attempt: saved, ...data } });
+  } catch (error) { if (error instanceof HttpError) return res.status(error.status).json({ success: false, error: { message: error.message } }); next(error); }
+});
+
+/** The next question for the "solve" flow: filters as on the PYQ list, skipping what the student already attempted in PYQ mode and what they saw this session. */
+router.get('/next', optionalAuth, async (req: AuthRequest, res, next) => {
+  try {
+    const year = Number(req.query.year);
+    const caType = typeof req.query.caType === 'string' && /^[A-Z_]{2,40}$/.test(req.query.caType) ? req.query.caType : undefined;
+    const format = (['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY'] as const).find((value) => value === req.query.format);
+    const currentAffairs = req.query.currentAffairs === 'true' ? { currentAffairsLevel: { gte: 1 } } : req.query.currentAffairs === 'false' ? { currentAffairsLevel: 0 } : {};
+    const seen = (typeof req.query.exclude === 'string' ? req.query.exclude.split(',') : []).map(uuid).filter((id): id is string => Boolean(id)).slice(0, 300);
+    const done = req.user ? (await prisma.questionAttempt.findMany({ where: { userId: req.user.id, mode: 'PYQ' }, select: { pyqQuestionId: true }, distinct: ['pyqQuestionId'], take: 5000 })).map((row) => row.pyqQuestionId) : [];
+    const where = { ...practiceWhere, paper: { stage: 'PRELIMS' as const, ...(Number.isInteger(year) && year > 1900 ? { year } : {}) }, ...(format ? { format } : {}), ...(uuid(req.query.subjectId) ? { subjectId: uuid(req.query.subjectId) } : {}), ...(caType ? { currentAffairsType: caType } : {}), ...currentAffairs, id: { notIn: [...seen, ...done] } };
+    const [question, remaining] = await Promise.all([
+      prisma.pYQQuestion.findFirst({ where, orderBy: [{ paper: { year: 'desc' } }, { questionNumber: 'asc' }, { id: 'asc' }], select: { ...practicePyqSelect, paper: { select: { ...practicePyqSelect.paper.select, marksPerQuestion: true, negativeMarks: true } } } }),
+      prisma.pYQQuestion.count({ where }),
+    ]);
+    const { paper, ...rest } = (question ?? {}) as { paper?: { marksPerQuestion: number | null; negativeMarks: number | null } & Record<string, unknown> };
+    res.json({ success: true, data: question ? { question: { ...rest, paper }, scheme: schemeOf(paper!), remaining } : { question: null, scheme: null, remaining: 0 } });
   } catch (error) { next(error); }
 });
 
@@ -62,6 +93,15 @@ router.get('/stats', requireAuth, async (req: AuthRequest, res, next) => {
       prisma.questionAttempt.count({ where: { userId: req.user!.id, isCorrect: true } }),
     ]);
     res.json({ success: true, data: { total, correct, accuracy: total ? Math.round((correct / total) * 100) : 0 } });
+  } catch (error) { next(error); }
+});
+
+/** Everything the profile dashboard shows: totals, marks by mode, streak, one entry per active day, subject breakdown and recent answers. */
+router.get('/progress', requireAuth, async (req: AuthRequest, res, next) => {
+  try {
+    const offset = Math.min(Math.max(Math.round(Number(req.query.tzOffset)), -840), 840);
+    const rows = await prisma.questionAttempt.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: 'desc' }, take: 20000, select: { id: true, createdAt: true, mode: true, isCorrect: true, selectedOptionId: true, points: true, pyqQuestion: { select: { id: true, questionEn: true, subject: { select: { nameEn: true } }, paper: { select: { year: true } } } } } });
+    res.json({ success: true, data: buildProgress(rows, Number.isFinite(offset) ? offset : 330) });
   } catch (error) { next(error); }
 });
 

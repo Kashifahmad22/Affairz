@@ -38,3 +38,18 @@ export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction
   if (req.user?.role !== 'ADMIN') return res.status(403).json({ success: false, error: { message: 'Administrator access required' } });
   next();
 }
+
+/** Like requireAuth, but a missing or invalid token just means "not signed in" instead of an error. */
+export async function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
+  if (!token) return next();
+  try {
+    const payload = jwt.verify(token, env.JWT_SECRET) as { id?: unknown };
+    if (typeof payload.id === 'string') {
+      const user = await prisma.user.findUnique({ where: { id: payload.id }, select: { id: true, role: true } });
+      if (user) req.user = user;
+    }
+  } catch { /* not signed in */ }
+  next();
+}

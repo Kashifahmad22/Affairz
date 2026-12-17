@@ -77,6 +77,11 @@ enum ExtractionMethod {
   AI
 }
 
+enum AttemptMode {
+  PYQ
+  PRACTICE
+}
+
 enum AnswerKeyKind {
   PROVISIONAL
   FINAL
@@ -273,6 +278,9 @@ model PYQPaper {
   officialUrl         String?
   answerKeyKind       AnswerKeyKind      @default(NONE)
   answerKeyFileSha256 String?
+  marksPerQuestion    Float?
+  negativeMarks       Float?
+  markingNote         String?
   source              Source?            @relation(fields: [sourceId], references: [id])
   examination         Examination        @relation(fields: [examinationId], references: [id])
   questions           PYQQuestion[]
@@ -383,11 +391,14 @@ model QuestionAttempt {
   pyqQuestionId    String      @db.Uuid
   selectedOptionId String?     @db.Uuid
   isCorrect        Boolean?
+  mode             AttemptMode @default(PRACTICE)
+  points           Float       @default(0)
   createdAt        DateTime    @default(now())
   user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   pyqQuestion      PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([userId, pyqQuestionId])
 }
 
 model Source {

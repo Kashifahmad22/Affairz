@@ -1,3 +1,4 @@
+import { defaultScheme } from '../practice/scoring';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
@@ -106,7 +107,7 @@ async function createQuestion(tx: Prisma.TransactionClient, context: Extract<Ite
   const paperRow = await tx.pYQPaper.upsert({
     where: { examinationId_year_paperName: { examinationId: examination.id, year: paper.year, paperName } },
     update: paperFields,
-    create: { examinationId: examination.id, year: paper.year, paperName, ...paperFields },
+    create: { examinationId: examination.id, year: paper.year, paperName, ...paperFields, ...defaultScheme(examination.code, paper.stage ?? 'PRELIMS') },
   });
   const question = await tx.pYQQuestion.create({
     data: {
