@@ -34,6 +34,36 @@ router.get('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+const uuidParam = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
+
+/** Study material for flashcards and notes: published articles with their summary and key facts. Student-safe projection only. */
+router.get('/study', async (req, res, next) => {
+  try {
+    const subjectId = uuidParam(req.query.subjectId);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 60, 1), 100);
+    const items = await prisma.currentAffair.findMany({
+      where: { ...publishedNewsWhere, ...(subjectId ? { subjects: { some: { subjectId } } } : {}) },
+      orderBy: [{ publishedAt: 'desc' }, { headlineEn: 'asc' }], take: limit,
+      select: { id: true, headlineEn: true, summaryEn: true, importantFacts: true, caType: true, publishedAt: true, sourceName: true, subjects: { select: { subject: { select: { id: true, nameEn: true } } } } },
+    });
+    res.json({ success: true, data: items });
+  } catch (error) { next(error); }
+});
+
+/** A shuffled quiz from AI-drafted practice questions on published articles. Answers are never included; check each with /practice/:id/check. */
+router.get('/quiz', async (req, res, next) => {
+  try {
+    const subjectId = uuidParam(req.query.subjectId);
+    const count = Math.min(Math.max(Number(req.query.count) || 10, 1), 30);
+    const rows = await prisma.newsPracticeQuestion.findMany({
+      where: { currentAffair: { ...publishedNewsWhere, ...(subjectId ? { subjects: { some: { subjectId } } } : {}) } },
+      take: 300, select: { id: true, format: true, questionEn: true, options: true, currentAffair: { select: { id: true, headlineEn: true } } },
+    });
+    for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j]!, rows[i]!]; }
+    res.json({ success: true, data: rows.slice(0, count) });
+  } catch (error) { next(error); }
+});
+
 router.get('/:id', async (req, res, next) => {
   try {
     const item = await prisma.currentAffair.findFirst({
