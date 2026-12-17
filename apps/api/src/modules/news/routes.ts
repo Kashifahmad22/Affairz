@@ -34,6 +34,13 @@ router.get('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+/** `month=YYYY-MM` becomes a publishedAt range (UTC); anything else is ignored. */
+const monthRange = (value: unknown) => {
+  const match = typeof value === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value) : null;
+  if (!match) return {};
+  const start = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
+  return { publishedAt: { gte: start, lt: new Date(Date.UTC(Number(match[1]), Number(match[2]), 1)) } };
+};
 const uuidParam = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
 
 /** Study material for flashcards and notes: published articles with their summary and key facts. Student-safe projection only. */
@@ -42,7 +49,7 @@ router.get('/study', async (req, res, next) => {
     const subjectId = uuidParam(req.query.subjectId);
     const limit = Math.min(Math.max(Number(req.query.limit) || 60, 1), 100);
     const items = await prisma.currentAffair.findMany({
-      where: { ...publishedNewsWhere, ...(subjectId ? { subjects: { some: { subjectId } } } : {}) },
+      where: { ...publishedNewsWhere, ...monthRange(req.query.month), ...(subjectId ? { subjects: { some: { subjectId } } } : {}) },
       orderBy: [{ publishedAt: 'desc' }, { headlineEn: 'asc' }], take: limit,
       select: { id: true, headlineEn: true, summaryEn: true, importantFacts: true, caType: true, publishedAt: true, sourceName: true, subjects: { select: { subject: { select: { id: true, nameEn: true } } } } },
     });
@@ -56,7 +63,7 @@ router.get('/quiz', async (req, res, next) => {
     const subjectId = uuidParam(req.query.subjectId);
     const count = Math.min(Math.max(Number(req.query.count) || 10, 1), 30);
     const rows = await prisma.newsPracticeQuestion.findMany({
-      where: { currentAffair: { ...publishedNewsWhere, ...(subjectId ? { subjects: { some: { subjectId } } } : {}) } },
+      where: { currentAffair: { ...publishedNewsWhere, ...monthRange(req.query.month), ...(subjectId ? { subjects: { some: { subjectId } } } : {}) } },
       take: 300, select: { id: true, format: true, questionEn: true, options: true, currentAffair: { select: { id: true, headlineEn: true } } },
     });
     for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j]!, rows[i]!]; }

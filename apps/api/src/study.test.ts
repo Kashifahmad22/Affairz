@@ -36,6 +36,13 @@ describe('study material (flashcards, notes, quiz)', () => {
     expect(JSON.stringify(response.body)).not.toMatch(/correctLabel|explanationEn|because/);
   });
 
+  it('filters by month of publication and ignores a malformed month', async () => {
+    expect((await request(app).get(`/api/v1/news/study?subjectId=${subjectId}&month=2092-05`)).body.data).toHaveLength(1);
+    expect((await request(app).get(`/api/v1/news/study?subjectId=${subjectId}&month=2092-06`)).body.data).toHaveLength(0);
+    expect((await request(app).get(`/api/v1/news/quiz?subjectId=${subjectId}&month=2092-06`)).body.data).toHaveLength(0);
+    expect((await request(app).get(`/api/v1/news/study?subjectId=${subjectId}&month=junk`)).body.data).toHaveLength(1);
+  });
+
   it('ignores a malformed subject filter', async () => {
     expect((await request(app).get('/api/v1/news/study?subjectId=nope')).status).toBe(200);
     expect((await request(app).get('/api/v1/news/quiz?subjectId=nope&count=abc')).status).toBe(200);

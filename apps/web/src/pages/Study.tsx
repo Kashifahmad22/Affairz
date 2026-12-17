@@ -9,12 +9,15 @@ type QuizQuestion = { id: string; questionEn: string; options: { label: string; 
 const tabs = [['flashcards', 'Flashcards'], ['quiz', 'Quiz'], ['notes', 'Notes']] as const;
 const select = 'rounded-full border border-slate-200 bg-white px-4 py-2 text-sm';
 
-function useArticles(subjectId: string) {
-  return useQuery({ queryKey: ['study', subjectId], queryFn: () => getJson<StudyArticle[]>(`/news/study${subjectId ? `?subjectId=${subjectId}` : ''}`) });
+const filterQuery = (subjectId: string, month: string) => [subjectId && `subjectId=${subjectId}`, month && `month=${month}`].filter(Boolean).join('&');
+const recentMonths = () => Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); return { value: d.toISOString().slice(0, 7), label: d.toLocaleString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }) }; });
+
+function useArticles(subjectId: string, month: string) {
+  return useQuery({ queryKey: ['study', subjectId, month], queryFn: () => getJson<StudyArticle[]>(`/news/study?limit=100&${filterQuery(subjectId, month)}`) });
 }
 
-function Flashcards({ subjectId }: { subjectId: string }) {
-  const query = useArticles(subjectId);
+function Flashcards({ subjectId, month }: { subjectId: string; month: string }) {
+  const query = useArticles(subjectId, month);
   const [marks, setMarks] = useState(loadMarks);
   const [hideKnown, setHideKnown] = useState(false);
   const [index, setIndex] = useState(0);
@@ -22,7 +25,7 @@ function Flashcards({ subjectId }: { subjectId: string }) {
   const cards = useMemo(() => buildCards(query.data ?? []), [query.data]);
   const [deck, setDeck] = useState<typeof cards>([]);
   const [deckKey, setDeckKey] = useState('');
-  const key = `${subjectId}|${hideKnown}|${cards.length}`;
+  const key = `${subjectId}|${month}|${hideKnown}|${cards.length}`;
   if (key !== deckKey && cards.length >= 0 && query.data) { setDeckKey(key); setDeck(orderDeck(cards, marks, hideKnown)); setIndex(0); setFlipped(false); }
   const known = cards.filter((card) => marks[card.id] === 'known').length;
   const mark = (value: Mark) => {
@@ -43,12 +46,12 @@ function Flashcards({ subjectId }: { subjectId: string }) {
   </div>;
 }
 
-function Quiz({ subjectId }: { subjectId: string }) {
+function Quiz({ subjectId, month }: { subjectId: string; month: string }) {
   const [round, setRound] = useState(0);
   const [position, setPosition] = useState(0);
   const [picked, setPicked] = useState<string>();
   const [score, setScore] = useState(0);
-  const query = useQuery({ queryKey: ['quiz', subjectId, round], staleTime: Infinity, gcTime: 0, queryFn: () => getJson<QuizQuestion[]>(`/news/quiz?count=10${subjectId ? `&subjectId=${subjectId}` : ''}`) });
+  const query = useQuery({ queryKey: ['quiz', subjectId, month, round], staleTime: Infinity, gcTime: 0, queryFn: () => getJson<QuizQuestion[]>(`/news/quiz?count=10&${filterQuery(subjectId, month)}`) });
   const question = query.data?.[position];
   const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question!.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((r) => r.data), onMutate: setPicked, onSuccess: (r) => { if (r.correct) setScore((s) => s + 1); } });
   const restart = () => { setRound((r) => r + 1); setPosition(0); setScore(0); setPicked(undefined); check.reset(); };
@@ -67,8 +70,8 @@ function Quiz({ subjectId }: { subjectId: string }) {
   </div>;
 }
 
-function Notes({ subjectId }: { subjectId: string }) {
-  const query = useArticles(subjectId);
+function Notes({ subjectId, month }: { subjectId: string; month: string }) {
+  const query = useArticles(subjectId, month);
   if (query.isLoading) return <p>Loading…</p>;
   if (query.isError) return <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load notes. Please try again.</p>;
   const groups = groupBySubject(query.data ?? []);
@@ -82,6 +85,7 @@ export function Study() {
   const [params, setParams] = useSearchParams();
   const tab = tabs.find(([key]) => key === params.get('tab'))?.[0] ?? 'flashcards';
   const subjectId = params.get('subjectId') ?? '';
+  const month = /^\d{4}-\d{2}$/.test(params.get('month') ?? '') ? params.get('month')! : '';
   const subjects = useQuery({ queryKey: ['catalog-subjects'], queryFn: () => getJson<Subject[]>('/catalog/subjects'), staleTime: 300000 });
   const set = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
   return <section className="space-y-6">
@@ -89,7 +93,8 @@ export function Study() {
     <div className="flex flex-wrap items-center gap-3">
       <div role="tablist" className="flex rounded-full bg-white p-1">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`rounded-full px-4 py-2 text-sm ${tab === key ? 'bg-sage text-white' : 'text-slate-600'}`}>{label}</button>)}</div>
       <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>
+      <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{recentMonths().map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
     </div>
-    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} /> : <Notes subjectId={subjectId} />}
+    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : <Notes subjectId={subjectId} month={month} />}
   </section>;
 }
