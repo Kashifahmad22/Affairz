@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { contentHash } from './contentHash';
 import { articleItemSchema, pyqItemSchema, stageFormatError, type ArticleItem, type PyqItem } from './format';
+import { suggestSubject, type Suggestion } from '../catalog/subjectSuggest';
 import { CONTEXT_KEY, ImportError, type ItemContext } from './stage';
 
 export interface ApproveInput {
@@ -176,7 +177,32 @@ async function createArticle(tx: Prisma.TransactionClient, context: Extract<Item
   return article.id;
 }
 
-export const approveBatchInputSchema = z.object({ subjectId: uuid, topicId: uuid.optional() });
+export const approveBatchInputSchema = z.object({ subjectId: uuid.optional(), topicId: uuid.optional(), useSuggestions: z.boolean().optional() })
+  .refine((input) => Boolean(input.subjectId) !== Boolean(input.useSuggestions), { message: 'Give either subjectId or useSuggestions, not both and not neither' });
+
+export interface ItemSuggestion extends Suggestion { subjectId: string }
+
+/** Text a reviewer would read: the question and its English options. */
+function itemTexts(payload: Record<string, unknown>): string[] {
+  const options = (payload.options as { textEn?: string }[] | undefined) ?? [];
+  return [String(payload.questionEn ?? ''), ...options.map((option) => option.textEn ?? '')];
+}
+
+/** Keyword suggestions for the pending items of a batch, keyed by item id. Items with no clear suggestion, or whose suggested subject is not in the catalog, are left out. */
+export async function suggestionsForBatch(batchId: string): Promise<Record<string, ItemSuggestion>> {
+  if (!(await prisma.importBatch.findUnique({ where: { id: batchId }, select: { id: true } }))) throw new ImportError('Import batch not found', 404);
+  const subjects = await prisma.subject.findMany({ select: { id: true, nameEn: true }, orderBy: { createdAt: 'asc' } });
+  const idByName = new Map<string, string>();
+  for (const subject of subjects) if (!idByName.has(subject.nameEn)) idByName.set(subject.nameEn, subject.id);
+  const pending = await prisma.importItem.findMany({ where: { batchId, status: 'PENDING' }, orderBy: { position: 'asc' } });
+  const result: Record<string, ItemSuggestion> = {};
+  for (const item of pending) {
+    const suggestion = suggestSubject(itemTexts(item.payload as Record<string, unknown>));
+    const subjectId = suggestion && idByName.get(suggestion.subjectName);
+    if (suggestion && subjectId) result[item.id] = { ...suggestion, subjectId };
+  }
+  return result;
+}
 export interface BatchSkip { itemId: string; questionNumber: number | null; reason: string }
 
 /** Why an item should not be approved in bulk (it needs a person's eye), or null when it is clean. */
@@ -195,9 +221,10 @@ function bulkSkipReason(item: { payload: unknown; duplicateOfQuestionId: string 
  * Approves every clean pending item of a batch as a draft (never published), one transaction per item, so a bad item cannot block the rest.
  * Items that are flagged, possible duplicates, lack an answer on a keyed paper, or fail the normal approval checks stay pending with a reason.
  */
-export async function approveBatch(batchId: string, reviewerId: string, input: { subjectId: string; topicId?: string }): Promise<{ approved: number; skipped: BatchSkip[]; pendingLeft: number }> {
+export async function approveBatch(batchId: string, reviewerId: string, input: { subjectId?: string; topicId?: string; useSuggestions?: boolean }): Promise<{ approved: number; skipped: BatchSkip[]; pendingLeft: number }> {
   const batch = await prisma.importBatch.findUnique({ where: { id: batchId } });
   if (!batch) throw new ImportError('Import batch not found', 404);
+  const suggestions = input.useSuggestions ? await suggestionsForBatch(batchId) : {};
   const pending = await prisma.importItem.findMany({ where: { batchId, status: 'PENDING' }, orderBy: { position: 'asc' } });
   let approved = 0;
   const skipped: BatchSkip[] = [];
@@ -205,8 +232,11 @@ export async function approveBatch(batchId: string, reviewerId: string, input: {
     const questionNumber = ((item.payload as Record<string, unknown>).questionNumber as number | undefined) ?? null;
     const reason = bulkSkipReason(item);
     if (reason) { skipped.push({ itemId: item.id, questionNumber, reason }); continue; }
+    const suggestion = suggestions[item.id];
+    const subjectId = input.useSuggestions ? (suggestion?.confident ? suggestion.subjectId : undefined) : input.subjectId;
+    if (!subjectId) { skipped.push({ itemId: item.id, questionNumber, reason: suggestion ? `Subject suggestion (${suggestion.subjectName}) is not confident enough; pick the subject yourself` : 'No clear subject suggestion; pick the subject yourself' }); continue; }
     try {
-      await approveItem(item.id, reviewerId, { subjectId: input.subjectId, topicId: input.topicId });
+      await approveItem(item.id, reviewerId, { subjectId, topicId: input.topicId });
       approved += 1;
     } catch (error) {
       if (error instanceof ImportError) skipped.push({ itemId: item.id, questionNumber, reason: error.message });

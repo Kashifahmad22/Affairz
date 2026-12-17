@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AuthRequest } from '../../middleware/auth';
 import { prisma } from '../../lib/prisma';
-import { approveBatch, approveBatchInputSchema, approveInputSchema, approveItem, rejectInputSchema, rejectItem } from './approve';
+import { approveBatch, approveBatchInputSchema, approveInputSchema, approveItem, rejectInputSchema, rejectItem, suggestionsForBatch } from './approve';
 import { importDocumentSchema } from './format';
 import { ImportError, stageImport } from './stage';
 
@@ -42,6 +42,15 @@ router.get('/:batchId/items', async (req, res, next) => {
 });
 
 const itemId = z.string().uuid();
+
+router.get('/:batchId/suggestions', async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await suggestionsForBatch(batchId.parse(req.params.batchId)) });
+  } catch (error) {
+    if (error instanceof ImportError) return res.status(error.statusCode).json({ success: false, error: { message: error.message } });
+    next(error);
+  }
+});
 
 router.post('/:batchId/approve-all', async (req, res, next) => {
   try {

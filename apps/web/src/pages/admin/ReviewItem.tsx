@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ApiError, apiRequest } from '../../lib/api';
 
 export type Subject = { id: string; nameEn: string; topics: { id: string; nameEn: string }[] };
+export type SubjectSuggestion = { subjectId: string; subjectName: string; confident: boolean };
 export type Examination = { id: string; code: string; name: string };
 export type ImportItemRow = { id: string; position: number; payload: Record<string, any>; status: 'PENDING' | 'APPROVED' | 'REJECTED'; duplicateOfQuestionId?: string | null; reviewNote?: string | null; createdRecordId?: string | null };
 type Draft = Record<string, any>;
@@ -26,11 +27,11 @@ function initialDraft(payload: Draft): Draft {
   return { ...rest, options: rest.options ?? [], structuredText: rest.structuredData === undefined ? '' : JSON.stringify(rest.structuredData, null, 2), importantFactsText: lines(rest.importantFacts) };
 }
 
-export function ReviewItem({ item, subjects, exams, onChanged }: { item: ImportItemRow; subjects: Subject[]; exams: Examination[]; onChanged: () => void }) {
+export function ReviewItem({ item, subjects, exams, suggestion, onChanged }: { item: ImportItemRow; subjects: Subject[]; exams: Examination[]; suggestion?: SubjectSuggestion; onChanged: () => void }) {
   const context = item.payload._context as { kind: 'PYQ' | 'ARTICLE'; paper?: Record<string, any>; file?: { name: string }; sourceName?: string } | undefined;
   const kind = context?.kind ?? (item.payload.headlineEn !== undefined ? 'ARTICLE' : 'PYQ');
   const [draft, setDraft] = React.useState<Draft>(() => initialDraft(item.payload));
-  const [subjectIds, setSubjectIds] = React.useState<string[]>([]); const [topicIds, setTopicIds] = React.useState<string[]>([]); const [examinationIds, setExaminationIds] = React.useState<string[]>([]);
+  const [subjectIds, setSubjectIds] = React.useState<string[]>(() => (suggestion ? [suggestion.subjectId] : [])); const [topicIds, setTopicIds] = React.useState<string[]>([]); const [examinationIds, setExaminationIds] = React.useState<string[]>([]);
   const [error, setError] = React.useState(''); const [rejecting, setRejecting] = React.useState(false); const [note, setNote] = React.useState('');
   const pending = item.status === 'PENDING'; const set = (key: string, value: unknown) => setDraft((current) => ({ ...current, [key]: value }));
   const text = (key: string, label: string, area = false) => <label className="block text-xs text-slate-500">{label}{area ? <textarea aria-label={label} disabled={!pending} rows={3} value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} className={input} /> : <input aria-label={label} disabled={!pending} value={draft[key] ?? ''} onChange={(e) => set(key, e.target.value)} className={input} />}</label>;
@@ -60,7 +61,7 @@ export function ReviewItem({ item, subjects, exams, onChanged }: { item: ImportI
       {text('answerLabel', 'Answer label')}{text('marks', 'Marks')}{text('wordLimit', 'Word limit')}
       <div className="space-y-1 md:col-span-2"><p className="text-xs text-slate-500">Options</p>{(draft.options as Draft[]).map((option, index) => { const upd = (key: string, value: string) => set('options', draft.options.map((o: Draft, i: number) => (i === index ? { ...o, [key]: value } : o))); return <div className="grid grid-cols-[4rem_1fr_1fr] gap-2" key={index}><input aria-label={`Option ${index + 1} label`} disabled={!pending} value={option.label ?? ''} onChange={(e) => upd('label', e.target.value)} className={input} /><input aria-label={`Option ${index + 1} English`} disabled={!pending} value={option.textEn ?? ''} onChange={(e) => upd('textEn', e.target.value)} className={input} /><input aria-label={`Option ${index + 1} Hindi`} disabled={!pending} value={option.textHi ?? ''} onChange={(e) => upd('textHi', e.target.value)} className={input} /></div>; })}</div>
       <div className="md:col-span-2">{text('structuredText', 'Structured data (JSON)', true)}</div>
-      {pending && <><label className="block text-xs text-slate-500">Subject (required)<select aria-label="Subject" value={subjectId} onChange={(e) => { setSubjectIds(e.target.value ? [e.target.value] : []); setTopicIds([]); }} className={input}><option value="">Select subject</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.nameEn}</option>)}</select></label><label className="block text-xs text-slate-500">Topic<select aria-label="Topic" value={topicIds[0] ?? ''} onChange={(e) => setTopicIds(e.target.value ? [e.target.value] : [])} className={input}><option value="">No topic</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.nameEn}</option>)}</select></label></>}
+      {pending && <><label className="block text-xs text-slate-500">Subject (required){suggestion && kind === 'PYQ' && <span className="ml-2 rounded-full bg-saffron/10 px-2 py-0.5 text-saffron">Suggested: {suggestion.subjectName} · {suggestion.confident ? 'confident' : 'low confidence, please check'}</span>}<select aria-label="Subject" value={subjectId} onChange={(e) => { setSubjectIds(e.target.value ? [e.target.value] : []); setTopicIds([]); }} className={input}><option value="">Select subject</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.nameEn}</option>)}</select></label><label className="block text-xs text-slate-500">Topic<select aria-label="Topic" value={topicIds[0] ?? ''} onChange={(e) => setTopicIds(e.target.value ? [e.target.value] : [])} className={input}><option value="">No topic</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.nameEn}</option>)}</select></label></>}
     </div> : <div className="grid gap-2 md:grid-cols-2">
       {text('headlineEn', 'Headline English')}{text('headlineHi', 'Headline Hindi')}{text('summaryEn', 'Summary English', true)}{text('summaryHi', 'Summary Hindi', true)}{text('contentEn', 'Content English', true)}{text('contentHi', 'Content Hindi', true)}
       {text('importantFactsText', 'Important facts (one per line)', true)}{text('sourceText', 'Source text', true)}{text('originalUrl', 'Original URL')}{text('publishedAt', 'Published at')}

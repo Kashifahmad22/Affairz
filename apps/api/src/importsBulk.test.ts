@@ -76,4 +76,29 @@ describe('bulk approve a batch', () => {
     const again = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ subjectId });
     expect(again.body.data.approved).toBe(0);
   });
+
+  it('suggests a subject per question and approves each under its own suggestion', async () => {
+    const id = await stage([
+      item(1, { questionEn: `Synthetic: which Mughal emperor was Akbar's son ${suffix}` }),
+      item(2, { questionEn: `Synthetic: which article of the Constitution covers the Supreme Court ${suffix}` }),
+      item(3, { questionEn: `Synthetic nothing recognisable here ${suffix}` }),
+    ]);
+    const suggestions = await request(app).get(`/api/v1/admin/imports/${id}/suggestions`).set(asAdmin());
+    expect(suggestions.status).toBe(200);
+    const names = Object.values(suggestions.body.data as Record<string, { subjectName: string }>).map((entry) => entry.subjectName).sort();
+    expect(names).toEqual(['History', 'Indian Polity & Governance']);
+    const response = await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ useSuggestions: true });
+    expect(response.status).toBe(200);
+    expect(response.body.data.approved).toBe(2);
+    expect(response.body.data.skipped).toHaveLength(1);
+    expect(response.body.data.skipped[0].reason).toMatch(/subject/i);
+    const rows = await prisma.pYQQuestion.findMany({ where: { questionEn: { contains: suffix } }, include: { subject: true }, orderBy: { questionNumber: 'asc' } });
+    const bySubject = rows.filter((row) => /Mughal|article of the Constitution/.test(row.questionEn ?? '')).map((row) => row.subject?.nameEn).sort();
+    expect(bySubject).toEqual(['History', 'Indian Polity & Governance']);
+  });
+
+  it('needs either a subject or suggestions', async () => {
+    const id = await stage([item(1, { questionEn: `Needs choice ${suffix}` })]);
+    expect((await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({})).status).toBe(400);
+  });
 });
