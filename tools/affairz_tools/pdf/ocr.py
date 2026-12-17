@@ -1,4 +1,6 @@
+import re
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -13,10 +15,14 @@ INSTALL_HINT = (
 )
 
 
-def ocr_page(pdf: Path, number: int, lang: str = "hin+eng") -> str:
-    """OCR one 1-based page of a PDF."""
+def require_tesseract() -> None:
     if shutil.which("tesseract") is None:
         raise OcrUnavailable(f"tesseract not found on PATH. {INSTALL_HINT}")
+
+
+def ocr_page(pdf: Path, number: int, lang: str = "hin+eng") -> str:
+    """OCR one 1-based page of a PDF."""
+    require_tesseract()
     import pytesseract
     from pdf2image import convert_from_path
     from pdf2image.exceptions import PDFInfoNotInstalledError
@@ -67,3 +73,189 @@ def render_pages_png(pdf: Path, dpi: int = 200):
         raise OcrUnavailable(f"poppler not found on PATH. {INSTALL_HINT}") from error
     except (PDFPageCountError, PDFSyntaxError) as error:
         raise PdfUnreadable(f"Cannot read PDF {Path(pdf).name}: {type(error).__name__}") from None
+
+
+# --- scanned two-column pages -------------------------------------------------------------------------------
+
+_BAND = (0.38, 0.66)  # where the gutter may lie, as a share of the page width
+_SPIKE = 0.012  # ink spikes narrower than this share of the width (the printed divider rule) do not block the gutter
+_BOOKLET_CODE = re.compile(r"^\W*[A-Z]{2,6}\s*[-–—]\s*\d{1,2}\s*[-–—]\s*\d{1,3}\W*$")
+_PAGE_FOOTER = re.compile(r"^[\W_]*\d{1,3}[\W_]*$")
+_OPTION_OR_NUMBER = re.compile(r"^\s*(?:[(\[{]\s*[a-eA-E]\s*[)\]}]|\d{1,3}\s*[.)])")
+_JUNK_PREFIX = re.compile(r"^[^\s\d()]{1,6}\s+(?=\d{1,3}\.\s+[A-Z])")
+_COMMA_NUMBER = re.compile(r"^(\d{1,3}),\s+(?=[A-Z])")
+_BOX_NOISE = re.compile(r"^[\s|\[\]{}_~‘’']+|[\s|\[\]{}_~‘’']+$")
+
+
+@dataclass(frozen=True)
+class OcrColumn:
+    text: str
+    confidence: float | None  # mean word confidence, 0-1; None when nothing was read
+
+
+def render_gray(pdf: Path, number: int, dpi: int = 300):
+    """Render one 1-based page as a grayscale PIL image (needs poppler)."""
+    from pdf2image import convert_from_path
+    from pdf2image.exceptions import PDFInfoNotInstalledError
+
+    try:
+        images = convert_from_path(str(pdf), dpi=dpi, first_page=number, last_page=number)
+    except PDFInfoNotInstalledError as error:
+        raise OcrUnavailable(f"poppler not found on PATH. {INSTALL_HINT}") from error
+    return images[0].convert("L") if images else None
+
+
+def _runs(mask) -> list[tuple[int, int]]:
+    out, start = [], None
+    for i, value in enumerate(mask):
+        if value and start is None:
+            start = i
+        elif not value and start is not None:
+            out.append((start, i))
+            start = None
+    if start is not None:
+        out.append((start, len(mask)))
+    return out
+
+
+def find_ink_gutter(image) -> tuple[float, float] | None:
+    """(start, end) of the gutter as shares of the page width, from the ink profile of the rendered page.
+
+    Dark pixels are counted per column over the body of the page; a thin vertical rule or QR code edge does
+    not block the strip (the profile is eroded first). None when the page has no empty strip in the central
+    band (a cover page or a single-column page).
+    """
+    import numpy as np
+
+    small = image.resize((max(image.width // 2, 1), max(image.height // 2, 1)))
+    a = np.asarray(small, dtype=float)
+    h, w = a.shape
+    dark = a < (a.mean() - 40)
+    body = dark[int(h * 0.1) : int(h * 0.9)]
+    profile = body.mean(axis=0)
+    reach = max(2, int(w * _SPIKE))
+    padded = np.pad(profile, reach, mode="edge")
+    eroded = np.min([padded[i : i + w] for i in range(2 * reach + 1)], axis=0)
+    median = float(np.median(profile[int(w * 0.1) : int(w * 0.9)]))
+    if median <= 0:
+        return None
+    # A real two-column page has text lines on both sides over much of its height; a single line of words
+    # (or a sparse page) has empty strips between words that are not gutters.
+    rows = body.shape[0]
+    middle_x = int(w * (_BAND[0] + _BAND[1]) / 2)
+    if min((body[:, :middle_x].any(axis=1).sum() / rows), (body[:, middle_x:].any(axis=1).sum() / rows)) < 0.25:
+        return None
+    for level in (0.12, 0.25, 0.5):
+        # Erosion widened every empty strip by `reach` on each side; take that back to get the true gap, then
+        # clip it to the central band.
+        runs = [(max(s + reach, w * _BAND[0]), min(e - reach, w * _BAND[1])) for s, e in _runs(eroded < level * median) if e - s > 2 * reach]
+        runs = [(s, e) for s, e in runs if e > s]
+        if runs:
+            start, end = max(runs, key=lambda r: r[1] - r[0])
+            if (end - start) >= w * 0.008:
+                return start / w, end / w
+    return None
+
+
+def ocr_crop(image, box: tuple[int, int, int, int], lang: str = "eng", psm: int = 4) -> OcrColumn:
+    """OCR one rectangular crop (left, top, right, bottom in pixels) with per-line cleaning.
+
+    Header lines (booklet codes), page footers, digit-only watermark lines and low-confidence QR-code
+    noise are dropped; hand-drawn answer boxes only add stray bar glyphs, which are trimmed.
+    """
+    import pytesseract
+
+    crop = image.crop(box)
+    try:
+        data = pytesseract.image_to_data(crop, lang=lang, config=f"--psm {psm}", output_type=pytesseract.Output.DICT)
+    except pytesseract.TesseractError as error:
+        raise OcrUnavailable(f"tesseract failed for language {lang!r} ({error}). {INSTALL_HINT}") from error
+    height = crop.height
+    lines: dict[tuple[int, int, int], list[int]] = {}
+    for i, word in enumerate(data["text"]):
+        if word.strip() and float(data["conf"][i]) >= 0:
+            lines.setdefault((data["block_num"][i], data["par_num"][i], data["line_num"][i]), []).append(i)
+    kept: list[tuple[int, str]] = []
+    confs: list[float] = []
+    for indices in sorted(lines.values(), key=lambda ix: min(data["top"][i] for i in ix)):
+        words = [data["text"][i].strip() for i in indices]
+        line = _BOX_NOISE.sub("", " ".join(words))
+        line = _JUNK_PREFIX.sub("", line)  # QR-code noise to the left of an item number
+        line = _COMMA_NUMBER.sub(r"\1. ", line)
+        if not line:
+            continue
+        mean = sum(float(data["conf"][i]) for i in indices) / len(indices)
+        top = min(data["top"][i] for i in indices)
+        marker = bool(_OPTION_OR_NUMBER.match(line))
+        if _BOOKLET_CODE.match(line) or (_PAGE_FOOTER.match(line) and top > height * 0.8):
+            continue
+        if top < height * 0.085 and len(words) <= 4 and not marker:
+            continue
+        if re.fullmatch(r"[\d\s.:/\\-]{4,}", line) and not marker:
+            continue  # a watermark number
+        if mean < 30 and not marker:
+            continue  # QR code / watermark noise
+        kept.append((min(data["top"][i] for i in indices), line))
+        confs.extend(float(data["conf"][i]) for i in indices)
+    return OcrColumn("\n".join(line for _, line in sorted(kept, key=lambda k: k[0])), round(sum(confs) / len(confs) / 100, 3) if confs else None)
+
+
+def image_backed_pages(pdf: Path) -> set[int]:
+    """1-based pages that are one big picture (a scan), whatever text layer sits on top.
+
+    Scanners and some OCR tools add an invisible text layer to such pages; it is unreliable (Hindi comes out
+    as noise and columns interleave), so the pages are re-read with the toolkit's own column-cropped OCR.
+    Empty when poppler's pdfimages is missing.
+    """
+    import subprocess
+
+    from pypdf import PdfReader
+
+    try:
+        listing = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, check=True, timeout=120).stdout.decode("utf-8", errors="replace")
+        sizes = [(float(p.mediabox.width), float(p.mediabox.height)) for p in PdfReader(str(pdf)).pages]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return set()
+    covered: dict[int, float] = {}
+    for line in listing.splitlines()[2:]:
+        fields = line.split()
+        try:
+            page, width, height, xppi, yppi = int(fields[0]), float(fields[3]), float(fields[4]), float(fields[12]), float(fields[13])
+        except (IndexError, ValueError):
+            continue
+        if 1 <= page <= len(sizes) and xppi > 0 and yppi > 0:
+            area = (width / xppi * 72) * (height / yppi * 72)
+            covered[page] = max(covered.get(page, 0.0), area / (sizes[page - 1][0] * sizes[page - 1][1]))
+    return {page for page, share in covered.items() if share >= 0.85}
+
+
+def remove_rules(image, min_length: int = 60):
+    """Erase long straight ink runs (boxes, ticks' baselines, the printed column divider) from a scan.
+
+    Hand-drawn boxes around an option make Tesseract drop the whole line. Letters never have a straight
+    horizontal or vertical stroke longer than `min_length` pixels at 300 dpi (about 5 mm), so runs at least that
+    long are painted white, with a small margin for the pen's fringe.
+    """
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    a = np.asarray(image)
+    ink = a < (a.mean() - 45)
+    mask = np.zeros(ink.shape, dtype=bool)
+    for transpose in (False, True):
+        layer = ink.T if transpose else ink
+        padded = np.zeros((layer.shape[0], layer.shape[1] + 2), dtype=np.int8)
+        padded[:, 1:-1] = layer
+        edges = np.diff(padded, axis=1)
+        sy, sx = np.nonzero(edges == 1)
+        ey, ex = np.nonzero(edges == -1)
+        hits = ex - sx >= min_length
+        found = np.zeros(layer.shape, dtype=bool)
+        for y, x0, x1 in zip(sy[hits], sx[hits], ex[hits]):
+            found[y, x0:x1] = True
+        mask |= found.T if transpose else found
+    if not mask.any():
+        return image
+    grown = Image.fromarray((mask * 255).astype("uint8")).filter(ImageFilter.MaxFilter(5))
+    cleaned = np.where(np.asarray(grown) > 0, 255, a).astype("uint8")
+    return Image.fromarray(cleaned)

@@ -15,7 +15,7 @@ from .ai.registry import get_provider
 from .article.draft import build_article_document, build_article_item, now_iso, read_source_text
 from .config import ConfigError
 from .pdf.ocr import OcrUnavailable, PdfUnreadable, page_count, render_pages_png
-from .pdf.text import read_pages
+from .pdf.text import HINDI_NOT_EXTRACTED, read_pages
 from .pyq.answer_key import has_answer_entries, parse_answer_key_full
 from .pyq.build import build_document, extract_with_ai
 from .pyq.parse import parse_mains, parse_prelims
@@ -108,9 +108,9 @@ def _require_provider():
     return provider
 
 
-def _read(pdf: Path, ocr: bool, warnings: list[str], keep_text=None):
+def _read(pdf: Path, ocr: bool, warnings: list[str], keep_text=None, english_column: str = "auto"):
     try:
-        pages, skipped = read_pages(pdf, ocr=ocr, keep_text=keep_text)
+        pages, skipped = read_pages(pdf, ocr=ocr, keep_text=keep_text, english_column=english_column)
     except Exception as error:  # pypdf raises assorted errors on corrupt files
         raise _fail(f"Cannot read PDF {pdf}: {type(error).__name__}: {error}")
     warnings.extend(f"{pdf.name}: {message}" for message in skipped)
@@ -134,6 +134,7 @@ def extract(
     max_pages: int = typer.Option(60, "--max-pages", min=1, help="Page limit for --extractor ai (each page is one model call)"),
     extractor: str = typer.Option("text", help="text (PDF text layer, OCR fallback) or ai"),
     ocr: bool = typer.Option(True, "--ocr/--no-ocr", help="OCR pages that have little or no text layer"),
+    english_column: str = typer.Option("auto", "--english-column", help="left, right or auto: which column of a two-column bilingual page is English"),
     out: Path = typer.Option(..., "-o", "--out"),
 ) -> None:
     """Extract PYQs from an official PDF into an import document for review."""
@@ -145,6 +146,9 @@ def extract(
         raise _fail(f"--key-kind must be one of {', '.join(ANSWER_KEY_KINDS)}")
     if extractor not in ("text", "ai"):
         raise _fail("--extractor must be text or ai")
+    english_column = english_column.lower()
+    if english_column not in ("auto", "left", "right"):
+        raise _fail("--english-column must be auto, left or right")
     provider = None
     if extractor == "ai":
         provider = _require_provider()
@@ -156,7 +160,7 @@ def extract(
     if series:
         paper["bookletSeries"] = series
     general: list[str] = []
-    pages = _read(pdf, ocr, general) if provider is None else []
+    pages = _read(pdf, ocr, general, english_column=english_column) if provider is None else []
     key: dict[int, str] | None = None
     key_notes: list[str] = []
     if answer_key:
@@ -190,7 +194,8 @@ def extract(
             raise _fail(f"AI extraction failed: {error}")
         general.append("AI-extracted: every item is marked AI and needs careful human review")
     else:
-        questions = parse_prelims(pages) if stage == "PRELIMS" else parse_mains(pages)
+        english_only = any(m.endswith(HINDI_NOT_EXTRACTED) for m in general)
+        questions = parse_prelims(pages, english_only) if stage == "PRELIMS" else parse_mains(pages, english_only)
     if not questions:
         raise _fail(f"No questions found in {pdf}")
     build_notes: list[str] = []

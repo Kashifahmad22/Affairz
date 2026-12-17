@@ -9,7 +9,7 @@ Python toolkit for Affairz Phase 1: PDF extraction, AI drafting, import upload a
     pip install -e ".[dev]"      # use ".[dev,ai]" to add the Gemini provider
     python -m pytest -q          # or `pnpm test:tools` from the repo root
 
-Python 3.12+ is required. For scanned PDFs install system OCR packages (not pip): Tesseract with Hindi and English data, and Poppler.
+Python 3.12+ is required. Install the system packages (not pip): Poppler (`pdftotext`, `pdftoppm`, `pdfimages`; two-column text papers and scans need it) and, for scanned PDFs, Tesseract with English data (Hindi data is only used for whole-page fallback OCR).
 
     Debian/Ubuntu: apt-get install tesseract-ocr tesseract-ocr-hin tesseract-ocr-eng poppler-utils
     macOS:         brew install tesseract tesseract-lang poppler
@@ -38,9 +38,14 @@ Builds an import document from a CSV (PYQs only). Columns: `question_number,page
 
     affairz pyq extract PDF --year 2024 --stage PRELIMS --paper-code GS1 --held-on 2024-01-01 \
         [--series A] [--answer-key KEY.pdf --key-kind PROVISIONAL|FINAL] \
-        [--extractor text|ai] [--no-ocr] [--max-pages 60] -o out.json
+        [--extractor text|ai] [--english-column auto|left|right] [--no-ocr] [--max-pages 60] -o out.json
 Extracts questions from an official PDF.
 - `--extractor text` (default) reads the PDF text layer and falls back to OCR for pages with little or no text. `--no-ocr` disables that fallback (sparse pages then produce a warning or an error instead).
+- Two-column bilingual pages (UPPSC prints Hindi and English side by side): the gutter is found per page from word positions (text PDFs) or from the ink profile of the 300 dpi render (scans), not from fixed coordinates, and only the English column is read, in reading order. `--english-column auto` (default) judges the side from the words (common English function words); `left` or `right` overrides it. A paper whose two columns are both English is read left then right. Single-column PDFs are read as before.
+- Hindi in a legacy font (Kruti-Dev style: it extracts as Latin-looking garbage such as `dk;ZØe`) is never imported: the run prints `Hindi column not extracted (legacy font); English only` and leaves `questionHi` and Hindi option text out. Real Unicode Devanagari in the other column is kept (`questionHi`, `textHi`, merged by question and option number). English-only extraction is not penalised in the confidence score for the missing Hindi.
+- Image pages (a full-page picture, even with an invisible OCR text layer from the scanner, which is unreliable) are re-read with the toolkit's own OCR: render at 300 dpi, erase long straight rules (hand-drawn answer boxes and the printed divider make Tesseract drop whole lines), crop the English column, `tesseract -l eng`, in parallel across pages. Booklet codes, page footers, watermark numbers, QR-code noise and low-confidence lines are dropped. Each question's confidence is the page's mean word confidence; OCR output always needs review. The scanned-Hindi warning is `Hindi column not extracted (scanned page); English only`.
+- Hand-drawn circles, boxes or ticks on a scanned paper are never read as answers: answers come only from an official key PDF with a text layer (`--answer-key`).
+- Parsing handles options two per line (`(a) .. (b) ..`, also column-major `(a) .. (c) ..` / `(b) .. (d) ..`), markers glued to text, a fifth option (UPPSC sometimes prints `(e)`; 4 or 5 options are accepted, 2-6 are allowed by the import format), match-the-following tables with `Codes:` grids (table rows `A. ...` are question text, never options), statement lists with several items on one line, assertion-reason items (a wrapped line starting `(A) and (R)` is not option A), and letter-spaced words (`I n t e r n a t i o n a l`). A question whose number is missing in the print or lost to OCR is recovered from where option (a) restarts and flagged `question number not read; inferred from the order`.
 - `--extractor ai` sends each page to the configured provider (`AI_PROVIDER=gemini`); `--max-pages` caps the number of pages (one model call each). Output is marked `extractionMethod = AI`.
 - `--series` is the booklet series (A, B, ...) and also selects the series in a multi-series answer key.
 - `--answer-key` needs `--key-kind`. A key is never invented or forced: an answer the key does not give is left empty, and no answer is attached to placeholder options.
@@ -80,11 +85,16 @@ Backtest definitions: the window is 365 days strictly before the earliest exam d
 ## Not verified
 
 - Live Gemini calls (tests use fakes; no key was available).
-- Real OCR: Tesseract and Poppler are not installed in the development sandbox, so only the unavailable-OCR path is tested.
-- Real UPPSC PDF layouts: parsing is tested on visibly synthetic PDFs only.
+- Real UPPSC PDFs in the repository's tests: none (they are copyrighted and never committed); all fixtures are visibly synthetic. The layouts above were checked by running the CLI on real papers kept outside the repository.
 - `affairz import` against a live API from the toolkit: the HTTP client is tested against a mock transport; the API side is tested separately.
 
 ## Known limitations
+
+- Legacy-font Hindi is detected and skipped, not decoded (a Kruti-Dev to Unicode map would be a separate task).
+- Scanned papers: OCR of photographed, tilted booklets is imperfect. Typical losses are a question number or an option marker misread, an option line dropped, and trailing Hindi question numbers leaking into the English crop. Expect most questions to be flagged; review every one against the page image. A column gutter must be visible in the ink profile; a page with text running across both columns is read whole.
+- A scan whose embedded text layer is good is still re-OCRed (pages that are one big image are treated as scans). Use `--no-ocr` to keep the embedded layer.
+- Letter-spaced text with a stray capital (`U nited`) and formulas or tables drawn as graphics are not repaired; an option with no text is warned about (`option text is empty`).
+- A printed paper can itself be wrong (a duplicated option label such as two `(d)`, an omitted question number): the toolkit flags rather than corrects it.
 
 - Hindi option labels, tabular multi-series answer keys, and subject names that differ in case or whitespace are not handled.
 - Approval guards reject only all-blank options; a partly blank question is reviewer-visible but approvable.
