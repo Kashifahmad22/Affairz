@@ -175,3 +175,44 @@ async function createArticle(tx: Prisma.TransactionClient, context: Extract<Item
   });
   return article.id;
 }
+
+export const approveBatchInputSchema = z.object({ subjectId: uuid, topicId: uuid.optional() });
+export interface BatchSkip { itemId: string; questionNumber: number | null; reason: string }
+
+/** Why an item should not be approved in bulk (it needs a person's eye), or null when it is clean. */
+function bulkSkipReason(item: { payload: unknown; duplicateOfQuestionId: string | null }): string | null {
+  const stored = item.payload as Record<string, unknown>;
+  const context = stored[CONTEXT_KEY] as ItemContext | undefined;
+  if (!context || context.kind !== 'PYQ') return 'Bulk approval covers PYQ batches only';
+  if (item.duplicateOfQuestionId) return 'Possible duplicate of an existing question';
+  const confidence = stored.extractionConfidence as number | undefined;
+  if (confidence !== undefined && confidence < 1) return `Flagged during extraction (confidence ${Math.round(confidence * 100)}%)`;
+  if (stored.format !== 'DESCRIPTIVE' && context.paper.answerKeyKind !== 'NONE' && !stored.answerLabel) return 'No answer in the key for this question';
+  return null;
+}
+
+/**
+ * Approves every clean pending item of a batch as a draft (never published), one transaction per item, so a bad item cannot block the rest.
+ * Items that are flagged, possible duplicates, lack an answer on a keyed paper, or fail the normal approval checks stay pending with a reason.
+ */
+export async function approveBatch(batchId: string, reviewerId: string, input: { subjectId: string; topicId?: string }): Promise<{ approved: number; skipped: BatchSkip[]; pendingLeft: number }> {
+  const batch = await prisma.importBatch.findUnique({ where: { id: batchId } });
+  if (!batch) throw new ImportError('Import batch not found', 404);
+  const pending = await prisma.importItem.findMany({ where: { batchId, status: 'PENDING' }, orderBy: { position: 'asc' } });
+  let approved = 0;
+  const skipped: BatchSkip[] = [];
+  for (const item of pending) {
+    const questionNumber = ((item.payload as Record<string, unknown>).questionNumber as number | undefined) ?? null;
+    const reason = bulkSkipReason(item);
+    if (reason) { skipped.push({ itemId: item.id, questionNumber, reason }); continue; }
+    try {
+      await approveItem(item.id, reviewerId, { subjectId: input.subjectId, topicId: input.topicId });
+      approved += 1;
+    } catch (error) {
+      if (error instanceof ImportError) skipped.push({ itemId: item.id, questionNumber, reason: error.message });
+      else if (error instanceof z.ZodError) skipped.push({ itemId: item.id, questionNumber, reason: error.issues.map((issue) => issue.message).join('; ') });
+      else throw error;
+    }
+  }
+  return { approved, skipped, pendingLeft: skipped.length };
+}

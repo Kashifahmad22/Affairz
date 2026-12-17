@@ -26,7 +26,26 @@ export function ReviewQueue({ onMessage }: { onMessage: (message: string) => voi
   }
   return <div className="space-y-6">
     <section className="space-y-3 rounded-2xl bg-white p-6"><h2 className="text-2xl">Import a document</h2><p className="text-sm text-slate-500">Upload an import JSON (format v1). Nothing goes live until you approve each item; approved items are created as drafts.</p><input type="file" accept=".json,application/json" aria-label="Import file" onChange={upload} className="block text-sm" />{uploadError.length > 0 && <div role="alert" className="space-y-1 rounded-lg bg-red-50 p-2 text-sm text-red-700">{uploadError.map((line, i) => <p key={i}>{line}</p>)}</div>}</section>
-    <section><h2 className="mb-3 text-2xl">Batches</h2><div className="space-y-3">{batches.data?.data.map((batch) => <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 ${batch.id === batchId ? 'ring-2 ring-saffron' : ''}`} key={batch.id}><div><h3 className="text-lg">{batch.kind} · {batch.fileName ?? 'unnamed file'}</h3><p className="text-sm text-slate-500">{new Date(batch.createdAt).toLocaleString()} · {batch.itemCount} items · {batch.counts.PENDING} pending · {batch.counts.APPROVED} approved · {batch.counts.REJECTED} rejected</p></div><button onClick={() => setBatchId(batch.id === batchId ? undefined : batch.id)} className="rounded-full border px-3 py-1 text-sm">{batch.id === batchId ? 'Hide items' : 'Review items'}</button></div>)}{batches.data && !batches.data.data.length && <p className="text-sm text-slate-500">No imports yet.</p>}</div></section>
+    <section><h2 className="mb-3 text-2xl">Batches</h2><div className="space-y-3">{batches.data?.data.map((batch) => <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5 ${batch.id === batchId ? 'ring-2 ring-saffron' : ''}`} key={batch.id}><div><h3 className="text-lg">{batch.kind} · {batch.fileName ?? 'unnamed file'}</h3><p className="text-sm text-slate-500">{new Date(batch.createdAt).toLocaleString()} · {batch.itemCount} items · {batch.counts.PENDING} pending · {batch.counts.APPROVED} approved · {batch.counts.REJECTED} rejected</p></div><div className="flex flex-wrap items-center gap-2">{batch.kind === 'PYQ' && batch.counts.PENDING > 0 && <BulkApprove batch={batch} subjects={subjects.data?.data ?? []} onMessage={onMessage} onDone={refresh} />}<button onClick={() => setBatchId(batch.id === batchId ? undefined : batch.id)} className="rounded-full border px-3 py-1 text-sm">{batch.id === batchId ? 'Hide items' : 'Review items'}</button></div></div>)}{batches.data && !batches.data.data.length && <p className="text-sm text-slate-500">No imports yet.</p>}</div></section>
     {batchId && <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-2xl">Items</h2><select aria-label="Item status filter" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border p-2 text-sm"><option value="">All</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></div>{items.data?.data.map((item) => <ReviewItem key={item.id} item={item} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onChanged={refresh} />)}</section>}
   </div>;
+}
+
+type BulkResult = { approved: number; skipped: { itemId: string; questionNumber: number | null; reason: string }[]; pendingLeft: number };
+
+/** Approves every clean pending question of a batch as a draft; flagged, duplicate and unanswered ones stay pending for a person. */
+function BulkApprove({ batch, subjects, onMessage, onDone }: { batch: Batch; subjects: Subject[]; onMessage: (message: string) => void; onDone: () => void }) {
+  const [subjectId, setSubjectId] = React.useState(''); const [busy, setBusy] = React.useState(false);
+  async function run() {
+    const name = subjects.find((subject) => subject.id === subjectId)?.nameEn ?? 'the chosen subject';
+    if (!window.confirm(`Approve all clean pending questions in this batch as drafts under "${name}"? Flagged, duplicate and unanswered questions stay pending. Nothing is published.`)) return;
+    setBusy(true);
+    try {
+      const result = await apiRequest<BulkResult>(`/admin/imports/${batch.id}/approve-all`, { method: 'POST', body: JSON.stringify({ subjectId }) });
+      const { approved, skipped } = result.data;
+      onMessage(`Approved ${approved} as drafts. ${skipped.length} left pending${skipped.length ? `: ${skipped.slice(0, 8).map((s) => `Q${s.questionNumber ?? '?'} (${s.reason})`).join('; ')}${skipped.length > 8 ? '; …' : ''}` : '.'}`);
+      onDone();
+    } catch (error) { onMessage((error as Error).message); } finally { setBusy(false); }
+  }
+  return <div className="flex items-center gap-2"><select aria-label={`Subject for bulk approval of ${batch.fileName ?? batch.id}`} value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border p-1.5 text-sm"><option value="">Subject…</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><button disabled={!subjectId || busy} onClick={run} className="rounded-full bg-ink px-3 py-1 text-sm text-white disabled:opacity-40">{busy ? 'Approving…' : 'Approve all clean'}</button></div>;
 }
