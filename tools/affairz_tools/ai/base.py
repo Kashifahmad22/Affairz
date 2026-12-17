@@ -12,6 +12,11 @@ REQUIRED_ARTICLE_FIELDS = ("headlineEn", "summaryEn", "contentEn")
 QUESTION_FIELDS = ("questionNumber", "questionEn", "questionHi", "format", "options", "marks", "wordLimit")
 OPTION_FIELDS = ("label", "textEn", "textHi")
 
+# Keep SUBJECTS in sync with apps/api/src/modules/catalog/taxonomy.ts (the subject names the admin catalog is seeded with).
+SUBJECTS = ("History", "Art & Culture", "Indian Polity & Governance", "Geography", "Indian Economy", "Environment & Ecology", "General Science", "Uttar Pradesh Special", "Current Affairs")
+CA_TYPES = ("SCHEME_OR_POLICY", "LAW_OR_BODY", "AWARD_OR_HONOUR", "SPORTS", "SUMMIT_OR_INTERNATIONAL", "REPORT_OR_INDEX", "PLACE_OR_PERSON_IN_NEWS", "SCIENCE_TECH_OR_SPACE", "DEFENCE_OR_EXERCISE", "ECONOMY_DATA_OR_INSTITUTION", "ENVIRONMENT_OR_WILDLIFE", "UP_SPECIFIC", "OTHER")
+TAG_FIELDS = ("subject", "currentAffairsLevel", "caType", "reason", "confidence")
+
 PYQ_FORMATS = ("SINGLE_CORRECT", "MULTIPLE_STATEMENTS", "ASSERTION_REASON", "MATCH_FOLLOWING", "CHRONOLOGY")
 
 UNTRUSTED_RULES = (
@@ -50,6 +55,44 @@ QUESTION_SYSTEM_PROMPT = (
 )
 
 
+CLASSIFY_SYSTEM_PROMPT = (
+    "You help an editor study how a civil-services commission asks previous-year questions. For ONE exam question, "
+    "decide: (1) its subject, from the supplied list only; (2) currentAffairsLevel: 0 = static knowledge not tied to a recent event; "
+    "1 = a static concept or institution asked because of a recent news hook (a scheme, report, body or place in the news); "
+    "2 = purely a recent event, award, appointment, statistic or announcement. Recent means roughly the 18 months before the exam date given; "
+    "(3) caType, only when the level is 1 or 2 (otherwise NONE), from the supplied list; (4) a one-sentence reason; (5) your confidence from 0 to 1. "
+    "You are classifying, not answering: do not output the answer or any explanation of the topic. If unsure, lower the confidence rather than guess. "
+    + UNTRUSTED_RULES
+)
+
+
+def check_question_tag(raw) -> dict:
+    """Validate a model's classification of one question. Unknown values are rejected, never repaired."""
+    if not isinstance(raw, dict):
+        raise AiOutputError("tag is not a JSON object")
+    unknown = sorted(set(raw) - set(TAG_FIELDS))
+    if unknown:
+        raise AiOutputError(f"tag has unexpected fields: {unknown}")
+    subject = raw.get("subject")
+    if subject not in SUBJECTS:
+        raise AiOutputError(f"subject must be one of the supplied subjects, got {subject!r}")
+    level = raw.get("currentAffairsLevel")
+    if isinstance(level, bool) or level not in (0, 1, 2):
+        raise AiOutputError("currentAffairsLevel must be 0, 1 or 2")
+    ca_type = raw.get("caType")
+    if level == 0 and ca_type != "NONE":
+        raise AiOutputError("caType must be NONE when currentAffairsLevel is 0")
+    if level > 0 and ca_type not in CA_TYPES:
+        raise AiOutputError(f"caType must be one of the supplied types when currentAffairsLevel is {level}")
+    reason = raw.get("reason")
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 300:
+        raise AiOutputError("reason must be a non-empty string of at most 300 characters")
+    confidence = raw.get("confidence")
+    if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+        raise AiOutputError("confidence must be a number from 0 to 1")
+    return {"subject": subject, "currentAffairsLevel": level, "caType": ca_type, "reason": reason.strip(), "confidence": float(confidence)}
+
+
 class AiOutputError(ValueError):
     """The model returned something that is not acceptable. Nothing is repaired or guessed."""
 
@@ -65,6 +108,8 @@ class AiProvider(Protocol):
     def extract_questions(self, page_image_png: bytes, stage: str) -> list[dict]: ...
 
     def draft_article(self, text: str, source_name: str, subjects: list[str]) -> dict: ...
+
+    def classify_question(self, question: dict, held_on: str, subjects: list[str]) -> dict: ...
 
 
 def _is_text_list(value) -> bool:

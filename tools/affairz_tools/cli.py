@@ -184,6 +184,51 @@ def key_review_cmd(
     typer.echo(f"Wrote {out} ({out.stat().st_size // 1024} KB): {len(pages)} pages, {len(questions)} questions found, {len(missing)} numbers to read off the page yourself")
 
 
+@pyq_app.command("tag")
+def tag_cmd(
+    import_file: Path = typer.Argument(..., exists=True, dir_okay=False, help="Extracted PYQ import JSON"),
+    out: Path = typer.Option(..., "-o", "--out", help="Tags file to write; an existing file is reused as a cache so reruns are free"),
+    limit: int = typer.Option(0, "--limit", min=0, help="Tag only the first N questions (a cheap trial run)"),
+) -> None:
+    """Tag each question with an AI provider: subject, current-affairs level and type. Output is an AI draft for review."""
+    import json
+
+    from .pyq.tagging import tag_document
+
+    doc = json.loads(import_file.read_text(encoding="utf-8"))
+    if doc.get("kind") != "PYQ":
+        raise _fail("This is not a PYQ import file")
+    provider = _require_provider()
+    cache: dict[str, dict] = {}
+    if out.exists():
+        for tag in json.loads(out.read_text(encoding="utf-8")).get("tags", []):
+            if "error" not in tag and "contentHash" in tag:
+                cache[tag["contentHash"]] = {k: tag[k] for k in ("subject", "currentAffairsLevel", "caType", "reason", "confidence")}
+    try:
+        result = tag_document(doc, provider, cache, limit or None, progress=lambda i, n: typer.echo(f"{i}/{n}", err=True) if i % 25 == 0 or i == n else None)
+    except AiProviderError as error:
+        raise _fail(f"AI provider error: {error}")
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    bad = sum(1 for t in result["tags"] if "error" in t)
+    typer.echo(f"Tagged {len(result['tags']) - bad} questions ({bad} could not be tagged). Wrote {out}. AI draft: review before use.")
+
+
+@pyq_app.command("profile")
+def profile_cmd(
+    tag_files: list[Path] = typer.Argument(..., exists=True, dir_okay=False, help="Tags files from `pyq tag`"),
+    out: Path = typer.Option(..., "-o", "--out", help="Markdown report to write (aggregates only)"),
+) -> None:
+    """Aggregate tag files into the current-affairs pattern profile."""
+    import json
+
+    from .pyq.tagging import build_profile, render_profile_markdown
+
+    profile = build_profile([json.loads(path.read_text(encoding="utf-8")) for path in tag_files])
+    out.write_text(render_profile_markdown(profile), encoding="utf-8")
+    out.with_suffix(".json").write_text(json.dumps(profile, ensure_ascii=False, indent=1), encoding="utf-8")
+    typer.echo(f"Profile of {profile['total']} questions ({profile['currentAffairsTotal']} current affairs). Wrote {out}")
+
+
 def _require_provider():
     try:
         provider = get_provider(load_settings())
