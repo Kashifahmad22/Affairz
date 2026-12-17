@@ -246,3 +246,13 @@ export async function approveBatch(batchId: string, reviewerId: string, input: {
   }
   return { approved, skipped, pendingLeft: skipped.length };
 }
+
+/** Publishes the draft questions that a person approved from this batch. Questions without an answer (objective ones) stay draft: students must never see an unanswered question. */
+export async function publishApproved(batchId: string): Promise<{ published: number; skippedNoAnswer: number }> {
+  if (!(await prisma.importBatch.findUnique({ where: { id: batchId }, select: { id: true } }))) throw new ImportError('Import batch not found', 404);
+  const items = await prisma.importItem.findMany({ where: { batchId, status: 'APPROVED', createdRecordId: { not: null } }, select: { createdRecordId: true } });
+  const questions = await prisma.pYQQuestion.findMany({ where: { id: { in: items.map((item) => item.createdRecordId as string) }, publicationStatus: 'DRAFT' }, select: { id: true, format: true, correctOptionId: true } });
+  const ready = questions.filter((question) => question.format === 'DESCRIPTIVE' || question.correctOptionId);
+  const { count } = await prisma.pYQQuestion.updateMany({ where: { id: { in: ready.map((question) => question.id) } }, data: { verificationStatus: 'VERIFIED', publicationStatus: 'PUBLISHED' } });
+  return { published: count, skippedNoAnswer: questions.length - ready.length };
+}

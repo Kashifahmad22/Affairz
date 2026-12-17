@@ -20,6 +20,7 @@ import adminImportRoutes from './modules/imports/adminRoutes';
 import adminEvalRoutes from './modules/eval/adminRoutes';
 import adminDashboardRoutes from './modules/admin/dashboardRoutes';
 export const app = express();
+app.set('trust proxy', 1); // behind the host's load balancer: use the real client address for rate limits
 app.use(helmet());
 app.use(cors({
   origin: (requestOrigin, callback) => {

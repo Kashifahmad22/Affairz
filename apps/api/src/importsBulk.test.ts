@@ -101,4 +101,26 @@ describe('bulk approve a batch', () => {
     const id = await stage([item(1, { questionEn: `Needs choice ${suffix}` })]);
     expect((await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({})).status).toBe(400);
   });
+
+  it('publishes only approved questions that have an answer, and students then see them', async () => {
+    const id = await stage([
+      item(1, { questionEn: `Publishable one ${suffix}` }),
+      item(2, { questionEn: `Publishable two ${suffix}` }),
+      item(3, { questionEn: `Left pending ${suffix}`, extractionConfidence: 0.5 }),
+    ]);
+    expect((await request(app).get('/api/v1/pyqs').query({ year: 2091 })).body.data.filter((q: { questionEn: string }) => q.questionEn.includes(suffix))).toHaveLength(0);
+    await request(app).post(`/api/v1/admin/imports/${id}/approve-all`).set(asAdmin()).send({ subjectId });
+    const published = await request(app).post(`/api/v1/admin/imports/${id}/publish-approved`).set(asAdmin()).send({});
+    expect(published.status).toBe(200);
+    expect(published.body.data.published).toBe(2);
+    const visible = (await request(app).get('/api/v1/pyqs').query({ year: 2091 })).body.data.filter((q: { questionEn: string }) => q.questionEn.includes(suffix));
+    expect(visible.map((q: { questionEn: string }) => q.questionEn).sort()).toEqual([`Publishable one ${suffix}`, `Publishable two ${suffix}`]);
+    expect(JSON.stringify(visible)).not.toMatch(/correctOptionId|sourceText/);
+    expect((await request(app).post(`/api/v1/admin/imports/${id}/publish-approved`).set(asAdmin()).send({})).body.data.published).toBe(0);
+  });
+
+  it('keeps publishing admin-only', async () => {
+    const id = await stage([item(1, { questionEn: `Admin only ${suffix}` })]);
+    expect((await request(app).post(`/api/v1/admin/imports/${id}/publish-approved`).set(asStudent()).send({})).status).toBe(403);
+  });
 });

@@ -1,0 +1,45 @@
+# Render blueprint: API (Node), website (static) and a managed PostgreSQL database.
+# Untested on Render itself; see docs/DEPLOY.md for the steps and the checks to run after the first deploy.
+databases:
+  - name: affairz-db
+    plan: basic-256mb   # not "free": Render deletes free databases after 30 days
+    databaseName: affairz
+    user: affairz
+
+services:
+  - type: web
+    name: affairz-api
+    runtime: node
+    plan: starter
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm prisma generate && pnpm --filter @affairz/api build
+    preDeployCommand: pnpm prisma migrate deploy
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        fromDatabase:
+          name: affairz-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEB_ORIGINS
+        sync: false   # set to the website address, e.g. https://affairz-web.onrender.com (https only, no trailing slash)
+
+  - type: web
+    name: affairz-web
+    runtime: static
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @affairz/web build
+    staticPublishPath: apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: VITE_API_URL
+        sync: false   # set to the API address plus /api/v1, e.g. https://affairz-api.onrender.com/api/v1
