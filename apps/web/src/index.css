@@ -1,3 +1,89 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 @tailwind base; @tailwind components; @tailwind utilities;
-body { margin: 0; background: #f5f7f6; color: #17202a; font-family: 'DM Sans', sans-serif; } h1,h2,h3 { font-family: 'Playfair Display', serif; }
+
+/* Theme: follows the device (prefers-color-scheme) unless the student picked one; see lib/theme.ts. */
+:root {
+  --c-ink: 15 21 48; --c-paper: 243 244 249; --c-pen: 35 56 200; --c-mark: 255 217 61; --c-line: 220 223 236; --c-ok: 14 138 95; --c-bad: 201 58 46;
+  --c-surface: 255 255 255; --c-hero: 15 21 48; --c-on-accent: 255 255 255; --c-on-ink: 255 255 255;
+  --c-slate-50: 248 250 252; --c-slate-100: 241 245 249; --c-slate-300: 203 213 225; --c-slate-400: 148 163 184; --c-slate-500: 100 116 139; --c-slate-600: 71 85 105; --c-slate-700: 51 65 85;
+  --c-red-50: 254 242 242; --c-red-100: 254 226 226; --c-red-200: 254 202 202; --c-red-700: 185 28 28;
+  --c-amber-50: 255 251 235; --c-amber-100: 254 243 199; --c-amber-300: 252 211 77; --c-amber-800: 146 64 14; --c-amber-900: 120 53 15;
+  --c-green-50: 240 253 244; --c-green-600: 22 163 74; --c-green-800: 22 101 52; --c-emerald-50: 236 253 245; --c-emerald-800: 6 95 70;
+  --shadow: 15 21 48;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+  --c-ink: 232 235 248; --c-paper: 11 14 28; --c-pen: 138 156 255; --c-mark: 255 217 61; --c-line: 46 54 88; --c-ok: 52 211 153; --c-bad: 248 113 113;
+  --c-surface: 20 25 46; --c-hero: 28 37 90; --c-on-accent: 11 14 28; --c-on-ink: 11 14 28;
+  --c-slate-50: 26 32 58; --c-slate-100: 33 40 70; --c-slate-300: 70 79 112; --c-slate-400: 120 130 160; --c-slate-500: 160 170 200; --c-slate-600: 184 192 216; --c-slate-700: 205 211 230;
+  --c-red-50: 60 22 28; --c-red-100: 80 28 34; --c-red-200: 120 42 48; --c-red-700: 252 165 165;
+  --c-amber-50: 56 42 12; --c-amber-100: 70 52 14; --c-amber-300: 140 105 30; --c-amber-800: 252 211 77; --c-amber-900: 253 230 138;
+  --c-green-50: 14 50 38; --c-green-600: 74 222 128; --c-green-800: 134 239 172; --c-emerald-50: 14 50 38; --c-emerald-800: 110 231 183;
+  --shadow: 0 0 0;
+  color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --c-ink: 232 235 248; --c-paper: 11 14 28; --c-pen: 138 156 255; --c-mark: 255 217 61; --c-line: 46 54 88; --c-ok: 52 211 153; --c-bad: 248 113 113;
+  --c-surface: 20 25 46; --c-hero: 28 37 90; --c-on-accent: 11 14 28; --c-on-ink: 11 14 28;
+  --c-slate-50: 26 32 58; --c-slate-100: 33 40 70; --c-slate-300: 70 79 112; --c-slate-400: 120 130 160; --c-slate-500: 160 170 200; --c-slate-600: 184 192 216; --c-slate-700: 205 211 230;
+  --c-red-50: 60 22 28; --c-red-100: 80 28 34; --c-red-200: 120 42 48; --c-red-700: 252 165 165;
+  --c-amber-50: 56 42 12; --c-amber-100: 70 52 14; --c-amber-300: 140 105 30; --c-amber-800: 252 211 77; --c-amber-900: 253 230 138;
+  --c-green-50: 14 50 38; --c-green-600: 74 222 128; --c-green-800: 134 239 172; --c-emerald-50: 14 50 38; --c-emerald-800: 110 231 183;
+  --shadow: 0 0 0;
+  color-scheme: dark;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; scroll-behavior: smooth; scrollbar-gutter: stable; overscroll-behavior-y: none; }
+  body { margin: 0; background: rgb(var(--c-paper)); color: rgb(var(--c-ink)); font-family: theme('fontFamily.sans'); line-height: 1.65; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; font-feature-settings: 'kern', 'liga'; }
+  h1, h2, h3 { font-family: theme('fontFamily.display'); letter-spacing: -0.025em; line-height: 1.12; font-weight: 700; text-wrap: balance; }
+  h3 { font-size: 1.125rem; letter-spacing: -0.015em; }
+  p, li { text-wrap: pretty; }
+  .num, td, output { font-variant-numeric: tabular-nums; }
+  h1 { font-size: clamp(1.9rem, 5vw, 3rem); }
+  h2 { font-size: clamp(1.3rem, 3vw, 1.7rem); }
+  :focus-visible { outline: 3px solid rgb(var(--c-pen)); outline-offset: 2px; border-radius: 6px; }
+  main :where(p) { max-width: 68ch; }
+  ::selection { background: rgb(var(--c-pen) / .25); }
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--c-slate-300)) transparent; }
+  h1, h2, h3, p, li { overflow-wrap: anywhere; }
+  img, svg { max-width: 100%; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+}
+
+@layer components {
+  /* One surface style everywhere: white, hairline border, no shadow. */
+  .card { @apply rounded-card border border-line bg-surface; }
+  /* Cards that go somewhere: lift slightly and tint the border on hover or focus. */
+  .card-link { @apply card block transition duration-200 ease-out hover:-translate-y-0.5 hover:border-pen/60 hover:shadow-lift active:translate-y-0 active:scale-[0.995]; }
+  .field { @apply min-h-[44px] transition-colors focus:border-pen w-full rounded-xl border border-line bg-surface px-3 text-base text-ink sm:w-auto sm:text-sm; }
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center rounded-full px-5 font-semibold transition duration-150 ease-out active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-pen text-on-accent hover:bg-ink hover:text-on-ink; }
+  .btn-ghost { @apply btn border border-line bg-surface text-ink hover:border-pen hover:shadow-card; }
+  .chip { @apply inline-flex items-center rounded-full bg-paper px-3 py-1 text-sm text-ink; }
+  .pad-safe-b { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+@layer base {
+  input[type='file'] { max-width: 100%; font-size: 0.875rem; }
+  input[type='file']::file-selector-button { margin-right: 0.75rem; min-height: 40px; cursor: pointer; border: 1px solid rgb(var(--c-line)); border-radius: 9999px; background: rgb(var(--c-surface)); padding: 0 1rem; font: inherit; font-weight: 600; color: rgb(var(--c-ink)); }
+  input[type='file']::file-selector-button:hover { border-color: rgb(var(--c-pen)); }
+}
+
+/* Motion: short, answers an action or a page change, never decorates. All of it stops for reduced-motion users (see base). */
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes shimmer { to { background-position-x: -200%; } }
+@keyframes shake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
+@layer utilities {
+  .animate-page { animation: page-in 240ms cubic-bezier(.22, 1, .36, 1) both; }
+  .animate-pop { animation: pop 260ms cubic-bezier(.34, 1.56, .64, 1) both; }
+  .animate-shake { animation: shake 320ms ease-out both; }
+  .skeleton { background: linear-gradient(100deg, rgb(var(--c-slate-100)) 40%, rgb(var(--c-slate-50)) 50%, rgb(var(--c-slate-100)) 60%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 12px; }
+  /* A row that scrolls sideways on phones instead of wrapping onto many lines. */
+  .rail { display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; mask-image: linear-gradient(90deg, transparent 0, #000 1rem, #000 calc(100% - 1.5rem), transparent 100%); }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail > * { flex: none; scroll-snap-align: start; }
+  @media (min-width: 768px) { .rail { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; mask-image: none; } }
+}

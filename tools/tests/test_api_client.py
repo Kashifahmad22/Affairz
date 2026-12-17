@@ -68,3 +68,14 @@ def test_client_timeout_is_set():
 def test_settings_repr_hides_secrets():
     s = Settings(ai_provider="none", gemini_api_key="gem-secret", gemini_model="m", api_url="u", admin_token="adm-secret")
     assert "gem-secret" not in repr(s) and "adm-secret" not in repr(s)
+
+
+def test_post_tags_sends_to_the_admin_tags_endpoint():
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json={"success": True, "data": {"applied": 1}})
+
+    assert _client(handler).post_tags({"meta": {}, "tags": []}) == {"applied": 1}
+    assert seen["url"].endswith("/admin/pyqs/tags")

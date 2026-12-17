@@ -77,9 +77,15 @@ enum ExtractionMethod {
   AI
 }
 
+enum AttemptMode {
+  PYQ
+  PRACTICE
+}
+
 enum AnswerKeyKind {
   PROVISIONAL
   FINAL
+  UNOFFICIAL
   NONE
 }
 
@@ -118,6 +124,7 @@ model User {
   bookmarks              UserBookmark[]
   currentAffairBookmarks CurrentAffairBookmark[]
   attempts               QuestionAttempt[]
+  newsAttempts           NewsQuestionAttempt[]
   reviewedArticles       CurrentAffair[]         @relation("ReviewedArticles")
   reviewedQuestions      PYQQuestion[]           @relation("ReviewedQuestions")
   importBatches          ImportBatch[]           @relation("ImportBatches")
@@ -191,6 +198,8 @@ model CurrentAffair {
   reviewedById      String?                    @db.Uuid
   reviewedAt        DateTime?
   aiDrafted         Boolean                    @default(false)
+  caType            String?
+  likelyFormats     String[]                   @default([])
   source            Source?                    @relation(fields: [sourceId], references: [id])
   reviewedBy        User?                      @relation("ReviewedArticles", fields: [reviewedById], references: [id])
   judgments         EvalJudgment[]
@@ -203,9 +212,32 @@ model CurrentAffair {
   examinations      CurrentAffairExamination[]
   mappings          NewsPYQMapping[]
   bookmarks         CurrentAffairBookmark[]
+  practiceQuestions NewsPracticeQuestion[]
 
   @@index([publishedAt])
   @@index([status])
+}
+
+/// An AI-drafted practice question written from one current-affairs item, in a style UPPCS uses. Never a real PYQ.
+model NewsPracticeQuestion {
+  id              String         @id @default(uuid()) @db.Uuid
+  currentAffairId String         @db.Uuid
+  position        Int            @default(0)
+  format          QuestionFormat
+  questionEn      String
+  options         Json
+  correctLabel    String
+  explanationEn   String
+  aiDrafted       Boolean        @default(true)
+  /// false = a draft added to an already published article; students see it only after an admin publishes it
+  published       Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  currentAffair   CurrentAffair  @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
+
+  attempts        NewsQuestionAttempt[]
+
+  @@index([currentAffairId])
+  @@index([published])
 }
 
 model CurrentAffairSubject {
@@ -252,6 +284,9 @@ model PYQPaper {
   officialUrl         String?
   answerKeyKind       AnswerKeyKind      @default(NONE)
   answerKeyFileSha256 String?
+  marksPerQuestion    Float?
+  negativeMarks       Float?
+  markingNote         String?
   source              Source?            @relation(fields: [sourceId], references: [id])
   examination         Examination        @relation(fields: [examinationId], references: [id])
   questions           PYQQuestion[]
@@ -284,6 +319,12 @@ model PYQQuestion {
   reviewedById         String?            @db.Uuid
   reviewedAt           DateTime?
   contentHash          String?
+  currentAffairsLevel  Int?
+  currentAffairsType   String?
+  tagReason            String?
+  tagConfidence        Float?
+  tagMethod            String?
+  tagReviewed          Boolean            @default(false)
   reviewedBy           User?              @relation("ReviewedQuestions", fields: [reviewedById], references: [id])
   judgments            EvalJudgment[]
   paper                PYQPaper           @relation(fields: [paperId], references: [id], onDelete: Cascade)
@@ -299,6 +340,7 @@ model PYQQuestion {
   @@index([subjectId])
   @@index([topicId])
   @@index([contentHash])
+  @@index([currentAffairsLevel])
 }
 
 model QuestionOption {
@@ -355,11 +397,30 @@ model QuestionAttempt {
   pyqQuestionId    String      @db.Uuid
   selectedOptionId String?     @db.Uuid
   isCorrect        Boolean?
+  mode             AttemptMode @default(PRACTICE)
+  points           Float       @default(0)
   createdAt        DateTime    @default(now())
   user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   pyqQuestion      PYQQuestion @relation(fields: [pyqQuestionId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([userId, pyqQuestionId])
+}
+
+/// A student's answer to an AI-drafted current-affairs practice question. Practice scoring only: 1 point for a right answer.
+model NewsQuestionAttempt {
+  id             String               @id @default(uuid()) @db.Uuid
+  userId         String               @db.Uuid
+  newsQuestionId String               @db.Uuid
+  selectedLabel  String?
+  isCorrect      Boolean?
+  points         Float                @default(0)
+  createdAt      DateTime             @default(now())
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newsQuestion   NewsPracticeQuestion @relation(fields: [newsQuestionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, newsQuestionId])
 }
 
 model Source {

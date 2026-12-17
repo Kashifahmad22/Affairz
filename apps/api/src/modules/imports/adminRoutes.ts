@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AuthRequest } from '../../middleware/auth';
 import { prisma } from '../../lib/prisma';
-import { approveInputSchema, approveItem, rejectInputSchema, rejectItem } from './approve';
+import { approveArticleBatch, approveBatch, approveBatchInputSchema, articleBatchInputSchema, approveInputSchema, approveItem, rejectInputSchema, publishApproved, rejectItem, suggestionsForBatch } from './approve';
 import { importDocumentSchema } from './format';
 import { ImportError, stageImport } from './stage';
 
@@ -42,6 +42,37 @@ router.get('/:batchId/items', async (req, res, next) => {
 });
 
 const itemId = z.string().uuid();
+
+router.get('/:batchId/suggestions', async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await suggestionsForBatch(batchId.parse(req.params.batchId)) });
+  } catch (error) {
+    if (error instanceof ImportError) return res.status(error.statusCode).json({ success: false, error: { message: error.message } });
+    next(error);
+  }
+});
+
+router.post('/:batchId/publish-approved', async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await publishApproved(batchId.parse(req.params.batchId)) });
+  } catch (error) {
+    if (error instanceof ImportError) return res.status(error.statusCode).json({ success: false, error: { message: error.message } });
+    next(error);
+  }
+});
+
+router.post('/:batchId/approve-all', async (req, res, next) => {
+  try {
+    const id = batchId.parse(req.params.batchId);
+    const isArticles = (await prisma.importBatch.findUnique({ where: { id }, select: { kind: true } }))?.kind === 'ARTICLE';
+    const reviewerId = (req as AuthRequest).user!.id;
+    const result = isArticles ? await approveArticleBatch(id, reviewerId, articleBatchInputSchema.parse(req.body ?? {})) : await approveBatch(id, reviewerId, approveBatchInputSchema.parse(req.body ?? {}));
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof ImportError) return res.status(error.statusCode).json({ success: false, error: { message: error.message } });
+    next(error);
+  }
+});
 
 router.post('/items/:itemId/approve', async (req, res, next) => {
   try {

@@ -18,6 +18,10 @@ Rules that apply to everything below: generated content must be marked as AI-gen
 
 No dates are committed here.
 
+## MVP plan
+
+The MVP scope, feature IDs (M1–M12), delivery steps and owner decisions are in `docs/PRD_MVP.md`; the operating procedures are in `docs/SOP.md`. The order above is refined there (load PYQs → pattern profile → daily ingest and drafts → generation → student experience → automation → beta).
+
 ## Earlier milestones
 
 1. Admin CRUD, role checks, news/PYQ ingestion, mappings, attempts and API tests (Milestone 2 foundation complete).

@@ -2,6 +2,7 @@ from pathlib import Path
 
 from ..hashing import sha256_file
 from ..ai.base import AiOutputError
+from .formats import detect_format
 from .parse import ParsedOption, ParsedQuestion
 
 
@@ -23,7 +24,7 @@ def _item(q: ParsedQuestion, mains: bool, key: dict[int, str] | None, warnings: 
     item: dict = {
         "questionNumber": q.number,
         "pageNumber": q.page,
-        "format": "DESCRIPTIVE" if mains else "SINGLE_CORRECT",
+        "format": "DESCRIPTIVE" if mains else detect_format(q.question_en or "", [o.text_en or "" for o in q.options]),
         "extractionMethod": q.method,
     }
     if q.confidence is not None:
@@ -61,7 +62,7 @@ def _item(q: ParsedQuestion, mains: bool, key: dict[int, str] | None, warnings: 
 
 
 def build_document(questions: list[ParsedQuestion], paper: dict, file: Path, key: dict[int, str] | None, warnings: list[str] | None = None) -> dict:
-    """Build an import-format-v1 PYQ document. Prelims items are SINGLE_CORRECT; the reviewer reclassifies."""
+    """Build an import-format-v1 PYQ document. Prelims formats are detected from the printed wording; the reviewer can change them."""
     if key and paper.get("answerKeyKind", "NONE") == "NONE":
         raise ValueError("an answer key was supplied but paper.answerKeyKind is NONE")
     mains = paper["stage"] == "MAINS"

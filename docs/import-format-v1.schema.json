@@ -75,6 +75,7 @@
                   "enum": [
                     "PROVISIONAL",
                     "FINAL",
+                    "UNOFFICIAL",
                     "NONE"
                   ]
                 },
@@ -304,6 +305,105 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "caType": {
+                    "type": "string",
+                    "enum": [
+                      "SCHEME_OR_POLICY",
+                      "LAW_OR_BODY",
+                      "AWARD_OR_HONOUR",
+                      "SPORTS",
+                      "SUMMIT_OR_INTERNATIONAL",
+                      "REPORT_OR_INDEX",
+                      "PLACE_OR_PERSON_IN_NEWS",
+                      "SCIENCE_TECH_OR_SPACE",
+                      "DEFENCE_OR_EXERCISE",
+                      "ECONOMY_DATA_OR_INSTITUTION",
+                      "ENVIRONMENT_OR_WILDLIFE",
+                      "UP_SPECIFIC",
+                      "OTHER"
+                    ]
+                  },
+                  "likelyFormats": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "SINGLE_CORRECT",
+                        "MULTIPLE_STATEMENTS",
+                        "ASSERTION_REASON",
+                        "MATCH_FOLLOWING",
+                        "CHRONOLOGY"
+                      ]
+                    },
+                    "maxItems": 3
+                  },
+                  "practiceQuestions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "format": {
+                          "type": "string",
+                          "enum": [
+                            "SINGLE_CORRECT",
+                            "MULTIPLE_STATEMENTS",
+                            "ASSERTION_REASON",
+                            "MATCH_FOLLOWING",
+                            "CHRONOLOGY"
+                          ]
+                        },
+                        "questionEn": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 3
+                              },
+                              "textEn": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 600
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "textEn"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 2,
+                          "maxItems": 5
+                        },
+                        "correctLabel": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 3
+                        },
+                        "explanationEn": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1500
+                        }
+                      },
+                      "required": [
+                        "format",
+                        "questionEn",
+                        "options",
+                        "correctLabel",
+                        "explanationEn"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 6
                   },
                   "aiDrafted": {
                     "type": "boolean"

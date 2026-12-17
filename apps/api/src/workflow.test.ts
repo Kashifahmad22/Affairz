@@ -53,8 +53,12 @@ describe('admin-to-student learning workflow', () => {
 
     const article = await request(app).get(`/api/v1/news/${newsId}`);
     expect(article.status).toBe(200); expect(article.body.data.mappings).toHaveLength(1);
-    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50');
-    expect(practice.status).toBe(200); expect(practice.body.data.some((item: { id: string }) => item.id === questionId)).toBe(true);
+    let found = false; let practiceStatus = 0;
+    for (let page = 1, pages = 1; page <= pages && !found; page += 1) { // the list is unordered, so look through every page (the database may hold real questions too)
+      const practice = await request(app).get(`/api/v1/practice/questions?pageSize=50&page=${page}`);
+      practiceStatus = practice.status; pages = practice.body.meta?.totalPages ?? 1; found = practice.body.data.some((item: { id: string }) => item.id === questionId);
+    }
+    expect(practiceStatus).toBe(200); expect(found).toBe(true);
     const selectedOptionId = pyq.body.data.options.find((item: { label: string }) => item.label === 'B').id;
     const submitted = await request(app).post('/api/v1/practice/attempts').set('Authorization', `Bearer ${studentToken}`).send({ pyqQuestionId: questionId, selectedOptionId });
     expect(submitted.status).toBe(201); expect(submitted.body.data.isCorrect).toBe(false);

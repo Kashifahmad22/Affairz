@@ -4,7 +4,7 @@ from pathlib import Path
 LABELS = ("A", "B", "C", "D")
 REQUIRED = ("question_number", "format")
 INT_COLUMNS = (("question_number", "questionNumber"), ("page_number", "pageNumber"), ("marks", "marks"), ("word_limit", "wordLimit"))
-ANSWER_KEY_KINDS = ("PROVISIONAL", "FINAL", "NONE")
+ANSWER_KEY_KINDS = ("PROVISIONAL", "FINAL", "UNOFFICIAL", "NONE")
 
 
 class CsvImportError(ValueError):
@@ -74,7 +74,7 @@ def pyq_csv_to_document(csv_path: Path, paper: dict) -> dict:
                 any_answer = True
             items.append(item)
     if any_answer and paper.get("answerKeyKind", "NONE") == "NONE":
-        errors.append("answers present: pass --answer-key-kind PROVISIONAL or FINAL")
+        errors.append("answers present: pass --answer-key-kind PROVISIONAL, FINAL or UNOFFICIAL")
     if errors:
         raise CsvImportError(errors)
     return {"formatVersion": 1, "kind": "PYQ", "paper": paper, "items": items}

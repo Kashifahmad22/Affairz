@@ -18,6 +18,6 @@ test.describe('Affairz responsive smoke journey', () => {
     await page.getByRole('link', { name: 'PYQs' }).click();
     await expect(page.getByRole('heading', { name: 'Previous Year Questions' })).toBeVisible();
     await page.getByRole('link', { name: 'Practice' }).click();
-    await expect(page.getByText('Verified practice questions will appear here.', { exact: true }).or(page.getByText(/Practice \/ 20/))).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Set up your practice' })).toBeVisible();
   });
 });

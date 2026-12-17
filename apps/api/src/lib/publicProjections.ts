@@ -10,10 +10,10 @@ export const publishedNewsWhere = { status: 'VERIFIED', publicationStatus: 'PUBL
  * that embeds a PYQ must use this select instead of `include`.
  */
 export const publicPyqSelect = {
-  id: true, paperId: true, subjectId: true, topicId: true, questionNumber: true, originalLanguage: true, format: true,
+  id: true, paperId: true, subjectId: true, topicId: true, questionNumber: true, originalLanguage: true, format: true, currentAffairsLevel: true, currentAffairsType: true,
   marks: true, wordLimit: true, questionEn: true, questionHi: true, explanationEn: true, explanationHi: true, sourceDocument: true,
   options: { select: { id: true, label: true, textEn: true, textHi: true }, orderBy: { label: 'asc' } },
-  paper: { select: { id: true, year: true, paperName: true, examination: { select: { id: true, code: true, name: true } } } },
+  paper: { select: { id: true, year: true, paperName: true, answerKeyKind: true, examination: { select: { id: true, code: true, name: true } } } },
   subject: true, topic: true,
 } as const satisfies Prisma.PYQQuestionSelect;
 
@@ -29,7 +29,7 @@ const taxonomySelect = { subjects: { include: { subject: true } }, topics: { inc
  */
 export const publicNewsSelect = {
   id: true, headlineEn: true, headlineHi: true, summaryEn: true, summaryHi: true, contentEn: true, contentHi: true,
-  importantFacts: true, category: true, contentKind: true, sourceName: true, sourceUrl: true, originalUrl: true, publishedAt: true,
+  importantFacts: true, caType: true, likelyFormats: true, category: true, contentKind: true, sourceName: true, sourceUrl: true, originalUrl: true, publishedAt: true,
   source: { select: { id: true, name: true, kind: true, homepageUrl: true, displayPolicy: true } },
   ...taxonomySelect,
 } as const satisfies Prisma.CurrentAffairSelect;

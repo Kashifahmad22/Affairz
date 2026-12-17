@@ -11,6 +11,8 @@ const isoDateTime = z.string().datetime({ offset: true });
 const questionFormat = z.enum(['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY', 'DESCRIPTIVE']);
 const extractionMethod = z.enum(['MANUAL', 'PDF_TEXT', 'OCR', 'AI']);
 const contentKind = z.enum(['EDITORIAL', 'NEWS', 'EXPLAINER']);
+const caType = z.enum(['SCHEME_OR_POLICY', 'LAW_OR_BODY', 'AWARD_OR_HONOUR', 'SPORTS', 'SUMMIT_OR_INTERNATIONAL', 'REPORT_OR_INDEX', 'PLACE_OR_PERSON_IN_NEWS', 'SCIENCE_TECH_OR_SPACE', 'DEFENCE_OR_EXERCISE', 'ECONOMY_DATA_OR_INSTITUTION', 'ENVIRONMENT_OR_WILDLIFE', 'UP_SPECIFIC', 'OTHER']);
+const likelyFormat = z.enum(['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY']);
 
 export const pyqItemSchema = z.object({
   questionNumber: z.number().int().positive(),
@@ -38,6 +40,16 @@ export const pyqItemSchema = z.object({
   if (item.answerLabel && !labels.includes(item.answerLabel)) ctx.addIssue({ code: 'custom', path: ['answerLabel'], message: 'answerLabel must be one of the option labels' });
 });
 
+/** An AI-drafted practice question for one article: not a PYQ, and always reviewed by a person before students see it. */
+export const practiceQuestionSchema = z.object({
+  format: likelyFormat,
+  questionEn: z.string().min(1).max(2000),
+  options: z.array(z.object({ label: z.string().min(1).max(3), textEn: z.string().min(1).max(600) })).min(2).max(5),
+  correctLabel: z.string().min(1).max(3),
+  explanationEn: z.string().min(1).max(1500),
+}).refine((q) => q.options.some((option) => option.label === q.correctLabel), { message: 'correctLabel must match an option label' })
+  .refine((q) => new Set(q.options.map((option) => option.label)).size === q.options.length, { message: 'option labels must be unique' });
+
 export const articleItemSchema = z.object({
   headlineEn: z.string().min(1).max(300),
   headlineHi: z.string().optional(),
@@ -53,6 +65,9 @@ export const articleItemSchema = z.object({
   sourceText: z.string().optional(),
   suggestedSubjects: z.array(z.string()).optional(),
   suggestedTopics: z.array(z.string()).optional(),
+  caType: caType.optional(),
+  likelyFormats: z.array(likelyFormat).max(3).optional(),
+  practiceQuestions: z.array(practiceQuestionSchema).max(6).optional(),
   aiDrafted: z.boolean(),
 });
 
@@ -73,7 +88,7 @@ export const pyqDocumentSchema = z.object({
     heldOn: isoDate,
     bookletSeries: z.string().optional(),
     officialUrl: httpUrl.optional(),
-    answerKeyKind: z.enum(['PROVISIONAL', 'FINAL', 'NONE']),
+    answerKeyKind: z.enum(['PROVISIONAL', 'FINAL', 'UNOFFICIAL', 'NONE']),
     answerKeySha256: hex64.optional(),
   }),
   items: z.array(pyqItemSchema).min(1).max(500),

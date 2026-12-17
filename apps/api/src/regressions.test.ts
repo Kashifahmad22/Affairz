@@ -100,6 +100,168 @@ describe('phase 0 regressions', () => {
     for (const key of forbiddenPyqKeys) expect(saved.pyqQuestion).not.toHaveProperty(key);
   });
 
+  it('checks a practice answer without signing in, reveals the key only in the reply, and saves nothing', async () => {
+    const question = await createQuestion(true);
+    const wrong = question.options.find((option) => option.id !== question.correctOptionId)!;
+    const before = await request(app).get('/api/v1/practice/questions?pageSize=50');
+    expect(JSON.stringify(before.body)).not.toContain('correctOptionId');
+    const miss = await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: wrong.id });
+    expect(miss.status).toBe(200);
+    expect(miss.body.data).toMatchObject({ isCorrect: false, correctOptionId: question.correctOptionId });
+    const hit = await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: question.correctOptionId });
+    expect(hit.body.data.isCorrect).toBe(true);
+    const other = await createQuestion(true);
+    expect((await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: other.options[0]!.id })).status).toBe(400);
+    const draft = await createQuestion(false);
+    expect((await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: draft.id, selectedOptionId: null })).status).toBe(404);
+    const saved = await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId: wrong.id });
+    expect(saved.body.data.correctOptionId).toBe(question.correctOptionId);
+  });
+
+  it('scores PYQ attempts by the paper marking scheme and practice attempts as 1 or 0, and a skip scores nothing', async () => {
+    const before = (await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data;
+    const question = await createQuestion(true);
+    const paper = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: question.id }, select: { paperId: true } });
+    await prisma.pYQPaper.update({ where: { id: paper.paperId }, data: { marksPerQuestion: 2, negativeMarks: 0.5 } });
+    const wrong = question.options.find((option) => option.id !== question.correctOptionId)!;
+    const attempt = (mode: string, selectedOptionId: string | null) => request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId, mode });
+    expect((await attempt('PYQ', question.correctOptionId)).body.data).toMatchObject({ outcome: 'correct', points: 2, mode: 'PYQ', repeat: false, scheme: { marksPerQuestion: 2, negativeMarks: 0.5 } });
+    expect((await attempt('PYQ', question.correctOptionId)).body.data).toMatchObject({ repeat: true, points: 0 });
+    expect((await attempt('PYQ', wrong.id)).body.data).toMatchObject({ outcome: 'wrong', points: 0, repeat: true });
+    expect((await attempt('PYQ', null)).body.data).toMatchObject({ outcome: 'skipped', points: 0 });
+    expect((await attempt('PRACTICE', question.correctOptionId)).body.data).toMatchObject({ points: 1, scheme: null, repeat: false });
+    expect((await attempt('PRACTICE', wrong.id)).body.data).toMatchObject({ outcome: 'wrong', points: 0 });
+    const preview = await request(app).post('/api/v1/practice/check').send({ pyqQuestionId: question.id, selectedOptionId: wrong.id, mode: 'PYQ' });
+    expect(preview.body.data.points).toBe(-0.5);
+    const progress = await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent());
+    expect(progress.status).toBe(200);
+    // The question was answered right first, so it counts once: +2 marks. The wrong answer and the skip are repeats of it.
+    const grew = (key: 'pyq' | 'practice', field: string) => progress.body.data[key][field] - before[key][field];
+    expect([grew('pyq', 'attempted'), grew('pyq', 'correct'), grew('pyq', 'wrong'), grew('pyq', 'skipped'), grew('pyq', 'points')]).toEqual([1, 1, 0, 0, 2]);
+    expect([grew('practice', 'attempted'), grew('practice', 'correct'), grew('practice', 'points')]).toEqual([1, 1, 1]);
+    expect(progress.body.data.repeats - before.repeats).toBe(4);
+    const other = await createQuestion(true);
+    await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: other.id, selectedOptionId: null, mode: 'PYQ' });
+    expect((await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data.pyq.skipped - before.pyq.skipped).toBe(1);
+    expect(progress.body.data.streak.studiedToday).toBe(true);
+    expect(progress.body.data.days.at(-1)).toMatchObject({ date: progress.body.data.today });
+    expect((await request(app).get('/api/v1/practice/progress')).status).toBe(401);
+  });
+
+  it('lets an admin audit a student\'s marks, and nobody else', async () => {
+    const question = await createQuestion(true);
+    const paper = await prisma.pYQQuestion.findUniqueOrThrow({ where: { id: question.id }, select: { paperId: true } });
+    await prisma.pYQPaper.update({ where: { id: paper.paperId }, data: { marksPerQuestion: 2, negativeMarks: 0.5 } });
+    const wrong = question.options.find((option) => option.id !== question.correctOptionId)!;
+    const answer = (selectedOptionId: string | null) => request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: question.id, selectedOptionId, mode: 'PYQ' });
+    await answer(wrong.id); await answer(question.correctOptionId);
+    const student = (await request(app).get('/api/v1/auth/me').set(asStudent())).body.data;
+    expect((await request(app).get(`/api/v1/admin/students/${student.id}/audit`).set(asStudent())).status).toBe(403);
+    expect((await request(app).get(`/api/v1/admin/students/${student.id}/audit`)).status).toBe(401);
+    const audit = (await request(app).get(`/api/v1/admin/students/${student.id}/audit`).set(asAdmin())).body.data;
+    expect(audit.consistent).toBe(true);
+    expect(JSON.stringify(audit)).not.toContain('passwordHash');
+    const mine = audit.attempts.filter((row: { question: { id: string } }) => row.question.id === question.id);
+    expect(mine.map((row: { counted: boolean; marks: number; outcome: string }) => [row.outcome, row.counted, row.marks]).sort()).toEqual([['correct', false, 0], ['wrong', true, -0.5]]);
+    const working = audit.byPaper.find((row: { paperId: string }) => row.paperId === paper.paperId);
+    expect(working.marks).toBeCloseTo(working.correct * 2 - working.wrong * 0.5, 6);
+    expect(working.workings).toBe(`${working.correct} right x 2 - ${working.wrong} wrong x 0.5`);
+    expect(working.wrong).toBeGreaterThanOrEqual(1);
+    expect(audit.oldProfileShowed.pyqMarks).toBeGreaterThanOrEqual(audit.summary.pyq.points);
+    const found = (await request(app).get('/api/v1/admin/students?q=' + encodeURIComponent(student.email.slice(0, 6))).set(asAdmin())).body.data;
+    expect(found.some((row: { id: string; answers: number }) => row.id === student.id && row.answers > 0)).toBe(true);
+    expect((await request(app).get('/api/v1/admin/students').set(asStudent())).status).toBe(403);
+    expect((await request(app).get('/api/v1/admin/students/not-a-uuid/audit').set(asAdmin())).status).toBe(400);
+  });
+
+  it('keeps extra AI questions for a published article hidden until an admin publishes them', async () => {
+    const headline = `Drafts news ${suffix}`;
+    const article = await createNews(true, { headlineEn: headline });
+    const q = (text: string) => ({ format: 'SINGLE_CORRECT', questionEn: text, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.' });
+    const upload = (body: object, headers = asAdmin()) => request(app).post('/api/v1/admin/news/question-drafts').set(headers).send(body);
+    const doc = { kind: 'ARTICLE_QUESTIONS', items: [{ headlineEn: headline.toUpperCase(), practiceQuestions: [q(`First ${suffix}?`), q(`Second ${suffix}?`), q(`first ${suffix}?`)] }, { headlineEn: 'No such article', practiceQuestions: [q('x?')] }] };
+    expect((await upload(doc, asStudent())).status).toBe(403);
+    expect((await upload({ kind: 'ARTICLE', items: [] })).status).toBe(400);
+    expect((await upload({ kind: 'ARTICLE_QUESTIONS', items: [{ headlineEn: headline, practiceQuestions: [{ ...q('bad?'), correctLabel: 'Z' }] }] })).status).toBe(400);
+    const result = await upload(doc);
+    expect(result.status).toBe(201);
+    expect(result.body.data).toMatchObject({ added: 2, duplicates: 1, unmatchedCount: 1, unmatched: ['No such article'] });
+    expect((await upload(doc)).body.data).toMatchObject({ added: 0, duplicates: 3 });
+    // Drafts are invisible to students everywhere.
+    const page = (await request(app).get(`/api/v1/news/${article.id}`)).body.data;
+    expect(page.practiceQuestions).toHaveLength(0);
+    const months = (await request(app).get('/api/v1/news/months')).body.data as { questions: number }[];
+    expect(JSON.stringify(months)).not.toContain('correctLabel');
+    const drafts = (await request(app).get('/api/v1/admin/news/question-drafts').set(asAdmin())).body;
+    const mine = drafts.data.filter((row: { currentAffair: { id: string } }) => row.currentAffair.id === article.id);
+    expect(mine).toHaveLength(2);
+    expect((await request(app).get(`/api/v1/news/practice/${mine[0].id}/check`).send({ label: 'B' })).status).toBe(404);
+    expect((await request(app).post(`/api/v1/news/practice/${mine[0].id}/check`).send({ label: 'B' })).status).toBe(404);
+    expect((await request(app).get('/api/v1/admin/news/question-drafts').set(asStudent())).status).toBe(403);
+    // Publish one, discard the other.
+    expect((await request(app).post('/api/v1/admin/news/question-drafts/publish').set(asAdmin()).send({ ids: [mine[0].id] })).body.data.published).toBe(1);
+    expect((await request(app).get(`/api/v1/news/${article.id}`)).body.data.practiceQuestions).toHaveLength(1);
+    expect((await request(app).post(`/api/v1/news/practice/${mine[0].id}/check`).send({ label: 'B' })).body.data).toMatchObject({ correct: true });
+    expect((await request(app).post('/api/v1/admin/news/question-drafts/discard').set(asAdmin()).send({ ids: [mine[1].id] })).body.data.discarded).toBe(1);
+    expect((await request(app).post('/api/v1/admin/news/question-drafts/publish').set(asAdmin()).send({ ids: [] })).status).toBe(400);
+  });
+
+  it('builds practice sets from past and current-affairs questions, hides drafts and keys, and scores current-affairs answers once', async () => {
+    const article = await createNews(true, { headlineEn: `Practice sets news ${suffix}` });
+    const make = (text: string, published: boolean) => prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, format: 'SINGLE_CORRECT', questionEn: text, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.', published } });
+    const live = await make(`Live ${suffix}?`, true); const draft = await make(`Draft ${suffix}?`, false);
+    const month = new Date().toISOString().slice(0, 7);
+    const set = async (query: string) => (await request(app).get(`/api/v1/practice/session?${query}`)).body.data as { available: { pyq: number; ca: number }; questions: { kind: string; id: string; options: { id: string }[] }[] };
+    const all = await set(`source=CA&count=50&month=${month}`);
+    expect(all.questions.some((q) => q.id === live.id)).toBe(true);
+    expect(all.questions.some((q) => q.id === draft.id)).toBe(false);
+    expect(JSON.stringify(all)).not.toMatch(/correctLabel|correctOptionId|explanationEn/);
+    expect((await set('source=CA&count=0&month=1999-01')).available.ca).toBe(0);
+    const years = (await request(app).get('/api/v1/practice/years')).body.data as number[];
+    expect(years).toEqual([...years].sort((a, b) => b - a));
+    expect((await set(`source=PYQ&count=5&month=${month}`)).questions.every((q) => q.kind === 'PYQ')).toBe(true);
+    const mixed = await set('source=MIXED&count=6');
+    expect(mixed.questions.length).toBeLessThanOrEqual(6);
+    expect((await set(`source=CA&count=50&month=${month}&exclude=ca:${live.id}`)).questions.some((q) => q.id === live.id)).toBe(false);
+    expect(new Set((await set('source=MIXED&count=20')).questions.map((q) => q.id)).size).toBe((await set('source=MIXED&count=20')).questions.length);
+    // Checking is public and saves nothing; attempts need an account.
+    const check = (label: string | null) => request(app).post('/api/v1/practice/ca-check').send({ questionId: live.id, label });
+    expect((await check('B')).body.data).toMatchObject({ outcome: 'correct', correctOptionId: 'B', points: 1 });
+    expect((await check('Z')).status).toBe(400);
+    expect((await request(app).post('/api/v1/practice/ca-check').send({ questionId: draft.id, label: 'B' })).status).toBe(404);
+    expect((await request(app).post('/api/v1/practice/ca-attempts').send({ questionId: live.id, label: 'B' })).status).toBe(401);
+    const before = (await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data;
+    const attempt = (label: string | null) => request(app).post('/api/v1/practice/ca-attempts').set(asStudent()).send({ questionId: live.id, label });
+    expect((await attempt('A')).body.data).toMatchObject({ outcome: 'wrong', points: 0, repeat: false });
+    expect((await attempt('B')).body.data).toMatchObject({ outcome: 'correct', points: 0, repeat: true });
+    const after = (await request(app).get('/api/v1/practice/progress?tzOffset=330').set(asStudent())).body.data;
+    // Counted once, by its first answer (wrong): no points, one more wrong answer, and the second try is a repeat.
+    expect(after.practice.attempted - before.practice.attempted).toBe(1);
+    expect(after.practice.wrong - before.practice.wrong).toBe(1);
+    expect(after.practice.points - before.practice.points).toBe(0);
+    expect(after.repeats - before.repeats).toBe(1);
+    expect(after.recent.some((row: { question: { kind: string; articleId: string } }) => row.question.kind === 'CA' && row.question.articleId === article.id)).toBe(true);
+  });
+
+  it('serves the next unsolved question for the solve flow and honours the session exclude list', async () => {
+    const first = await createQuestion(true);
+    const second = await createQuestion(true);
+    const paperIds = (await prisma.pYQQuestion.findMany({ where: { id: { in: [first.id, second.id] } }, select: { paperId: true } })).map((row) => row.paperId);
+    const next = async (query: string, auth = true) => { const r = request(app).get(`/api/v1/practice/next?year=2096${query}`); return (await (auth ? r.set(asStudent()) : r)).body.data as { question: { id: string } | null; remaining: number };
+    };
+    const open = await next('', false);
+    expect(open.question).not.toBeNull();
+    expect(JSON.stringify(open)).not.toContain('"correctOptionId"');
+    const all = new Set<string>(); let cursor = open;
+    for (let i = 0; i < 40 && cursor.question; i++) { all.add(cursor.question.id); cursor = await next(`&exclude=${[...all].join(',')}`, false); }
+    expect(all.has(first.id) && all.has(second.id)).toBe(true);
+    expect(cursor.question).toBeNull();
+    await request(app).post('/api/v1/practice/attempts').set(asStudent()).send({ pyqQuestionId: first.id, selectedOptionId: first.options[0]!.id, mode: 'PYQ' });
+    const afterAttempt = await next('');
+    expect(afterAttempt.question?.id).not.toBe(first.id);
+    expect(paperIds.length).toBe(2);
+  });
+
   it('rejects practice attempts with an option from another question', async () => {
     const question = await createQuestion(true);
     const other = await createQuestion(true);

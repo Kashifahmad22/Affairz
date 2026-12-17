@@ -68,6 +68,21 @@ describe('import format and staging', () => {
     expect((await request(app).get('/api/v1/admin/imports').set(asStudent())).status).toBe(403);
   });
 
+  it('stages and approves a PYQ paper whose key kind is UNOFFICIAL, and rejects unknown kinds', async () => {
+    const doc = pyqDoc([pyqItem()]);
+    const unofficial = { ...doc, paper: { ...doc.paper, paperCode: `SYN-UNOFF-${suffix}`, answerKeyKind: 'UNOFFICIAL', answerKeySha256: 'b'.repeat(64) } };
+    const staged = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(unofficial);
+    expect(staged.status).toBe(201);
+    const [item] = (await request(app).get(`/api/v1/admin/imports/${staged.body.data.batch.id}/items?status=PENDING`).set(asAdmin())).body.data;
+    const approved = await request(app).post(`/api/v1/admin/imports/items/${item.id}/approve`).set(asAdmin()).send({ subjectId });
+    expect(approved.status).toBe(200);
+    const paper = await prisma.pYQPaper.findFirstOrThrow({ where: { paperName: { contains: `SYN-UNOFF-${suffix}` } } });
+    expect(paper.answerKeyKind).toBe('UNOFFICIAL');
+    const unknown = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ ...doc, paper: { ...doc.paper, answerKeyKind: 'GUESSED' } });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.issues.map((issue: { path: unknown[] }) => issue.path)).toContainEqual(['paper', 'answerKeyKind']);
+  });
+
   it('rejects an answer label that is not an option', async () => {
     const response = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send(pyqDoc([pyqItem({ answerLabel: 'Z' })]));
     expect(response.status).toBe(400);
@@ -337,6 +352,43 @@ describe('import format and staging', () => {
     expect((await prisma.importItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('PENDING');
     const fixed = { ...article, summaryEn: 'Synthetic written summary', contentEn: 'Synthetic written body' };
     expect((await approve(item.id, { subjectIds: [subjectId], payload: fixed })).status).toBe(200);
+  });
+
+  it('stores the kind and likely question styles of an article and rejects unknown ones', async () => {
+    const base = { headlineEn: `Synthetic pattern ${uniq()}`, summaryEn: 's', contentEn: 'c', contentKind: 'EXPLAINER', originalUrl: 'https://example.com/m', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', aiDrafted: true };
+    const bad = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, likelyFormats: ['ESSAY'] }] });
+    expect(bad.status).toBe(400);
+    const [item] = await stage({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, caType: 'SCHEME_OR_POLICY', likelyFormats: ['MULTIPLE_STATEMENTS', 'MATCH_FOLLOWING'] }] });
+    const response = await approve(item.id, { subjectIds: [subjectId] });
+    expect(response.status).toBe(200);
+    const record = await prisma.currentAffair.findUniqueOrThrow({ where: { id: response.body.data.recordId } });
+    expect(record).toMatchObject({ caType: 'SCHEME_OR_POLICY', likelyFormats: ['MULTIPLE_STATEMENTS', 'MATCH_FOLLOWING'] });
+  });
+
+  it('creates practice questions with the article, hides the key until an answer is checked, and only for published articles', async () => {
+    const question = (n: number) => ({ format: 'MULTIPLE_STATEMENTS', questionEn: `Synthetic practice ${n} ${uniq()}`, options: [{ label: 'A', textEn: '1 only' }, { label: 'B', textEn: '1 and 2' }], correctLabel: 'B', explanationEn: 'Synthetic explanation' });
+    const base = { headlineEn: `Synthetic with questions ${uniq()}`, summaryEn: 's', contentEn: 'c', contentKind: 'EXPLAINER', originalUrl: 'https://example.com/q', publishedAt: '2090-01-01T00:00:00Z', retrievedAt: '2090-01-02T00:00:00Z', aiDrafted: true };
+    const invalid = await request(app).post('/api/v1/admin/imports').set(asAdmin()).send({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, practiceQuestions: [{ ...question(1), correctLabel: 'Z' }] }] });
+    expect(invalid.status).toBe(400);
+    const [item] = await stage({ formatVersion: 1, kind: 'ARTICLE', source: { name: sourceName }, items: [{ ...base, practiceQuestions: [question(1), question(2)] }] });
+    const response = await approve(item.id, { subjectIds: [subjectId] });
+    expect(response.status).toBe(200);
+    const articleId = response.body.data.recordId as string;
+    const stored = await prisma.newsPracticeQuestion.findMany({ where: { currentAffairId: articleId }, orderBy: { position: 'asc' } });
+    expect(stored).toHaveLength(2);
+    expect((await request(app).get(`/api/v1/news/${articleId}`)).status).toBe(404);
+    expect((await request(app).post(`/api/v1/news/practice/${stored[0].id}/check`).send({ label: 'B' })).status).toBe(404);
+    expect((await request(app).post(`/api/v1/admin/news/${articleId}/publish`).set(asAdmin())).status).toBe(200);
+    const page = await request(app).get(`/api/v1/news/${articleId}`);
+    expect(page.status).toBe(200);
+    expect(page.body.data.practiceQuestions).toHaveLength(2);
+    const text = JSON.stringify(page.body);
+    for (const hidden of ['correctLabel', 'explanationEn', 'Synthetic explanation']) expect(text).not.toContain(hidden);
+    const wrong = await request(app).post(`/api/v1/news/practice/${stored[0].id}/check`).send({ label: 'A' });
+    expect(wrong.body.data).toMatchObject({ correct: false, correctLabel: 'B', explanationEn: 'Synthetic explanation' });
+    expect((await request(app).post(`/api/v1/news/practice/${stored[0].id}/check`).send({ label: 'B' })).body.data.correct).toBe(true);
+    expect((await request(app).delete(`/api/v1/admin/news/practice-questions/${stored[1].id}`).set(asAdmin())).status).toBe(204);
+    expect(await prisma.newsPracticeQuestion.count({ where: { currentAffairId: articleId } })).toBe(1);
   });
 
   it('approving an article creates a draft linked to its source and keeps sourceText private', async () => {

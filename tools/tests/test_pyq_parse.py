@@ -190,7 +190,7 @@ def test_three_option_question_is_flagged_and_not_merged():
     lines = _prelims_block(1, options=3) + _prelims_block(2)
     questions = parse_prelims([_page("\n".join(lines))])
     assert [q.number for q in questions] == [1, 2]
-    assert "Q1: expected 4 options, found 3" in questions[0].warnings
+    assert "Q1: expected 4 or 5 options, found 3" in questions[0].warnings
     assert questions[1].warnings == []
 
 
@@ -358,8 +358,18 @@ def test_stray_numbered_line_inside_option_text_is_flagged():
     assert flagged, [q.warnings for q in questions]
 
 
-def test_question_with_missing_number_flags_the_question_it_was_folded_into():
+def test_question_with_missing_number_is_recovered_and_flagged():
     lines = _prelims_block(1) + ["Synthetic question two whose number was lost?"] + [f"({c}) Synthetic other option {c}" for c in "abcd"] + _prelims_block(3)
+    questions = parse_prelims([_page("\n".join(lines))])
+    assert [q.number for q in questions] == [1, 2, 3]
+    assert not questions[0].warnings
+    assert questions[1].question_en == "Synthetic question two whose number was lost?" and len(questions[1].options) == 4
+    assert questions[1].warnings == ["Q2: question number not read; inferred from the order (check the paper)"]
+    assert not questions[2].warnings
+
+
+def test_missing_number_with_a_lowercase_stem_start_stays_folded_and_flagged():
+    lines = _prelims_block(1) + ["synthetic fragment that cannot be told from a wrapped option"] + [f"({c}) Synthetic other option {c}" for c in "abcd"] + _prelims_block(3)
     questions = parse_prelims([_page("\n".join(lines))])
     assert "Q1: possible merged or misparsed text" in questions[0].warnings
     assert "Q3: numbering gap: expected 2 found 3" in questions[1].warnings
@@ -402,3 +412,84 @@ def test_short_answer_key_page_with_no_entries_still_uses_ocr_path(tmp_path, mon
     key = _synthetic_pdf(tmp_path / "k.pdf", ["Synthetic"])
     result = _cli(_extract_args(pdf, tmp_path / "o.json", "--answer-key", str(key), "--key-kind", "FINAL"))
     assert result.exit_code == 1 and "No readable pages" in result.output
+
+
+# --- real-layout robustness (synthetic text only) ---------------------------------------------------------
+
+def _q(text):
+    return parse_prelims([_page(text)])
+
+
+def test_two_options_per_line():
+    q = _q("1. Synthetic question?\n  (a) 2018      (b) 2017\n  (c) 2020      (d) 2019")[0]
+    assert [(o.label, o.text_en) for o in q.options] == [("A", "2018"), ("B", "2017"), ("C", "2020"), ("D", "2019")]
+    assert not q.warnings
+
+
+def test_column_major_two_per_line_options_are_sorted():
+    q = _q("1. Synthetic question?\n(a) Synthetic one (c) Synthetic three\n(b) Synthetic two (d) Synthetic four")[0]
+    assert [(o.label, o.text_en) for o in q.options] == [("A", "Synthetic one"), ("B", "Synthetic two"), ("C", "Synthetic three"), ("D", "Synthetic four")]
+    assert not q.warnings
+
+
+def test_option_marker_without_space_and_wrapped_option_text():
+    q = _q("1. Synthetic question?\n(a) Synthetic name(b) Synthetic other\n(c)Synthetic third\n(d) Synthetic fourth that wraps\n    onto a second line")[0]
+    assert [o.text_en for o in q.options] == ["Synthetic name", "Synthetic other", "Synthetic third", "Synthetic fourth that wraps\nonto a second line"]
+
+
+def test_fifth_option_is_accepted_without_warning():
+    q = _q("1. Synthetic question?\n(a) one\n(b) two\n(c) three\n(d) four\n(e) Synthetic not attempted")[0]
+    assert [o.label for o in q.options] == list("ABCDE") and not q.warnings and q.confidence == 0.6
+
+
+def test_codes_grid_options_and_table_rows_are_not_options():
+    text = (
+        "1. Match List-I with List-II using the codes:\n"
+        "   List-I          List-II\n"
+        "   A. Synthetic a     1. Synthetic w\n"
+        "   B. Synthetic b     2. Synthetic x\n"
+        "   C. Synthetic c     3. Synthetic y\n"
+        "   D. Synthetic d     4. Synthetic z\n"
+        "   Codes:\n"
+        "          A   B   C   D\n"
+        "   (a)    4   2   1   3\n"
+        "   (b)    3   1   4   2\n"
+        "   (c)    3   4   1   2\n"
+        "   (d)    2   3   4   1\n"
+        "2. Synthetic next question?\n(a) one\n(b) two\n(c) three\n(d) four"
+    )
+    first, second = _q(text)
+    assert [o.text_en for o in first.options] == ["4  2  1  3", "3  1  4  2", "3  4  1  2", "2  3  4  1"] and not first.warnings
+    assert "A. Synthetic a" in first.question_en and second.number == 2
+
+
+def test_statement_items_on_one_line_do_not_trigger_a_merge_warning():
+    text = "1. Synthetic arrange these:\n1. Synthetic first  2. Synthetic second\n3. Synthetic third  4. Synthetic fourth\nSelect the correct answer from the codes:\n(a) 1, 2, 3, 4\n(b) 2, 1, 4, 3\n(c) 3, 4, 1, 2\n(d) 4, 3, 2, 1"
+    q = _q(text)
+    assert len(q) == 1 and not q[0].warnings
+
+
+def test_question_numbered_like_a_statement_after_options_starts_a_new_question():
+    text = "1. Synthetic with statements:\n1. Synthetic s1\n2. Synthetic s2\nCorrect?\n(a) a\n(b) b\n(c) c\n(d) d\n3. Synthetic third question?\n(a) a\n(b) b\n(c) c\n(d) d"
+    assert [q.number for q in _q(text)] == [1, 3]
+
+
+def test_assertion_reason_wrapped_line_is_not_option_a():
+    text = (
+        "1. Given below are two statements, one is labelled as Assertion\n"
+        "(A) and the other as Reason (R). Select using the codes:\n"
+        "(a) Both (A) and (R) are true\n(b) (A) is false\n(c) (A) is true\n(d) (R) is true"
+    )
+    q = _q(text)[0]
+    assert [o.label for o in q.options] == list("ABCD") and not q.warnings
+    assert "Reason (R)" in q.question_en
+
+
+def test_empty_option_text_is_flagged():
+    q = _q("1. Synthetic formula question?\n(a)\n(b) Synthetic b\n(c)\n(d) Synthetic d")[0]
+    assert any("option text is empty for A, C" in w for w in q.warnings)
+
+
+def test_ocr_confidence_of_the_page_is_used():
+    page = PageText(1, "1. Synthetic q?\n(a) a\n(b) b\n(c) c\n(d) d", "OCR", ocr_confidence=0.9)
+    assert parse_prelims([page], english_only=True)[0].confidence == 0.9
