@@ -175,17 +175,31 @@ def ocr_crop(image, box: tuple[int, int, int, int], lang: str = "eng", psm: int 
     for i, word in enumerate(data["text"]):
         if word.strip() and float(data["conf"][i]) >= 0:
             lines.setdefault((data["block_num"][i], data["par_num"][i], data["line_num"][i]), []).append(i)
+    records: list[dict] = []
+    for indices in lines.values():
+        words = [data["text"][i].strip() for i in indices]
+        records.append(
+            {
+                "words": words,
+                "indices": indices,
+                "top": min(data["top"][i] for i in indices),
+                "bottom": max(data["top"][i] + data["height"][i] for i in indices),
+                "left": min(data["left"][i] for i in indices),
+                "text": " ".join(words),
+            }
+        )
+    records = _attach_lone_numbers(records)
     kept: list[tuple[int, str]] = []
     confs: list[float] = []
-    for indices in sorted(lines.values(), key=lambda ix: min(data["top"][i] for i in ix)):
-        words = [data["text"][i].strip() for i in indices]
-        line = _BOX_NOISE.sub("", " ".join(words))
+    for record in sorted(records, key=lambda r: r["top"]):
+        words, indices = record["words"], record["indices"]
+        line = _BOX_NOISE.sub("", record["text"])
         line = _JUNK_PREFIX.sub("", line)  # QR-code noise to the left of an item number
         line = _COMMA_NUMBER.sub(r"\1. ", line)
         if not line:
             continue
         mean = sum(float(data["conf"][i]) for i in indices) / len(indices)
-        top = min(data["top"][i] for i in indices)
+        top = record["top"]
         marker = bool(_OPTION_OR_NUMBER.match(line))
         if _BOOKLET_CODE.match(line) or (_PAGE_FOOTER.match(line) and top > height * 0.8):
             continue
@@ -195,9 +209,33 @@ def ocr_crop(image, box: tuple[int, int, int, int], lang: str = "eng", psm: int 
             continue  # a watermark number
         if mean < 30 and not marker:
             continue  # QR code / watermark noise
-        kept.append((min(data["top"][i] for i in indices), line))
+        kept.append((top, line))
         confs.extend(float(data["conf"][i]) for i in indices)
     return OcrColumn("\n".join(line for _, line in sorted(kept, key=lambda k: k[0])), round(sum(confs) / len(confs) / 100, 3) if confs else None)
+
+
+_LONE_NUMBER = re.compile(r"^\d{1,3}\s*[.,]$")
+
+
+def _attach_lone_numbers(records: list[dict]) -> list[dict]:
+    """Put a question number that Tesseract read as a line of its own back in front of its line.
+
+    The number hangs to the left of the first line of the question and sits a few pixels lower or higher, so
+    sorting by line top can put it after the line (`With reference to ...` then `141.`). A lone number is
+    joined to the nearest line to its right whose vertical span covers the number's middle.
+    """
+    out = list(records)
+    for number in [r for r in records if _LONE_NUMBER.match(r["text"].strip())]:
+        middle = (number["top"] + number["bottom"]) / 2
+        mates = [r for r in out if r is not number and r["left"] > number["left"] and r["top"] <= middle <= r["bottom"]]
+        if not mates:
+            continue
+        mate = min(mates, key=lambda r: r["left"])
+        mate["text"] = f"{number['text'].strip()} {mate['text']}"
+        mate["words"] = [number["text"].strip(), *mate["words"]]
+        mate["left"] = number["left"]
+        out.remove(number)
+    return out
 
 
 def image_backed_pages(pdf: Path) -> set[int]:
@@ -227,6 +265,61 @@ def image_backed_pages(pdf: Path) -> set[int]:
             area = (width / xppi * 72) * (height / yppi * 72)
             covered[page] = max(covered.get(page, 0.0), area / (sizes[page - 1][0] * sizes[page - 1][1]))
     return {page for page, share in covered.items() if share >= 0.85}
+
+
+_SKEW_LIMIT = 8.0  # degrees searched either way
+_SKEW_MIN = 0.15  # tilts smaller than this are left alone
+
+
+def estimate_skew(image) -> float:
+    """Tilt of the text lines in degrees (PIL convention: positive means the page must be turned counter-clockwise).
+
+    Projection-profile search on a quarter-size ink map: the rotation that makes the row sums of the ink
+    most uneven (text lines separated by white gaps) is the one that makes the lines level. Returns 0.0 for
+    a page without enough ink to judge.
+    """
+    import numpy as np
+    from PIL import Image
+
+    small = image.resize((max(image.width // 4, 1), max(image.height // 4, 1)))
+    a = np.asarray(small, dtype=float)
+    ink = a < (a.mean() - 40)
+    if ink.mean() < 0.005:
+        return 0.0
+    base = Image.fromarray(ink.astype("uint8") * 255)
+
+    def score(angle: float) -> float:
+        rotated = np.asarray(base.rotate(angle, resample=Image.BILINEAR)) > 127
+        h, w = rotated.shape
+        rows = rotated[int(h * 0.08) : int(h * 0.92), int(w * 0.05) : int(w * 0.95)].sum(axis=1).astype(float)
+        return float((rows * rows).sum())
+
+    coarse = max(np.arange(-_SKEW_LIMIT, _SKEW_LIMIT + 0.01, 0.5), key=score)
+    return float(max(np.arange(coarse - 0.5, coarse + 0.51, 0.1), key=score))
+
+
+def deskew(image):
+    """Turn a tilted scan level (white fill). A tilted line makes Tesseract cut words in two at the right edge."""
+    angle = estimate_skew(image)
+    if abs(angle) < _SKEW_MIN:
+        return image
+    return image.rotate(angle, resample=3, expand=False, fillcolor=255)  # 3 = bicubic
+
+
+def binarize(image):
+    """Pure black on white, cut at half the paper's brightness.
+
+    Faint ink from the reverse of the leaf, the watermark digits and the shading of a camera or scanner
+    lamp sit above this level; the printed text sits well below it. Tesseract's own binarisation keeps that
+    haze and then drops whole code rows of match-the-list tables.
+    """
+    import numpy as np
+    from PIL import Image
+
+    a = np.asarray(image)
+    paper = float(np.percentile(a, 50))
+    level = min(max(paper * 0.5, 60.0), 140.0)
+    return Image.fromarray(np.where(a < level, 0, 255).astype("uint8"))
 
 
 def remove_rules(image, min_length: int = 60):

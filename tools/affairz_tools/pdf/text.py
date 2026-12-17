@@ -193,7 +193,7 @@ class _ScanState:
     def run(self, pdf: Path, numbers: list[int], lang: str) -> None:
         from concurrent.futures import ThreadPoolExecutor
 
-        from .ocr import ocr_crop, remove_rules, render_gray
+        from .ocr import binarize, deskew, ocr_crop, remove_rules, render_gray
 
         os.environ.setdefault("OMP_THREAD_LIMIT", "1")
         images: dict[int, object] = {}
@@ -206,7 +206,7 @@ class _ScanState:
             except OcrUnavailable as error:
                 self.failures[number] = error
                 continue
-            image = remove_rules(image)
+            image = binarize(remove_rules(deskew(image)))
             images[number] = image
             middles[number] = _ink_gap(image)
         found = sorted((m for m in middles.values() if m is not None), key=lambda g: g[0] + g[1])

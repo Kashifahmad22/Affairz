@@ -11,7 +11,9 @@ OPTION_START = re.compile(r"^\s*[(\[{]?\s*([a-eA-E])\s*[)\]}]\s*(.*)$")
 # OCR variants: the bracket read as a letter or bar ("jd)", "id)", "|a)"), a brace or a stray "j" ("c}", "dj)").
 OPTION_START_OCR = re.compile(r"^\s*(?:[(\[{|!]?\s*[A-Za-z|!]{0,2}?)([a-e])\s*(?:[jJ]?[)\]}]|[jJ])(?:\s+(.*)|$)")
 # A bracketed one- or two-character marker of any kind (OCR read "(b)" as "(6)" or "fe)").
-OCR_BRACKET_ANY = re.compile(r"^\s*(?:[(\[{|!]\s*[0-9a-z|!]{1,2}\s*[)\]}jJ]|[0-9a-z]{1,2}[)\]}])\s+(.*)$")
+OCR_BRACKET_ANY = re.compile(r"^\s*(?:[(\[{|!]\s*[0-9a-z|!]{0,2}\s*[)\]}jJ]|[0-9a-z]{1,2}[)\]}])\s+(.*)$")
+# A marker glued to the code digits of a match-the-list row ("(b)2 4 1 3", "()2 4 3 1"): space it so it parses.
+GLUED_CODE_ROW = re.compile(r"^(\s*[(\[{|!]?\s*[A-Za-z|!]{0,2}\s*[)\]}])(?=\d)")
 CLEAN_OPTION = re.compile(r"^\s*[(\[{]\s*[a-eA-E]\s*[)\]}]")
 INLINE_OPTION_OCR = re.compile(r"[\s_\u2014\u2013-]+(?:[A-Za-z|!(\[{]{0,3}?)([a-e])\s*(?:[jJ]?[)\]}]|[jJ])(?=\s|$)\s*")
 INLINE_OPTION = re.compile(r"\s*[(\[{]\s*([a-eA-E])\s*[)\]}]\s*")
@@ -181,6 +183,11 @@ def _drafts(pages: list[PageText], with_options: bool) -> list[_Draft]:
             line = MULTISPACE.sub("  ", raw.replace("\t", "  ")).rstrip()
             if not line.strip():
                 continue
+            if page.method == "OCR":
+                line = GLUED_CODE_ROW.sub(r"\1 ", line)
+                if (lead := CLEAN_OPTION.match(line)) and "(J)" in line:
+                    # A pen stroke beside "(d)" reads as "(J)": on a line led by option (c) it is the next label.
+                    line = line.replace("(J)", f"({chr(ord(lead.group(0).strip(' ([{)]}').lower()) + 1)})", 1)
             start = QUESTION_START.match(line)
             if start and int(start.group(1)) == 1 and drafts and all(d.page < page.number and len(d.options) < 2 for d in drafts):
                 # Numbered instructions on an earlier (cover) page: the real paper starts here, at question 1.
