@@ -47,7 +47,7 @@ export function Dashboard({ language }: { language: Language }) {
 
     <LatestEditions />
 
-    <section><div className="mb-4 flex items-end justify-between gap-3"><h2>{t.today}</h2><Link to={`/news${params.toString() ? `?${params}` : ''}`} className="text-sm text-pen">View all</Link></div><NewsBrowser language={language} limit={6} /></section>
+    <section><div className="mb-4 flex items-end justify-between gap-3"><h2>{t.today}</h2><Link to={`/news${params.toString() ? `?${params}` : ''}`} className="text-sm text-pen">View all</Link></div><NewsBrowser language={language} limit={6} compact /></section>
 
     {profile && profile.questions > 0 && <section className="card p-6"><div className="flex items-end justify-between"><h2 className="text-2xl">How current affairs is asked</h2><Link to="/patterns" className="text-sm text-pen">See the full pattern</Link></div><p className="mt-2 text-slate-600"><strong className="text-pen">{share(profile.currentAffairs, profile.questions)}%</strong> of past UPPCS Prelims GS-I questions were current affairs. Most often they ask about:</p><div className="mt-3 flex flex-wrap gap-2 text-sm">{top(profile.byType, 3).map(([key, count]) => <Link key={key} to={`/pyqs?currentAffairs=true&caType=${key}`} className="rounded-full bg-mark-soft px-3 py-1">{labelFor(typeLabels, key)} · {share(count, profile.currentAffairs)}%</Link>)}</div><p className="mt-4 text-sm text-slate-500">In these styles:</p><div className="mt-2 flex flex-wrap gap-2 text-sm">{top(profile.byFormat, 3).map(([key, count]) => <Link key={key} to={`/pyqs?currentAffairs=true&format=${key}`} className="rounded-full bg-slate-100 px-3 py-1">{labelFor(formatLabels, key)} · {share(count, profile.currentAffairs)}%</Link>)}</div></section>}
 
