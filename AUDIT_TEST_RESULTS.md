@@ -10,19 +10,19 @@ This file replaces the original pre-remediation results. The original numbers ar
 |---|---|---|
 | User journeys (UI-driven) | 25 of 27 steps pass, 2 fail (J2, J12) | **26 of 26 steps pass, 0 fail** (the J2 workaround step was replaced by a real UI step) |
 | API security and reliability checks | 47 of 50 pass (S24, S25, S37 fail) | **51 of 51 pass** (S48 and S49 re-specified for the new limiter, S49b added, S22b now asserts the flag is gone) |
-| Browser crawl (anonymous / student / admin) | 272 loads, 0 overflow, console errors only on intentional 401/403 on `/admin` | **374 loads** (9 viewport/theme runs in English + 3 in Hindi: 375, 390, 768, 1024, 1440, 1920 light; 390 and 1440 dark; 390, 768, 1440 Hindi). 0 horizontal overflow, 0 page errors, 0 failed or error API responses (the 401/403 on `/admin` for signed-out and student users no longer occur) |
-| Daily edition journey (F15) | not exercised | **9 of 9 pass** on a labelled synthetic edition |
-| Unit tests: API (Vitest) | 134 passed | **159 passed (23 files)** |
-| Unit tests: web (Vitest) | 71 passed | **117 passed (19 files)** |
+| Browser crawl (anonymous / student / admin) | 272 loads, 0 overflow, console errors only on intentional 401/403 on `/admin` | **272 loads** (8 English viewport/theme runs: 375, 390, 768, 1024, 1440, 1920 light; 390 and 1440 dark). 0 horizontal overflow, 0 page errors, 0 failed or error API responses (the 401/403 on `/admin` for signed-out and student users no longer occur) |
+| Daily edition journey (F15) | not exercised | **8 of 8 pass** on a labelled synthetic edition |
+| Unit tests: API (Vitest) | 134 passed | **157 passed (22 files)** |
+| Unit tests: web (Vitest) | 71 passed | **94 passed (17 files)** |
 | Toolkit tests (pytest) | 281 passed | **281 passed** |
 | Typecheck, lint, production build | clean | **clean** (`pnpm typecheck`, `pnpm lint`, `pnpm build`) |
-| Playwright e2e (`tests/e2e`) | not run (stale login selectors) | **15 of 15 pass**: 12 responsive smoke runs (375, 768, 1024, 1440) including the new English/Hindi switch test, and 3 authenticated workflow tests (admin CMS/PYQ/mapping/evaluation, student read/bookmark/solve/denied, admin import review) |
+| Playwright e2e (`tests/e2e`) | not run (stale login selectors) | **11 of 11 pass**: 8 responsive smoke runs (375, 768, 1024, 1440; 2 tests each) and 3 authenticated workflow tests (admin CMS/PYQ/mapping/evaluation, student read/bookmark/solve/denied, admin import review) |
 | Database migrations | n/a | **No schema change was made**, so no new migration; `prisma migrate deploy` applied cleanly on a fresh audit database |
 
 Honest notes on these numbers:
 - The journey, security and edition scripts were run against a database freshly built from the migrations and seeds. Two selectors in the audit script itself (journey 13, which picks the pending batch in the Review queue) needed adjusting after the remediation changed how batches are titled, and the journey 14 step consumed the pending batch, so the final 26/26 run was made on the same database after a rebuilt-database run that showed those two selector failures (J13 and J14) and nothing else. No product code changed between those runs.
 - The Playwright e2e config used a local executable path for Chromium (`playwright.local.config.ts`, git-ignored); the committed `playwright.config.ts` is unchanged.
-- The web package still has no DOM test environment: unit tests render to static markup. Interaction behaviour (language switching, tabs, forms) is covered by the Playwright runs, not by unit tests.
+- The web package still has no DOM test environment: unit tests render to static markup. Interaction behaviour (tabs, forms) is covered by the Playwright runs, not by unit tests.
 
 ## 1. Finding status (original IDs)
 
@@ -32,19 +32,19 @@ See `AUDIT_REMEDIATION_REPORT.md` for root causes, files and tests. Result of re
 |---|---|---|---|
 | F1 | Medium | J12 archive step; API test: archived article gone from list, search, detail, bookmarks, related | **FIXED** |
 | F2 | Medium | J2 UI step (subject and topic persist); API validation tests | **FIXED** |
-| F3 | Medium | Hindi crawl (3 viewports), e2e language test, unit tests; **partial coverage**: news practice questions and Study/Practice chrome stay English (limitation L1) | **FIXED with limitation** |
+| F3 | Medium | Scope decision: Hindi is not part of the MVP; student UI is English only; Hindi DB and admin fields preserved | **DEFERRED PRODUCT SCOPE** (not a release blocker) |
 | F4 | Low-Medium | S37 and 32-call malformed-id sweep | **FIXED** |
 | F5 | Medium | S24, S25 and a 10-endpoint answer-exposure sweep | **FIXED** |
 | F6 | Medium | S48, S49, S49b and 6 limiter tests | **FIXED** |
 | F7 | Low | crawl (no 401/403 for signed-out/student on `/admin`), e2e assertion of zero admin requests | **FIXED** |
-| F8 | Low | crawl `lang` = `hi` on all 102 Hindi loads, `en` on all 272 English loads; e2e | **FIXED** |
+| F8 | Low | Follows F3: `<html lang="en">` is correct for an English-only app; crawl shows `en` on all 272 loads | **DEFERRED PRODUCT SCOPE** (not a release blocker) |
 | F9 | Low | crawl: 0 unlabelled inputs, 0 unnamed buttons; PYQ editor small targets 201 to 1 | **FIXED (residual small links, L3)** |
 | F10 | Low | screenshots 1024/1440/1920; no overflow | **FIXED** |
 | F11 | Info | unit test of `batchTitle`; API returns uploader | **FIXED (files without a stored name stay "Untitled import")** |
-| F12 | Info | 15 of 15 e2e tests pass | **FIXED** |
+| F12 | Info | 11 of 11 e2e tests pass | **FIXED** |
 | F13 | Info | documented decision (section 4 of the remediation report) | **DOCUMENTED, not changed** |
 | F14 | Info | API tests: scheme persisted, validated, scored; official scheme preserved | **FIXED** |
-| F15 | Info | `tests/audit/editions.cjs` 9 of 9 | **VERIFIED** |
+| F15 | Info | `tests/audit/editions.cjs` 8 of 8 | **VERIFIED** |
 | F16 | Info | S22b: `aiDrafted` absent from student responses | **FIXED (decision documented)** |
 
 ## 2. Journey results (`tests/audit/workflows.cjs`)
@@ -151,7 +151,6 @@ Synthetic edition dated 2099-01-05 for each paper, labelled `[AUDIT TEST] Synthe
 | Student can reveal the Mains model structure on request | **PASS** | structure shown after click |
 | Second paper edition opens (The Indian Express) | **PASS** |  |
 | News page can browse paper, month and day down to the edition | **PASS** | synthetic month listed |
-| Hindi mode shows the English-only note on the edition page | **PASS** | html lang=hi |
 | No failed API calls or script errors during the edition journey | **PASS** |  |
 
 ## 5. Browser crawl (`tests/audit/crawl.cjs`)
@@ -199,18 +198,17 @@ Overall median load 992 ms, 95th percentile 1423 ms (local dev server, unminifie
 
 ## 6. Playwright end-to-end (`tests/e2e`)
 
-Run with the local Chromium: `pnpm exec playwright test -c playwright.local.config.ts` (the local config only adds the browser path). Results: 12 smoke tests (mobile 375, tablet 768, laptop 1024, desktop 1440; dashboard overflow and console errors, navigation, English/Hindi switch with `<html lang>` and persistence) and 3 authenticated workflow tests all passed. The first re-run of the smoke suite caught a **real regression** introduced by the new language switch: at 768 px the signed-out header overflowed by 17 px. It was fixed (tighter header gaps below 1024 px) and re-verified in the crawl at 768 px English and Hindi.
+Run with the local Chromium: `pnpm exec playwright test -c playwright.local.config.ts` (the local config only adds the browser path). Results after the scope correction: 8 smoke tests (mobile 375, tablet 768, laptop 1024, desktop 1440; dashboard overflow and console errors, navigation) and 3 authenticated workflow tests all passed. An earlier run caught a **real regression** from the (since removed) language switch: at 768 px the signed-out header overflowed by 17 px. The header-gap fix was kept and is verified in the English crawl at 768 px.
 
 ## 7. Visual notes
 
 - News list at 1440 px now flows day groups into two columns, so single-article days no longer leave the right half empty; mobile and tablet are unchanged. Reading order is column-first (a design trade-off noted in the remediation report).
-- Hindi renders with correct Devanagari shaping and line height in headlines, summaries and article bodies (390, 768, 1440 screenshots). Fields without Hindi fall back to English with a small "English" tag.
 - Dark mode (390, 1440) crawled with no overflow or errors; contrast was inspected on sampled screens only, not measured.
 
 ## 8. What was not tested
 
 - **Production** (`affairz-web.onrender.com`): NOT TESTED and not touched. Render cold starts, live CORS and real Postgres behaviour are unverified.
 - Real devices and browsers other than headless Chromium; screen-reader and keyboard-only passes (automated signals only); measured colour contrast; load and concurrency.
-- Account-level language sync is covered by API tests only; the web change that calls `PATCH /auth/me` was not exercised against a real signed-in switch in the browser.
+- Hindi student experience: NOT IN SCOPE for the MVP (deferred, B3); not tested.
 - AI drafting tests that call an external model (the toolkit suite uses fakes; the 281 tests pass).
 

@@ -20,19 +20,4 @@ test.describe('Affairz responsive smoke journey', () => {
     await page.getByRole('link', { name: 'Practice' }).click();
     await expect(page.getByRole('heading', { name: 'Set up your practice' })).toBeVisible();
   });
-
-  test('switches between English and Hindi, keeps <html lang> in sync and remembers the choice', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    const group = page.getByRole('group', { name: 'Language / भाषा' });
-    await group.getByRole('button', { name: 'Hindi' }).click();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-    await expect(group.getByRole('button', { name: 'Hindi' })).toHaveAttribute('aria-pressed', 'true');
-    await page.goto('/news');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-    await group.getByRole('button', { name: 'English' }).click();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  });
 });

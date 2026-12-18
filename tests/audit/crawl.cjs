@@ -94,12 +94,10 @@ async function visit(page, role, vpName, scheme, label, action) {
   const all = VIEWPORTS.map(([w, h]) => [w, h, 'light']).concat([[390, 844, 'dark'], [1440, 900, 'dark']]);
   const only = process.env.AUDIT_RUN; const runs = only ? all.filter(([w, , s]) => `${w}:${s}` === only) : all;
   for (const [w, h, scheme] of runs) {
-    const LANG = process.env.AUDIT_LANG === 'hi' ? 'hi' : null; // AUDIT_LANG=hi crawls with the Hindi language chosen
-    const vp = LANG ? `${w}-hi` : `${w}`;
+    const vp = `${w}`;
     // anonymous
     {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme });
-      if (LANG) await ctx.addInitScript(() => localStorage.setItem('affairz_language', 'hi'));
       const page = await ctx.newPage();
       for (const [route, name] of [['/login', 'login'], ['/signup', 'signup'], ['/', 'home'], ['/news', 'news'], ['/pyqs', 'pyqs'], ['/practice', 'practice'], ['/admin', 'admin-blocked'], ['/profile', 'profile-blocked']]) {
         results.push(await visit(page, 'anonymous', vp, scheme, name, () => page.goto(WEB + route)));
@@ -108,7 +106,6 @@ async function visit(page, role, vpName, scheme, label, action) {
     }
     for (const who of ['student', 'admin']) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, storageState: states[who] });
-      if (LANG) await ctx.addInitScript(() => localStorage.setItem('affairz_language', 'hi'));
       const page = await ctx.newPage();
       if (who === 'student') {
         for (const [route, name] of studentRoutes(id)) results.push(await visit(page, who, vp, scheme, name, () => page.goto(WEB + route)));
@@ -125,7 +122,7 @@ async function visit(page, role, vpName, scheme, label, action) {
     }
     console.log(`viewport ${w} ${scheme} done (${results.length} page loads so far)`);
   }
-  fs.writeFileSync(path.join(OUT, only ? `crawl-${only.replace(':', '-')}${process.env.AUDIT_LANG === 'hi' ? '-hi' : ''}.json` : 'crawl.json'), JSON.stringify(results, null, 1));
+  fs.writeFileSync(path.join(OUT, only ? `crawl-${only.replace(':', '-')}.json` : 'crawl.json'), JSON.stringify(results, null, 1));
   await browser.close();
   const bad = results.filter((r) => r.error || r.issues.pageErrors.length || r.issues.console.length || r.issues.failedRequests.length);
   console.log(`${results.length} page loads, ${bad.length} with errors, ${results.filter((r) => r.overflowX).length} with horizontal overflow`);

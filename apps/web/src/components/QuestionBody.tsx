@@ -8,11 +8,11 @@ const panel = 'rounded-2xl border border-line bg-[rgb(var(--c-chip))]';
  * an Assertion and a Reason as two blocks, or List-I and List-II as two columns, then the closing instruction.
  * `heading` makes the opening line a heading element (the question is the title of its page).
  */
-export function QuestionBody({ text, heading, size = 'lg', lang }: { text: string | null | undefined; heading?: 'h1' | 'h2'; size?: 'lg' | 'md'; lang?: 'en' | 'hi' }) {
+export function QuestionBody({ text, heading, size = 'lg' }: { text: string | null | undefined; heading?: 'h1' | 'h2'; size?: 'lg' | 'md' }) {
   const blocks = parseQuestion(text);
   const stemSize = size === 'lg' ? 'text-lg md:text-xl' : 'text-base md:text-lg';
   let usedHeading = false;
-  return <div lang={lang} className="space-y-4">
+  return <div className="space-y-4">
     {blocks.map((block, index) => {
       if (block.kind === 'stem') {
         const Tag = heading && !usedHeading ? heading : 'p'; usedHeading = true;

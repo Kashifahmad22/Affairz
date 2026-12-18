@@ -36,10 +36,6 @@ async function step(name, fn) { try { const detail = await fn(); results.push({ 
     await page.goto(`${WEB}/news`); const paper = page.getByRole('button', { name: /The Hindu/ }).first(); await paper.click().catch(() => page.getByText('The Hindu').first().click());
     await page.waitForTimeout(800); const txt = await page.locator('main').innerText(); await shot('news-paper-browse'); if (!/2099|January/i.test(txt)) throw new Error('month/day of the synthetic edition not offered'); return 'synthetic month listed';
   });
-  await step('Hindi mode shows the English-only note on the edition page', async () => {
-    await page.goto(`${WEB}/news/edition/the-hindu/2099-01-05`); await page.getByRole('group', { name: 'Language / भाषा' }).getByRole('button', { name: 'Hindi' }).click(); await page.waitForTimeout(600);
-    const lang = await page.evaluate(() => document.documentElement.lang); if (lang !== 'hi') throw new Error(`html lang=${lang}`); await shot('edition-hindi-mode'); return 'html lang=hi';
-  });
   await step('No failed API calls or script errors during the edition journey', async () => { if (bad.length) throw new Error(bad.slice(0, 3).join(' | ')); });
   fs.writeFileSync(path.join(OUT, 'editions.json'), JSON.stringify(results, null, 1)); await browser.close();
   console.log(`\n${results.filter((r) => r.status === 'PASS').length} pass, ${results.filter((r) => r.status === 'FAIL').length} fail`);

@@ -6,16 +6,27 @@ Date: 2026-12-18. Branch: `claude/admiring-wozniak-19rjx7`. Scope: the 16 findin
 
 **Production was not touched.** No production database access was used or available, no production account was created, nothing was seeded or deployed to production, and no secret was printed or committed. All runs used the local development database and the separate local `affairz_audit` database. The isolated Render audit stack was deliberately not created.
 
+## 0. Scope correction: Hindi is not part of the MVP
+
+The first remediation pass delivered an English/Hindi student switch (F3, F8). That was outside the intended MVP, so it was removed. F3 and F8 are now **DEFERRED PRODUCT SCOPE**, not release blockers, and the Hindi student experience is item B3 in `POST_MVP_BACKLOG.md`.
+
+**Removed (student-facing only):** the header language switch and its logic (`lib/language.ts`, `useLanguage.tsx` and tests), Hindi rendering and Devanagari styling in student pages and components, the inline `<html lang>` script, `PATCH /auth/me` and its test (`preferences.test.ts`), `questionHi`/`textHi` in `GET /practice/session`, Hindi crawl runs, the e2e language test, the edition-journey Hindi step and the Hindi screenshots. Student pages are back to the English-only state of the base commit.
+
+**Preserved:** all Hindi database columns and stored translations (no schema change, no data deleted), admin-side Hindi fields, `GET /auth/me` (still returns `preferredLanguage`), and the dormant `i18n.ts` / `language` prop plumbing that existed before the audit.
+
+**Kept (unrelated remediation):** F1 archive fix, F2 subject/topic assignment, F4 id validation, F5 answer and explanation protection, F6 auth limits, F7 admin gate, F9 labelled fields, F10 two-column news layout, F11 uploader names, F12 e2e repair, F14 paper scheme, F15 edition seed, F16 `aiDrafted` removal, the 768 px header overflow fix, and the 44 px / 40 px touch targets in `LatestEditions` and `NewsBrowser`. Their tests all still pass.
+
 ## 1. Summary
 
 | | Count |
 |---|---|
 | Findings in the original audit | 16 (F1 to F16) |
-| Fixed in code with regression tests | 13 (F1, F2, F3 with a limitation, F4, F5, F6, F7, F8, F9, F10, F11, F12, F14) |
+| Fixed in code with regression tests | 11 (F1, F2, F4, F5, F6, F7, F9, F10, F11, F12, F14) |
+| Deferred product scope (not release blockers) | 2 (F3 Hindi student experience, F8 `<html lang>` for Hindi; see section 0) |
 | Decision documented, behaviour deliberately not changed | 1 (F13) |
-| Fixed as an audit-only addition / verified | 1 (F15: seed and journey script, 9 of 9 pass) |
+| Fixed as an audit-only addition / verified | 1 (F15: seed and journey script, 8 of 8 pass) |
 | Fixed by removing the data from responses, decision documented | 1 (F16) |
-| Still open | 0 findings; 5 limitations (section 7) |
+| Still open | 0 findings; 4 limitations (section 7) |
 
 Schema changes: none, so no migration. API contract changes are listed in section 6.
 
@@ -37,12 +48,10 @@ Format: original severity, root cause, files, fix, regression tests, remaining l
 - **Tests:** `adminCms.test.ts` (persist, reload, orphan-topic 400, student detail shows classification); journey 2 now passes through the UI.
 - **Contract change:** a `PATCH` that changes only `subjectIds` and would orphan a stored topic now returns 400 (previously accepted silently).
 
-### F3 (Medium) Hindi never reached students
-- **Root cause:** language state was a constant `'en'` with no switch; the Hindi fields were never rendered.
-- **Fix:** real English/Hindi switch in the header ("EN | हिं", `aria-pressed`, group named "Language / भाषा"); logic in `apps/web/src/lib/language.ts` and `useLanguage.tsx`. Precedence: choice on this device, then account preference, then English. The choice is saved to the account with the new `PATCH /auth/me`. Hindi headlines, summaries, article bodies, PYQ questions and options, explanations (where the API returns them) render across the news feed, article detail, related PYQs, PYQ list and detail, solve, practice, dashboard. A missing Hindi field falls back to English per element with a small "English" tag and `lang="en"`. Devanagari font fallbacks and line height added.
-- **Files:** `apps/web/src/lib/{language,useLanguage}.ts(x)`, `i18n.ts`, `main.tsx`, `index.html`, `tailwind.config.js`, `index.css`, `components/{Layout,PyqAnswer,QuestionBody,OptionButton,NewsBrowser,LatestEditions}.tsx`, student pages; API: `apps/api/src/modules/auth/routes.ts` (`PATCH /auth/me`), `modules/practice/sessionRoutes.ts` (now returns `questionHi`/`textHi`).
-- **Tests:** `lib/language.test.ts`, `lib/useLanguage.test.tsx`, `i18n.test.ts` (key parity); `apps/api/src/preferences.test.ts` (saves; rejects anonymous, unknown language and any extra field so no role escalation); e2e `smoke.spec.ts` language test; Hindi crawl at 390, 768 and 1440.
-- **Limitation L1:** news practice questions, important facts, the Study and Practice chrome and the daily brief are English only because the data model has no Hindi fields for them (see backlog B3). Hindi mode shows an "English only" note there rather than hiding content.
+### F3 (Medium) Hindi never reached students: DEFERRED PRODUCT SCOPE
+- **Decision:** Hindi was never part of the current Affairz MVP, so this is not a defect and not a release blocker. The student experience is English only. The earlier implementation (language switch, account language sync, Hindi rendering) was removed in the scope correction (section 0).
+- **Preserved:** the Hindi database fields, stored translations and admin-side capabilities. Nothing was deleted and there was no schema change. `GET /auth/me` still returns `preferredLanguage`.
+- **Tracked in:** `POST_MVP_BACKLOG.md` item B3 (Hindi student experience).
 
 ### F4 (Low-Medium) Malformed identifiers returned HTTP 500
 - **Root cause:** `:id` values reached Prisma unvalidated; Postgres raised an invalid-uuid error.
@@ -69,8 +78,8 @@ Format: original severity, root cause, files, fix, regression tests, remaining l
 - **Fix:** `AdminGate` decides first; only an admin mounts `AdminShell` (which holds all queries). Signed-out users make no request at all; the denied screen has an h1, an alert explanation, and "Sign in" (with `?next=/admin`) or "Back to home".
 - **Files:** `apps/web/src/pages/Admin.tsx`. **Tests:** `Admin.test.tsx` (`resolveAdminAccess`, `AdminGate` never calls the shell for non-admins, `AdminDenied`); e2e asserts zero `/api/v1/admin` requests for a signed-out visitor; the crawl shows no 401/403 any more.
 
-### F8 (Low) `<html lang>` always `en`
-- **Fix:** synchronous update with the language (inline script in `index.html` before first paint, bootstrap in `main.tsx`, layout effect on change). **Tests:** `language.test.ts`; e2e; crawl: `lang="hi"` on all 102 Hindi loads, `en` on all 272 English loads.
+### F8 (Low) `<html lang>` always `en`: DEFERRED PRODUCT SCOPE
+- Only matters once a Hindi student experience exists. With an English-only MVP `<html lang="en">` is correct. Tracked with B3 in `POST_MVP_BACKLOG.md`.
 
 ### F9 (Low) Admin form labels, validation, targets, keyboard
 - **Fix:** reusable accessible `Field` component (visible label, hint, error, `aria-invalid`, `aria-describedby`, "(required)" marker) used across the News CMS, PYQ editor, Mapping desk, Sources, Subjects & topics; plain-language validation (the PYQ form no longer throws on invalid JSON); admin tablist is a real `tablist` with roving tabindex and arrow/Home/End keys; targets raised to at least 40 px; a bug where the examination and parent-subject selects shared one state field is fixed; the placeholder that contained real student names was replaced.
@@ -80,13 +89,13 @@ Format: original severity, root cause, files, fix, regression tests, remaining l
 ### F10 (Low) Desktop news layout
 - **Root cause:** one card column left half of the content width empty on days with one article.
 - **Fix:** from 1280 px the day groups flow into two balanced columns (`NewsBrowser.tsx`); phone, tablet and the compact dashboard grid unchanged. Verified at 1024, 1440, 1920 (screenshots, no overflow). Trade-off: reading order is column-first.
-- **Also found by e2e:** the new language switch pushed the signed-out header 17 px past the viewport at 768 px; fixed in `Layout.tsx` (header gaps), verified in English and Hindi crawls.
+- **Also found by e2e:** the signed-out header ran 17 px past the viewport at 768 px; fixed in `Layout.tsx` (header gaps), verified in the English crawl at 768. An earlier language switch had caused it; the switch is gone, the fix is kept.
 
 ### F11 (Info) Import batches showed "unnamed file"
 - **Fix:** `GET /admin/imports` now returns `createdBy {id, name, email}`; the Review queue title is the stored file name, else "Import by <name or email> on <date>", else "Untitled import (<id prefix>)". No file name is invented. **Files:** `modules/imports/adminRoutes.ts`, `pages/admin/ReviewQueue.tsx`. **Tests:** API test for the fields, `batchTitle` unit test.
 
 ### F12 (Info) Stale Playwright suite
-- **Fix:** login helper uses `getByLabel('Email')`, the password label and the current "Sign in" button without changing the interface; admin tabs are `role=tab`; form selectors use the new visible labels; nav assertions scoped to the visible main navigation; practice step uses the solve flow; the signed-out `/admin` step asserts the new denied screen and zero admin requests. Added the English/Hindi test. **Result:** 15 of 15 pass. **Files:** `tests/e2e/authenticated.spec.ts`, `tests/e2e/smoke.spec.ts`.
+- **Fix:** login helper uses `getByLabel('Email')`, the password label and the current "Sign in" button without changing the interface; admin tabs are `role=tab`; form selectors use the new visible labels; nav assertions scoped to the visible main navigation; practice step uses the solve flow; the signed-out `/admin` step asserts the new denied screen and zero admin requests. **Result:** 11 of 11 pass. **Files:** `tests/e2e/authenticated.spec.ts`, `tests/e2e/smoke.spec.ts`.
 
 ### F13 (Info) Flashcard progress is device-local
 - **Decision:** not required for the MVP and not changed. The Study page already tells the student progress stays on the device. A synced version needs a new table and API plus a conflict rule, which is a schema change and a separate piece of work (`POST_MVP_BACKLOG.md`, important improvement 1). No silent database change was made.
@@ -98,7 +107,7 @@ Format: original severity, root cause, files, fix, regression tests, remaining l
 - **Limitation L4:** `PATCH` changes the paper only when examination, year and paper name are all sent (the UI always sends them).
 
 ### F15 (Info) Daily editions not exercised
-- **Fix (audit-only):** `prisma/audit/seed-editions.ts` (`pnpm audit:seed:editions`) imports one clearly labelled synthetic edition per paper (date 2099-01-05, label "[AUDIT TEST] Synthetic edition. Not a real ... edition.", own-wording evergreen facts, example.org links) through the real admin API; `reset.ts` removes them. `tests/audit/editions.cjs` verifies the edition API, the page and its label, that answers and model structures are absent before asking, the reveal of a blank answer and of the Mains model structure, month/day browsing, and Hindi mode. **9 of 9 pass.** Synthetic editions are never presented as genuine.
+- **Fix (audit-only):** `prisma/audit/seed-editions.ts` (`pnpm audit:seed:editions`) imports one clearly labelled synthetic edition per paper (date 2099-01-05, label "[AUDIT TEST] Synthetic edition. Not a real ... edition.", own-wording evergreen facts, example.org links) through the real admin API; `reset.ts` removes them. `tests/audit/editions.cjs` verifies the edition API, the page and its label, that answers and model structures are absent before asking, the reveal of a blank answer and of the Mains model structure and month/day browsing. **8 of 8 pass.** Synthetic editions are never presented as genuine.
 
 ### F16 (Info) `aiDrafted` exposed to students
 - **Decision:** the student web never used the flag; it was internal review metadata. It is removed from the `/news/:id` practice-question select (single place). A student-facing "AI-assisted" label is a product and transparency question, not an engineering default; if wanted, add a dedicated boolean from a reviewed-and-approved state rather than exposing the raw drafting flag (backlog). **Test:** `hardening.test.ts` and audit S22b.
@@ -111,30 +120,30 @@ Evaluated against the product vision (current affairs, PYQ connections, practice
 
 | Gate | Before | After |
 |---|---|---|
-| API tests | 134 | 159 passed (23 files) |
-| Web tests | 71 | 117 passed (19 files) |
+| API tests | 134 | 157 passed (22 files) |
+| Web tests | 71 | 94 passed (17 files) |
 | Toolkit tests | 281 | 281 passed |
 | Typecheck, lint, production build | clean | clean |
-| Playwright e2e | not run | 15 of 15 passed |
+| Playwright e2e | not run | 11 of 11 passed |
 | Journeys | 25 of 27 | 26 of 26 |
 | Security checks | 47 of 50 | 51 of 51 |
-| Crawl | 272 loads | 374 loads, 0 overflow, 0 errors, 0 failed requests |
-| Daily edition journey | not tested | 9 of 9 |
+| Crawl | 272 loads | 272 loads (8 English runs), 0 overflow, 0 errors, 0 failed requests |
+| Daily edition journey | not tested | 8 of 8 |
 
-NOT TESTED: production, real devices and browsers other than headless Chromium, screen readers, measured colour contrast, load, an in-browser account-level language sync round trip.
+NOT TESTED: production, real devices and browsers other than headless Chromium, screen readers, measured colour contrast, load, a Hindi student experience (deferred).
 
 ## 5. Agents used
 
-The lead (this session) inspected the repository, set file ownership, ran the integration, fixed the cross-cutting items itself (F12, F15, the 768 px overflow, the news layout fix, the Hindi session payload and `PATCH /auth/me` that the Hindi agent reported as API gaps, the audit-script updates, documentation) and made the release decision. Four specialist sub-agents worked in the same working tree with disjoint file ownership; shared files were never edited at the same time. Two ran in parallel first (backend and UI), then the other two after the files they needed were free. No agent committed; the lead reviewed the reports and ran the full gates.
+The lead (this session) inspected the repository, set file ownership, ran the integration, fixed the cross-cutting items itself (F12, F15, the 768 px overflow, the news layout fix, the audit-script updates, documentation) and made the release decision. Four specialist sub-agents worked in the same working tree with disjoint file ownership; shared files were never edited at the same time. Two ran in parallel first (backend and UI), then the other two after the files they needed were free. No agent committed; the lead reviewed the reports and ran the full gates.
 
 | Agent | Responsibility | Result |
 |---|---|---|
 | 1 Security and Backend | F4, F5, F6, F11 (API half), F16 | 15 new API tests, 149 passing at hand-off |
 | 2 Admin CMS | F1, F2, F9 (News CMS), F14 | 8 new API tests and web tests, 157 passing at hand-off |
-| 3 Student Experience and i18n | F3, F8 | 108 web tests passing at hand-off; reported the API gaps |
+| 3 Student Experience and i18n | F3, F8 | Output reverted in the scope correction (section 0); both findings deferred |
 | 4 UI/UX and Accessibility | F7, F9 (other desks), F10, F11 (web half) | 85 web tests passing at hand-off; F10 not visually checked by the agent (the lead checked) |
 
-**Integration issues:** (1) the Hindi agent's header change caused a real 17 px overflow at 768 px that no unit test could catch (found by the e2e suite, fixed by the lead); (2) the UI agent's first F10 change (a third column) did not fix single-article days, found by looking at the 1440 screenshot, replaced by the two-column flow; (3) the e2e suite had to be rewritten against the new labels from several agents' changes; (4) two audit-script selectors were stale after the batch title change; (5) a TypeScript error in one agent's in-progress test file disappeared once the other agent finished (no action needed); (6) agents could not run API tests in parallel because the suite shares one development database, so API work was serialised.
+**Integration issues:** (1) the language switch added to the header caused a real 17 px overflow at 768 px that no unit test could catch (found by the e2e suite, fixed by the lead; the fix stays, the switch is gone); (2) the UI agent's first F10 change (a third column) did not fix single-article days, found by looking at the 1440 screenshot, replaced by the two-column flow; (3) the e2e suite had to be rewritten against the new labels from several agents' changes; (4) two audit-script selectors were stale after the batch title change; (5) a TypeScript error in one agent's in-progress test file disappeared once the other agent finished (no action needed); (6) agents could not run API tests in parallel because the suite shares one development database, so API work was serialised.
 
 ## 6. API contract changes
 
@@ -142,14 +151,12 @@ The lead (this session) inspected the repository, set file ownership, ran the in
 - `aiDrafted` is gone from `practiceQuestions` on `GET /news/:id`.
 - Malformed ids return 404 (public) or 400 (admin and mutation routes) instead of 500.
 - Auth limits: `GET /auth/me` unthrottled; login limited per IP plus email on failures; register separate; 429 body carries `retryAfterSeconds`.
-- New `PATCH /auth/me` (`preferredLanguage` only, `.strict()`).
 - `GET /admin/imports` rows include `createdBy`.
 - `PATCH`/`POST /admin/news` validate subject/topic/examination ids (400); `POST`/`PATCH /admin/pyqs` accept the optional paper scheme fields; coded 400/409 errors now return their message.
-- `GET /practice/session` PYQ questions now include `questionHi` and `textHi`.
 
 ## 7. Remaining limitations
 
-- **L1** Hindi is missing for news practice questions, important facts, the daily brief and some chrome (needs data-model work; backlog B3).
+- **L1** Hindi student experience is deferred product scope (F3, F8), not a limitation of the English MVP; see `POST_MVP_BACKLOG.md` B3.
 - **L2** Auth throttling counters are per API instance and in memory.
 - **L3** Up to 12 undersized inline targets per page; no screen-reader or keyboard-only pass.
 - **L4** Admin PYQ `PATCH` updates the paper only when examination, year and paper name are all sent.
@@ -168,7 +175,7 @@ Honest account: in this remediation phase **no Skill-tool skill was invoked**. T
 ## 10. Next steps before creating the isolated Render audit stack
 
 1. Review this branch (the Changes panel or `git log 0fc13fd..HEAD`) and decide whether to accept L1 to L4.
-2. Decide the student-facing "AI-assisted" label question (F16) and whether Hindi for news practice questions (B3) is needed for the audit.
+2. Decide the student-facing "AI-assisted" label question (F16) (Hindi is out of MVP scope, B3).
 3. Review `render.audit.yaml` (untested Blueprint): service names, plan, region, `WEB_ORIGINS` for the audit web URL, and a fresh `JWT_SECRET`.
 4. Confirm the audit stack will have its own database (never the production one) and that `AUDIT_CONFIRM_REMOTE=<db host>` is set only on that stack's shell.
 5. After the stack exists: run `pnpm audit:accounts` and `pnpm audit:seed` (and `pnpm audit:seed:editions`) from its shell; send the two generated passwords to the auditor over a private channel; delete the stack when the audit ends.

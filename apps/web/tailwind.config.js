@@ -16,7 +16,7 @@ export default {
         green: { 50: v('green-50'), 600: v('green-600'), 800: v('green-800') },
         emerald: { 50: v('emerald-50'), 800: v('emerald-800') },
       },
-      fontFamily: { sans: ['Hind', '"Noto Sans Devanagari"', 'Mangal', 'Kohinoor Devanagari', 'system-ui', 'sans-serif'], display: ['"Bricolage Grotesque"', 'Hind', '"Noto Sans Devanagari"', 'Mangal', 'Kohinoor Devanagari', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['Hind', 'system-ui', 'sans-serif'], display: ['"Bricolage Grotesque"', 'Hind', 'system-ui', 'sans-serif'] },
       borderRadius: { card: '14px' },
       boxShadow: { card: '0 1px 2px rgb(var(--shadow) / .05), 0 1px 1px rgb(var(--shadow) / .03)', lift: '0 10px 24px -10px rgb(var(--shadow) / .22), 0 2px 4px rgb(var(--shadow) / .06)' },
     },

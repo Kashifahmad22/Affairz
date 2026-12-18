@@ -46,7 +46,7 @@ export function setupQuery(setup: Setup, count: number = setup.count, exclude: s
 }
 
 export type SessionQuestion = {
-  kind: 'PYQ' | 'CA'; id: string; format: string; questionEn: string; questionHi?: string | null; options: { id: string; label: string; textEn: string; textHi?: string | null }[]; subject: string | null;
+  kind: 'PYQ' | 'CA'; id: string; format: string; questionEn: string; options: { id: string; label: string; textEn: string }[]; subject: string | null;
   paper?: { year?: number; paperName?: string; answerKeyKind?: string };
   article?: { id: string; headlineEn: string; publishedAt: string };
 };

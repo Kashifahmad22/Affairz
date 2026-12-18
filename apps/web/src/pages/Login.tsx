@@ -36,7 +36,7 @@ export function Login({ initialMode }: { initialMode?: 'signin' | 'signup' } = {
   }
 
   const tab = (value: 'signin' | 'signup', label: string) => <button type="button" role="tab" aria-selected={mode === value} onClick={() => { setMode(value); setError(''); }} className={`min-h-[44px] flex-1 rounded-full text-sm font-semibold ${mode === value ? 'bg-pen text-on-accent' : 'text-slate-700'}`}>{label}</button>;
-  return <div lang="en" className="mx-auto max-w-md space-y-5">
+  return <div className="mx-auto max-w-md space-y-5">
     <BackButton to="/" where="home" />
     <div><h1>{signup ? 'Create your account' : 'Welcome back'}</h1><p className="mt-2 text-slate-600">{signup ? 'Save your score, keep a daily streak and see your progress by subject. It is free.' : 'Sign in to continue your streak and see your progress.'}</p></div>
     <div role="tablist" aria-label="Account" className="flex gap-1 rounded-full border border-line bg-surface p-1">{tab('signin', 'Sign in')}{tab('signup', 'Create account')}</div>

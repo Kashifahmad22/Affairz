@@ -54,7 +54,7 @@ router.get('/session', optionalAuth, async (req, res, next) => {
       pickedCa.length ? prisma.newsPracticeQuestion.findMany({ where: { id: { in: pickedCa } }, select: { id: true, format: true, questionEn: true, options: true, currentAffair: { select: { id: true, headlineEn: true, publishedAt: true, subjects: { take: 1, select: { subject: { select: { nameEn: true } } } } } } } }) : [],
     ]);
     const questions = shuffled([
-      ...pyq.map((q) => ({ kind: 'PYQ' as const, id: q.id, format: q.format, questionEn: q.questionEn, questionHi: q.questionHi, options: q.options.map((o) => ({ id: o.id, label: o.label, textEn: o.textEn, textHi: o.textHi })), subject: q.subject?.nameEn ?? null, paper: { year: q.paper.year, paperName: q.paper.paperName, answerKeyKind: q.paper.answerKeyKind } })),
+      ...pyq.map((q) => ({ kind: 'PYQ' as const, id: q.id, format: q.format, questionEn: q.questionEn, options: q.options.map((o) => ({ id: o.id, label: o.label, textEn: o.textEn })), subject: q.subject?.nameEn ?? null, paper: { year: q.paper.year, paperName: q.paper.paperName, answerKeyKind: q.paper.answerKeyKind } })),
       ...ca.map((q) => ({ kind: 'CA' as const, id: q.id, format: q.format, questionEn: q.questionEn, options: (q.options as Option[]).map((o) => ({ id: o.label, label: o.label, textEn: o.textEn })), subject: q.currentAffair.subjects[0]?.subject.nameEn ?? null, article: { id: q.currentAffair.id, headlineEn: q.currentAffair.headlineEn, publishedAt: q.currentAffair.publishedAt }, paper: { answerKeyKind: 'AI_DRAFTED' } })),
     ]);
     res.json({ success: true, data: { available, questions } });

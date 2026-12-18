@@ -8,15 +8,13 @@ import { getJson } from '../lib/api';
 import { LatestEditions } from '../components/LatestEditions';
 import { useProgress } from '../lib/progress';
 import { useMe, useSignedIn } from '../lib/session';
-import { Localized, useLanguage } from '../lib/useLanguage';
 import { formatLabels, labelFor, levelLabels, share, typeLabels } from '../lib/patternLabels';
 
 type Profile = { questions: number; currentAffairs: number; byType: Record<string, number>; byFormat: Record<string, number> };
-type Pyq = { id: string; questionEn: string; questionHi?: string | null; currentAffairsLevel?: number | null; currentAffairsType?: string | null; format?: string; paper: { year: number; paperName: string } };
+type Pyq = { id: string; questionEn: string; currentAffairsLevel?: number | null; currentAffairsType?: string | null; format?: string; paper: { year: number; paperName: string } };
 const top = (counts: Record<string, number>, n: number) => Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, n);
 
-export function Dashboard({ language: languageProp }: { language?: Language }) {
-  const context = useLanguage(); const language = languageProp ?? context.language;
+export function Dashboard({ language }: { language: Language }) {
   const t = translations[language];
   const [params] = useSearchParams();
   const pattern = useQuery({ queryKey: ['pattern-profile'], queryFn: () => getJson<Profile>('/pyqs/pattern') });
@@ -26,7 +24,7 @@ export function Dashboard({ language: languageProp }: { language?: Language }) {
   const me = useMe();
   const progress = useProgress().data;
   const hour = new Date().getHours();
-  const hello = language === 'hi' ? (hour < 12 ? 'सुप्रभात' : hour < 17 ? 'नमस्कार' : 'शुभ संध्या') : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = me.data?.name?.trim().split(/\s+/)[0];
   const answeredToday = progress?.days.find((d) => d.date === progress.today)?.answered ?? 0;
   return <div className="space-y-8 md:space-y-10">
@@ -49,10 +47,10 @@ export function Dashboard({ language: languageProp }: { language?: Language }) {
 
     <LatestEditions />
 
-    <section><div className="mb-4 flex items-end justify-between gap-3"><h2>{t.today}</h2><Link to={`/news${params.toString() ? `?${params}` : ''}`} className="text-sm text-pen">{t.viewAll}</Link></div><NewsBrowser language={language} limit={6} compact /></section>
+    <section><div className="mb-4 flex items-end justify-between gap-3"><h2>{t.today}</h2><Link to={`/news${params.toString() ? `?${params}` : ''}`} className="text-sm text-pen">View all</Link></div><NewsBrowser language={language} limit={6} compact /></section>
 
     {profile && profile.questions > 0 && <section className="card p-6"><div className="flex items-end justify-between"><h2 className="text-2xl">How current affairs is asked</h2><Link to="/patterns" className="text-sm text-pen">See the full pattern</Link></div><p className="mt-2 text-slate-600"><strong className="text-pen">{share(profile.currentAffairs, profile.questions)}%</strong> of past UPPCS Prelims GS-I questions were current affairs. Most often they ask about:</p><div className="mt-3 flex flex-wrap gap-2 text-sm">{top(profile.byType, 3).map(([key, count]) => <Link key={key} to={`/pyqs?currentAffairs=true&caType=${key}`} className="rounded-full bg-mark-soft px-3 py-1">{labelFor(typeLabels, key)} · {share(count, profile.currentAffairs)}%</Link>)}</div><p className="mt-4 text-sm text-slate-500">In these styles:</p><div className="mt-2 flex flex-wrap gap-2 text-sm">{top(profile.byFormat, 3).map(([key, count]) => <Link key={key} to={`/pyqs?currentAffairs=true&format=${key}`} className="rounded-full bg-slate-100 px-3 py-1">{labelFor(formatLabels, key)} · {share(count, profile.currentAffairs)}%</Link>)}</div></section>}
 
-    <section><div className="mb-4 flex items-end justify-between"><h2 className="text-2xl">{t.pastQuestionsCa}</h2><Link to="/pyqs?currentAffairs=true" className="text-sm text-pen">{t.browseAll}</Link></div>{pyqs.data?.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center text-slate-500">{t.empty}</div>}<div className="space-y-3">{pyqs.data?.map((item) => <Link to={`/pyqs/${item.id}`} key={item.id} className="block card p-5 transition-colors hover:border-pen"><p className="text-sm text-pen">{item.paper.year} · {item.paper.paperName}</p><div className="mt-2 flex flex-wrap gap-2 text-xs">{item.format && item.format !== 'DESCRIPTIVE' && <span className="rounded-full bg-slate-100 px-2 py-1">{labelFor(formatLabels, item.format)}</span>}{!!item.currentAffairsLevel && <span className="rounded-full bg-mark-soft px-2 py-1">{levelLabels[String(item.currentAffairsLevel)]}</span>}{!!item.currentAffairsLevel && item.currentAffairsType && <span className="rounded-full bg-slate-100 px-2 py-1">{labelFor(typeLabels, item.currentAffairsType)}</span>}</div><Localized as="p" className="mt-2 line-clamp-3 whitespace-pre-line" en={formatQuestion(item.questionEn)} hi={item.questionHi ? formatQuestion(item.questionHi) : null} /></Link>)}</div></section>
+    <section><div className="mb-4 flex items-end justify-between"><h2 className="text-2xl">Past questions on current affairs</h2><Link to="/pyqs?currentAffairs=true" className="text-sm text-pen">Browse all</Link></div>{pyqs.data?.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-8 text-center text-slate-500">{t.empty}</div>}<div className="space-y-3">{pyqs.data?.map((item) => <Link to={`/pyqs/${item.id}`} key={item.id} className="block card p-5 transition-colors hover:border-pen"><p className="text-sm text-pen">{item.paper.year} · {item.paper.paperName}</p><div className="mt-2 flex flex-wrap gap-2 text-xs">{item.format && item.format !== 'DESCRIPTIVE' && <span className="rounded-full bg-slate-100 px-2 py-1">{labelFor(formatLabels, item.format)}</span>}{!!item.currentAffairsLevel && <span className="rounded-full bg-mark-soft px-2 py-1">{levelLabels[String(item.currentAffairsLevel)]}</span>}{!!item.currentAffairsLevel && item.currentAffairsType && <span className="rounded-full bg-slate-100 px-2 py-1">{labelFor(typeLabels, item.currentAffairsType)}</span>}</div><p className="mt-2 line-clamp-3 whitespace-pre-line">{formatQuestion(item.questionEn)}</p></Link>)}</div></section>
   </div>;
 }

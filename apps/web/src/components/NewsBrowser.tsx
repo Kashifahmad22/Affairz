@@ -3,12 +3,11 @@ import * as React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../lib/api';
-import { EnglishTag } from '../lib/useLanguage'; import { pick } from '../lib/language'; import { translations } from '../i18n';
 import { formatLabels, labelFor, typeLabels } from '../lib/patternLabels';
 import { monthLabel, useMonths, useSubjects } from '../lib/months';
 import { applyFilter, dayMonthYear, dayOfMonth, isIsoDate, isPaperKey, longDate, newsQuery, paperName, useDays, useEdition, weekdayShort, type FilterKey } from '../lib/editions';
 
-export type NewsItem = { id: string; sourceName?: string; headlineEn: string; headlineHi?: string | null; summaryEn: string; summaryHi?: string | null; publishedAt: string; category?: string | null; caType?: string | null; likelyFormats?: string[]; subjects: { subject: { id?: string; nameEn: string } }[]; _count?: { practiceQuestions: number } };
+export type NewsItem = { id: string; sourceName?: string; headlineEn: string; headlineHi?: string | null; summaryEn: string; publishedAt: string; category?: string | null; caType?: string | null; likelyFormats?: string[]; subjects: { subject: { id?: string; nameEn: string } }[]; _count?: { practiceQuestions: number } };
 const keys = ['source', 'month', 'date', 'subjectId', 'caType', 'format', 'search'] as const satisfies readonly FilterKey[];
 
 const PAPER_TABS = [
@@ -65,7 +64,7 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
   </div>;
   return <div className="space-y-5">
     <div className="space-y-4">
-      {showSearch && <div className="relative"><Icon d={ICONS.search} className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" /><input value={get('search')} onChange={(event) => set('search', event.target.value)} aria-label="Search" placeholder={translations[language].searchPlaceholder} type="search" className="field !w-full pl-11" /></div>}
+      {showSearch && <div className="relative"><Icon d={ICONS.search} className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" /><input value={get('search')} onChange={(event) => set('search', event.target.value)} aria-label="Search" placeholder={language === 'en' ? 'Search any topic, scheme or place' : 'सत्यापित लेख खोजें'} type="search" className="field !w-full pl-11" /></div>}
       <div><p className="mb-1.5 text-sm font-semibold text-slate-600">Newspaper or magazine</p><PaperTabs value={source} onChange={(value) => set('source', value)} /></div>
       <div>
         <p className="mb-1.5 text-sm font-semibold text-slate-600">Date</p>
@@ -104,11 +103,10 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
 export function NewsCard({ item, language, showDate = false, hideSource = false }: { item: NewsItem; language: 'en' | 'hi'; showDate?: boolean; hideSource?: boolean }) {
   const practice = item._count?.practiceQuestions ?? 0;
   const style = item.likelyFormats?.[0];
-  const headline = pick(language, item.headlineEn, item.headlineHi); const summary = pick(language, item.summaryEn, item.summaryHi);
   return <Link to={`/news/${item.id}`} className="card-link flex h-full flex-col p-4 md:p-5">
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">{!hideSource && <span className="rounded-full bg-[rgb(var(--c-chip))] px-2.5 py-1 font-semibold text-ink">{item.sourceName ?? 'Affairz'}</span>}<span className="font-medium text-slate-600">{item.subjects[0]?.subject.nameEn ?? item.category ?? 'UPPCS'}{item.caType ? ` · ${labelFor(typeLabels, item.caType)}` : ''}</span></div>
-    <h3 lang={headline.lang} className="mt-3 text-lg leading-snug md:text-xl">{headline.text}{headline.fellBack && <EnglishTag />}</h3>
-    <p lang={summary.lang} className="mt-2 line-clamp-2 text-sm text-slate-600">{summary.text}{summary.fellBack && <EnglishTag />}</p>
+    <h3 className="mt-3 text-lg leading-snug md:text-xl">{language === 'hi' && item.headlineHi ? item.headlineHi : item.headlineEn}</h3>
+    <p className="mt-2 line-clamp-2 text-sm text-slate-600">{item.summaryEn}</p>
     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-xs">
       <span className="text-slate-600">{style ? <>Asked as <span className="font-semibold text-ink">{labelFor(formatLabels, style)}</span></> : showDate ? <time>{new Date(item.publishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</time> : null}</span>
       {practice > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-pen-soft px-2.5 py-1 font-semibold text-pen"><Icon d={ICONS.check} className="h-3.5 w-3.5" />{practice} question{practice > 1 ? 's' : ''}</span>}

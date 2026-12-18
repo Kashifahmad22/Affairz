@@ -14,7 +14,7 @@ function Bar({ label, hint, count, total, to }: { label: string; hint?: string; 
 export function Patterns() {
   const query = useQuery({ queryKey: ['pattern-profile'], queryFn: () => getJson<Profile>('/pyqs/pattern') });
   const data = query.data;
-  return <section lang="en" className="space-y-8">
+  return <section className="space-y-8">
     <div><h1 className="text-4xl">How current affairs is asked</h1><p className="mt-3 max-w-2xl text-slate-600">We studied past papers to see which current-affairs topics UPPCS asks, and in what style. Use it to read today's news the way the exam does. Select any bar to see those questions.</p></div>
     {query.isLoading && <SkeletonList rows={3} />}
     {query.isError && <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-700">Could not load the pattern. Please try again.</p>}

@@ -62,7 +62,7 @@ Dashboards after login: admin `https://<web>/admin` (a single URL; sections are 
 
 | Route | Purpose | Auth |
 |---|---|---|
-| `/` | Home dashboard: greeting, streak, latest verified notes, shortcuts. The header has an English/Hindi switch on every page | public (personalised when signed in) |
+| `/` | Home dashboard: greeting, streak, latest verified notes, shortcuts. | public (personalised when signed in) |
 | `/news`, `/news/:id` | Current-affairs list (search, filters) and article with key facts, "asked as" PYQs, practice questions | public |
 | `/news/edition/:paper/:date` | Daily newspaper edition and brief (`the-hindu` or `the-indian-express`) | public; verified on the synthetic audit edition |
 | `/pyqs`, `/pyqs/:id` | PYQ bank and question detail | public |
@@ -90,8 +90,8 @@ Status from the actual code and the audit runs after remediation ("verified" = e
 | PYQ bank, detail, solve with feedback and explanation; explanations only after an attempt (Mains model answer on the detail page) | Implemented, verified (F5) |
 | Bookmarks, practice sessions, attempts, stats, progress, streak | Implemented, verified |
 | Study: flashcards, quiz, notes (flashcard progress device-local, F13) | Implemented, verified |
-| English/Hindi switch (device choice, account preference via `PATCH /auth/me`, `<html lang>`), Hindi for articles and PYQs with per-field English fallback | Implemented, verified (F3, F8) |
-| Hindi for news practice questions, important facts, daily brief, Study and Practice chrome | **Not implemented** (no Hindi fields in the data model); English shown with a note |
+| Hindi student experience (language switch, Hindi article/PYQ rendering, `<html lang="hi">`) | **Deferred product scope** (F3, F8); the student app is English only. Hindi database fields and admin-side fields are preserved. See `POST_MVP_BACKLOG.md` B3 |
+| Hindi for news practice questions, important facts, daily brief, Study and Practice chrome | **Not in MVP** (deferred, B3) |
 | Dark / light theme (follows device setting) | Implemented, verified in screenshots |
 | Admin: create / edit / verify / publish / archive article; republish | Implemented, verified (F1) |
 | Admin: subject, topic and examination assignment in the CMS form, validated server side | Implemented, verified (F2) |
@@ -110,7 +110,7 @@ All test content is labelled: article headlines start with `[AUDIT TEST]`, sourc
 |---|---|
 | Sources | 3 (one deactivated) |
 | Subject + topic | 1 audit subject, 1 topic |
-| Published articles (via approved import) | 7 evergreen explainers (Fundamental Duties, Basic Structure, MPC repo rate, Ramsar, Quit India, UP at a glance, Chandrayaan-3), several with Hindi fields |
+| Published articles (via approved import) | 7 evergreen explainers (Fundamental Duties, Basic Structure, MPC repo rate, Ramsar, Quit India, UP at a glance, Chandrayaan-3) |
 | Articles by CMS state | draft, pending review, rejected, published, archived (one each) |
 | Import batches | approved (A), pending (B: Governor, Monsoon, GST Council), mixed (C: placeholder summary that approval blocks, a duplicate to reject), plus rejected items |
 | Synthetic PYQs | 4: 2 published, 1 pending, 1 rejected (labelled synthetic, never presented as real PYQs) |
@@ -123,12 +123,12 @@ All test content is labelled: article headlines start with `[AUDIT TEST]`, sourc
 | Not seeded | flashcard history (device-local), real student data |
 
 ## 8. Workflow results
-Summary (full tables in `AUDIT_TEST_RESULTS.md`): all 15 journeys pass (26 of 26 steps), 51 of 51 API security checks pass, the daily edition journey passes 9 of 9, the crawl covers 374 page loads with no overflow, page errors or failed requests, and the Playwright e2e suite passes 15 of 15. Before remediation the same suites gave 25 of 27 steps, 47 of 50 checks and an unrun e2e suite. Details of each fix: `AUDIT_REMEDIATION_REPORT.md`.
+Summary (full tables in `AUDIT_TEST_RESULTS.md`): all 15 journeys pass (26 of 26 steps), 51 of 51 API security checks pass, the daily edition journey passes 8 of 8, the crawl covers 272 page loads with no overflow, page errors or failed requests, and the Playwright e2e suite passes 11 of 11. Before remediation the same suites gave 25 of 27 steps, 47 of 50 checks and an unrun e2e suite. Details of each fix: `AUDIT_REMEDIATION_REPORT.md`.
 
 ## 9. Known bugs and gaps
 All 16 original findings (F1 to F16) are resolved, documented or verified; none is left open. **Remaining limitations** (details in `AUDIT_REMEDIATION_REPORT.md` section 7):
 
-- L1: no Hindi for news practice questions, important facts, the daily brief and some Study/Practice chrome.
+- L1: Hindi student experience is deferred product scope (F3, F8), not a defect.
 - L2: auth rate-limit counters are per API instance, in memory.
 - L3: up to 12 undersized inline targets per page; no screen-reader or keyboard-only audit.
 - L4: admin PYQ `PATCH` updates the paper only when examination, year and paper name are all sent.
@@ -143,7 +143,7 @@ Base: `/api/v1`. JSON. Auth header `Authorization: Bearer <token>` (token from `
 Public / student:
 
 - `GET /health`
-- `POST /auth/register` (always STUDENT; 30 per hour per IP), `POST /auth/login` (failed attempts limited per IP+email and per IP), `GET /auth/me` (never throttled), `PATCH /auth/me` (only `{ "preferredLanguage": "EN" | "HI" }`)
+- `POST /auth/register` (always STUDENT; 30 per hour per IP), `POST /auth/login` (failed attempts limited per IP+email and per IP), `GET /auth/me` (never throttled)
 - `GET /news` (list, filters), `/news/study`, `/news/quiz`, `/news/months`, `/news/days`, `/news/editions`, `/news/editions/:paper/:date`, `POST /news/editions/:id/reveal`, `GET /news/:id`, `/news/:id/related-pyqs`, `/news/:id/similar-pyqs`, `POST /news/practice/:questionId/check`
 - `GET /pyqs`, `/pyqs/pattern`, `/pyqs/:id`
 - `GET /practice/questions`, `POST /practice/check`, `POST /practice/attempts`, `GET /practice/next`, `/practice/attempts`, `/practice/stats`, `/practice/progress`, `/practice/session`, `/practice/years`, `POST /practice/ca-check`, `POST /practice/ca-attempts`
@@ -186,7 +186,7 @@ Verified (S01 to S49b, 51 checks): all admin endpoints return 401 without a toke
 Not assessed: dependency vulnerability scan, penetration testing, hosting-account secrets management, backups and restore, privacy-law data requests, token storage in `localStorage` (XSS exposure is a design trade-off), absence of password reset and email verification, multi-instance rate limiting (L2).
 
 ## 14. Planned or not implemented
-Hindi for news practice questions and the daily brief; password reset and email verification; payments; push notifications; OpenAPI docs; server-side flashcard progress; student-facing "AI-assisted" label; second-reviewer workflow for AI-drafted questions; spaced revision; real-DOM web tests. Treat any of these as absent when auditing. See `POST_MVP_BACKLOG.md`.
+Hindi student experience (language switch, Hindi news practice questions and daily brief); password reset and email verification; payments; push notifications; OpenAPI docs; server-side flashcard progress; student-facing "AI-assisted" label; second-reviewer workflow for AI-drafted questions; spaced revision; real-DOM web tests. Treat any of these as absent when auditing. See `POST_MVP_BACKLOG.md`.
 
 ## 15. Safe reset and cleanup
 
@@ -214,7 +214,6 @@ Local files that must stay local: `audit-credentials.local.md`, `.env.audit`, `a
 node tests/audit/workflows.cjs     # 15 journeys through the UI
 node tests/audit/security.cjs      # 51 API security checks
 node tests/audit/editions.cjs      # daily edition journey (needs pnpm audit:seed:editions)
-AUDIT_LANG=hi AUDIT_RUN=390:light node tests/audit/crawl.cjs   # Hindi crawl
 pnpm exec playwright test          # e2e (add -c playwright.local.config.ts if you need a local Chromium path)
 AUDIT_RUN=390:light node tests/audit/crawl.cjs   # one viewport; restart the API between runs (auth rate limit)
 ```
