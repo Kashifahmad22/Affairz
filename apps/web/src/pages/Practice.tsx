@@ -9,6 +9,7 @@ import { Flame } from '../components/Flame';
 import { useProgress } from '../lib/progress';
 import { formatLabels, labelFor } from '../lib/patternLabels';
 import { monthLabel, useMonths, useSubjects } from '../lib/months';
+import { Localized, useLanguage } from '../lib/useLanguage';
 import { COUNTS, FORMATS, SOURCES, parseSetup, setupQuery, submitCaAnswer, summarize, type SessionQuestion, type SessionResult, type Setup } from '../lib/practiceSession';
 
 type SessionData = { available: { pyq: number; ca: number }; questions: SessionQuestion[] };
@@ -100,11 +101,12 @@ function PracticeSetup({ setup, setParams, onStart, starting, error }: { setup: 
 }
 
 function Player({ questions, index, results, onResult, onNext, onExit }: { questions: SessionQuestion[]; index: number; results: SessionResult[]; onResult: (result: SessionResult) => void; onNext: () => void; onExit: () => void }) {
+  const { t } = useLanguage();
   const question = questions[index]!;
   const correct = results.filter((result) => result.outcome === 'correct').length;
   const last = index + 1 >= questions.length;
   const record = (reply: Reply) => onResult({ question, outcome: reply.outcome, points: reply.points, repeat: Boolean(reply.repeat), correctLabel: question.options.find((option) => option.id === reply.correctOptionId)?.label });
-  const next = <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={onNext} className="btn-primary w-full sm:w-auto">{last ? 'See results' : 'Next question'}</button>{question.article && <Link to={`/news/${question.article.id}`} className="text-sm font-medium text-pen underline">Read: {question.article.headlineEn}</Link>}</div>;
+  const next = <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={onNext} className="btn-primary w-full sm:w-auto">{last ? t('seeResults') : t('nextQuestion')}</button>{question.article && <Link to={`/news/${question.article.id}`} className="text-sm font-medium text-pen underline">Read: {question.article.headlineEn}</Link>}</div>;
   return <section className="mx-auto max-w-3xl space-y-5">
     <div className="flex items-start justify-between gap-3"><BackButton to="/practice" where="practice setup" onClick={onExit} /><SoundToggle /></div>
     <div className="space-y-2">
@@ -132,8 +134,8 @@ function Summary({ results, setup, onAgain, onChange, busy }: { results: Session
     </div>
     <div className="flex flex-col gap-2 sm:flex-row"><button type="button" onClick={onAgain} disabled={busy} className="btn-primary">{busy ? 'Loading…' : `Practice ${setup.count} more`}</button><button type="button" onClick={onChange} className="btn-ghost">Change filters</button></div>
     {review.length > 0 && <section className="card p-5"><h2>Worth another look</h2><ul className="mt-3 divide-y divide-line">{review.map((result) => { const answer = result.question.options.find((option) => option.label === result.correctLabel); return <li key={result.question.id} className="space-y-1 py-3">
-      <p className="line-clamp-3 whitespace-pre-line font-medium">{result.question.questionEn}</p>
-      {answer && <p className="text-sm text-ok">Answer: {answer.label}. {answer.textEn}</p>}
+      <Localized as="p" className="line-clamp-3 whitespace-pre-line font-medium" en={result.question.questionEn} hi={result.question.questionHi} />
+      {answer && <p className="text-sm text-ok">Answer: {answer.label}. <Localized en={answer.textEn} hi={answer.textHi} /></p>}
       {result.outcome === 'skipped' && <p className="text-sm text-slate-600">Skipped</p>}
       <p className="text-sm">{result.question.kind === 'PYQ' ? <Link to={`/pyqs/${result.question.id}`} className="text-pen underline">Open this question</Link> : result.question.article && <Link to={`/news/${result.question.article.id}`} className="text-pen underline">Read the article</Link>}</p></li>; })}</ul></section>}
   </section>;

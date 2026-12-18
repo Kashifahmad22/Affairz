@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { apiRequest } from '../lib/api';
+import { Link } from 'react-router-dom';
+import { useMe, useSignedIn } from '../lib/session';
+import { Field, fieldClass } from '../components/Field';
+import { ApiError, apiRequest } from '../lib/api';
 import { MappingDesk as SearchMappingDesk } from './MappingDesk';
 import { AdminNewsDesk } from './AdminNewsDesk';
 import { AdminPyqDesk } from './AdminPyqDesk';
@@ -12,43 +14,103 @@ import { StudentsDesk } from './admin/StudentsDesk';
 import { QuestionDraftsDesk } from './admin/QuestionDraftsDesk';
 
 type Counts = { articles: number; draftArticles: number; reviewArticles: number; publishedArticles: number; pyqs: number; reviewPyqs: number; publishedPyqs: number };
-type Article = { id: string; headlineEn: string; headlineHi?: string; summaryEn: string; contentEn: string; sourceName: string; publishedAt: string; status: string; publicationStatus: string };
+type Article = { id: string; headlineEn: string };
 type Examination = { id: string; code: string; name: string };
 type Subject = { id: string; nameEn: string; topics: { id: string; nameEn: string }[] };
 
-const emptyArticle = { headlineEn: '', headlineHi: '', summaryEn: '', summaryHi: '', contentEn: '', contentHi: '', category: '', sourceName: '', sourceUrl: '', publishedAt: new Date().toISOString().slice(0, 10), examinationId: '' };
-const emptyPyq = { examinationId: '', year: '', paperName: '', questionNumber: '', questionEn: '', questionHi: '', originalLanguage: 'EN', format: 'SINGLE_CORRECT', explanationEn: '', sourceDocument: '', options: 'A|\nB|', correctLabel: 'A' };
+
+export type AdminAccess = { kind: 'checking' } | { kind: 'anonymous' } | { kind: 'student' } | { kind: 'error' } | { kind: 'granted' };
+
+/** Decides what /admin may show, using only the signed-in flag and the session query: no admin API call is possible before this says "granted". */
+export function resolveAdminAccess(signedIn: boolean, me: { isPending: boolean; isError: boolean; error?: unknown; data?: { role: string } }): AdminAccess {
+  if (!signedIn) return { kind: 'anonymous' };
+  if (me.isPending) return { kind: 'checking' };
+  if (me.isError) return me.error instanceof ApiError && me.error.status === 401 ? { kind: 'anonymous' } : { kind: 'error' };
+  return me.data?.role === 'ADMIN' ? { kind: 'granted' } : { kind: 'student' };
+}
+
+/** The access-denied states: an h1, what happened, and where to go next. */
+export function AdminDenied({ kind, onRetry }: { kind: 'anonymous' | 'student' | 'error'; onRetry?: () => void }) {
+  const copy = {
+    anonymous: { title: 'Sign in to continue', body: 'The content desk is for Affairz editors. Sign in with an editor account to open it.' },
+    student: { title: 'Editors only', body: 'Your account does not have access to the content desk. You can keep studying from the home page.' },
+    error: { title: 'Could not check your access', body: 'We could not confirm your account just now. Check your connection and try again.' },
+  }[kind];
+  return <section aria-labelledby="admin-denied-title" className="mx-auto max-w-xl space-y-4 card p-6 text-center">
+    <h1 id="admin-denied-title" className="text-3xl">{copy.title}</h1>
+    <p role="alert" className="mx-auto text-slate-600">{copy.body}</p>
+    <div className="flex flex-wrap justify-center gap-3">
+      {kind === 'anonymous' && <Link to="/login?next=%2Fadmin" className="btn-primary">Sign in</Link>}
+      {kind === 'error' && <button type="button" onClick={onRetry} className="btn-primary">Try again</button>}
+      <Link to="/" className="btn-ghost">Back to home</Link>
+    </div>
+  </section>;
+}
+
+/** Renders the shell only for an admin; everyone else gets the denied screen and nothing admin-only is mounted, so no admin request is made. */
+export function AdminGate({ access, shell, onRetry }: { access: AdminAccess; shell: () => React.ReactNode; onRetry?: () => void }) {
+  if (access.kind === 'checking') return <p role="status" className="p-4">Checking admin access…</p>;
+  if (access.kind === 'granted') return <>{shell()}</>;
+  return <AdminDenied kind={access.kind} onRetry={onRetry} />;
+}
 
 export function Admin() {
-  const navigate = useNavigate();
-  const [tab, setTab] = React.useState<'overview' | 'news' | 'pyq' | 'catalog' | 'mapping' | 'sources' | 'review' | 'evaluation' | 'students' | 'drafts'>('overview');
+  const signedIn = useSignedIn();
+  const me = useMe();
+  return <AdminGate access={resolveAdminAccess(signedIn, me)} shell={() => <AdminShell />} onRetry={() => { void me.refetch(); }} />;
+}
+
+type TabKey = 'overview' | 'news' | 'pyq' | 'catalog' | 'mapping' | 'sources' | 'review' | 'evaluation' | 'students' | 'drafts';
+const tabs: readonly (readonly [TabKey, string])[] = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation'], ['drafts', 'Question drafts'], ['students', 'Students']];
+
+/** WAI-ARIA tabs: arrow keys, Home and End move between tabs; only the active tab is in the tab order. */
+export function AdminTabs({ value, onChange }: { value: TabKey; onChange: (key: TabKey) => void }) {
+  const refs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const index = tabs.findIndex(([key]) => key === value);
+    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    const key = tabs[next][0];
+    onChange(key);
+    refs.current[key]?.focus();
+  };
+  return <div aria-label="Admin sections" role="tablist" onKeyDown={onKeyDown} className="rail">{tabs.map(([key, label]) => <button type="button" role="tab" id={`admin-tab-${key}`} aria-selected={value === key} aria-controls={`admin-panel-${key}`} tabIndex={value === key ? 0 : -1} ref={(node) => { refs.current[key] = node; }} onClick={() => onChange(key)} className={`min-h-[44px] rounded-full border px-4 text-sm font-medium ${value === key ? 'border-ink bg-ink text-on-ink' : 'border-line bg-surface text-slate-700'}`} key={key}>{label}</button>)}</div>;
+}
+
+function AdminShell() {
+  const [tab, setTab] = React.useState<TabKey>('overview');
   const [message, setMessage] = React.useState('');
-  const [article, setArticle] = React.useState(emptyArticle);
-  const [editingId, setEditingId] = React.useState<string>();
-  const [pyq, setPyq] = React.useState(emptyPyq);
-  const [catalog, setCatalog] = React.useState({ subject: '', subjectHi: '', topic: '', subjectId: '' });
-  const [mapping, setMapping] = React.useState({ newsId: '', pyqId: '', examinationId: '', note: '', strength: 'MEDIUM' });
-  const me = useQuery({ queryKey: ['me'], queryFn: () => apiRequest<{ role: string }>('/auth/me'), retry: false });
+  const [catalog, setCatalog] = React.useState(emptyCatalog);
   const counts = useQuery({ queryKey: ['admin-dashboard'], queryFn: () => apiRequest<Counts>('/admin/dashboard') });
   const articles = useQuery({ queryKey: ['admin-news'], queryFn: () => apiRequest<Article[]>('/admin/news') });
   const exams = useQuery({ queryKey: ['examinations'], queryFn: () => apiRequest<Examination[]>('/catalog/examinations') });
   const subjects = useQuery({ queryKey: ['subjects'], queryFn: () => apiRequest<Subject[]>('/catalog/subjects') });
-  const saveArticle = useMutation({ mutationFn: () => apiRequest(`/admin/news${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PATCH' : 'POST', body: JSON.stringify({ ...article, publishedAt: new Date(article.publishedAt).toISOString(), examinationIds: article.examinationId ? [article.examinationId] : [] }) }), onSuccess: () => { setMessage('Article saved as draft.'); setEditingId(undefined); setArticle(emptyArticle); articles.refetch(); counts.refetch(); } });
-  const savePyq = useMutation({ mutationFn: () => apiRequest('/admin/pyqs', { method: 'POST', body: JSON.stringify({ ...pyq, year: Number(pyq.year), questionNumber: pyq.questionNumber ? Number(pyq.questionNumber) : null, options: pyq.options.split('\n').filter(Boolean).map((line) => { const [label, text] = line.split('|'); return { label, textEn: text ?? label }; }) }) }), onSuccess: () => { setMessage('PYQ saved as draft.'); setPyq(emptyPyq); counts.refetch(); } });
-  const saveSubject = useMutation({ mutationFn: () => apiRequest('/admin/subjects', { method: 'POST', body: JSON.stringify({ nameEn: catalog.subject, nameHi: catalog.subjectHi, examinationIds: catalog.subjectId ? [catalog.subjectId] : [] }) }), onSuccess: () => { setMessage('Subject saved.'); subjects.refetch(); setCatalog({ ...catalog, subject: '', subjectHi: '' }); } });
-  const saveTopic = useMutation({ mutationFn: () => apiRequest('/admin/topics', { method: 'POST', body: JSON.stringify({ subjectId: catalog.subjectId, nameEn: catalog.topic }) }), onSuccess: () => { setMessage('Topic saved.'); subjects.refetch(); setCatalog({ ...catalog, topic: '' }); } });
-  const createMapping = useMutation({ mutationFn: () => apiRequest(`/admin/news/${mapping.newsId}/mappings`, { method: 'POST', body: JSON.stringify({ pyqQuestionId: mapping.pyqId, examinationId: mapping.examinationId, relevanceNote: mapping.note, relevanceStrength: mapping.strength }) }), onSuccess: () => setMessage('Mapping saved with relevance strength.') });
-  const publish = useMutation({ mutationFn: (id: string) => apiRequest(`/admin/news/${id}/publish`, { method: 'POST' }), onSuccess: () => { setMessage('Article published.'); counts.refetch(); articles.refetch(); } });
-  const setField = (setter: React.Dispatch<React.SetStateAction<typeof article>>) => (key: keyof typeof article) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setter((value) => ({ ...value, [key]: event.target.value }));
-  const nav = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation'], ['drafts', 'Question drafts'], ['students', 'Students']] as const;
-  React.useEffect(() => { if (me.isError) navigate('/login', { replace: true }); }, [me.isError, navigate]);
-  if (me.isLoading) return <p>Checking admin access…</p>;
-  if (me.data?.data.role !== 'ADMIN') return <p className="rounded-xl bg-red-50 p-4 text-red-700">Admin access required.</p>;
-  return <section className="space-y-7"><header><p className="text-sm font-semibold text-pen">Admin / Content desk</p><h1 className="mt-2">Editorial control room</h1></header><div aria-label="Admin sections" role="group" className="rail">{nav.map(([key, label]) => <button onClick={() => setTab(key)} className={`min-h-[44px] rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-ink bg-ink text-on-ink' : 'border-line bg-surface text-slate-700'}`} key={key}>{label}</button>)}</div>{message && <p className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p>}{tab === 'overview' && <Overview counts={counts.data?.data} />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'students' && <StudentsDesk />}{tab === 'drafts' && <QuestionDraftsDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</section>;
+  const saveSubject = useMutation({ mutationFn: () => apiRequest('/admin/subjects', { method: 'POST', body: JSON.stringify({ nameEn: catalog.subject.trim(), nameHi: catalog.subjectHi.trim() || undefined, examinationIds: catalog.examId ? [catalog.examId] : [] }) }), onSuccess: () => { setMessage('Subject saved.'); subjects.refetch(); setCatalog({ ...catalog, subject: '', subjectHi: '' }); }, onError: (error) => setMessage(error.message) });
+  const saveTopic = useMutation({ mutationFn: () => apiRequest('/admin/topics', { method: 'POST', body: JSON.stringify({ subjectId: catalog.subjectId, nameEn: catalog.topic.trim() }) }), onSuccess: () => { setMessage('Topic saved.'); subjects.refetch(); setCatalog({ ...catalog, topic: '' }); }, onError: (error) => setMessage(error.message) });
+  return <section className="space-y-7"><header><p className="text-sm font-semibold text-pen">Admin / Content desk</p><h1 className="mt-2">Editorial control room</h1></header><AdminTabs value={tab} onChange={setTab} />{message && <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p>}<div role="tabpanel" id={`admin-panel-${tab}`} aria-labelledby={`admin-tab-${tab}`} tabIndex={0}>{tab === 'overview' && <Overview counts={counts.data?.data} />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} busy={saveSubject.isPending || saveTopic.isPending} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'students' && <StudentsDesk />}{tab === 'drafts' && <QuestionDraftsDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</div></section>;
 }
 
+const emptyCatalog = { subject: '', subjectHi: '', topic: '', subjectId: '', examId: '' };
+type CatalogState = typeof emptyCatalog;
+
 function Overview({ counts }: { counts?: Counts }) { return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Articles', counts?.articles], ['Drafts', counts?.draftArticles], ['Review', counts?.reviewArticles], ['Published', counts?.publishedArticles], ['PYQs', counts?.pyqs], ['PYQ review', counts?.reviewPyqs], ['PYQs live', counts?.publishedPyqs]].map(([label, value]) => <div className="card p-4" key={String(label)}><p className="text-sm text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-pen">{value ?? '—'}</p></div>)}</div> }
-function NewsDesk({ articles, article, setArticle, editingId, setEditingId, onSave, onPublish, exams, setField }: { articles: Article[]; article: typeof emptyArticle; setArticle: React.Dispatch<React.SetStateAction<typeof emptyArticle>>; editingId?: string; setEditingId: (id?: string) => void; onSave: () => void; onPublish: (id: string) => void; exams: Examination[]; setField: (key: keyof typeof emptyArticle) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void }) { return <div className="grid gap-8 lg:grid-cols-[1fr_1.2fr]"><form onSubmit={(event) => { event.preventDefault(); onSave(); }} className="space-y-3 card p-6"><h2 className="text-2xl">{editingId ? 'Edit article' : 'New article'}</h2>{(['headlineEn', 'headlineHi', 'summaryEn', 'summaryHi', 'sourceName', 'sourceUrl', 'category', 'publishedAt'] as const).map((key) => <input key={key} required={['headlineEn', 'summaryEn', 'sourceName'].includes(key)} type={key === 'publishedAt' ? 'date' : 'text'} value={article[key]} onChange={setField(key)} placeholder={key} className="w-full rounded-xl border p-3" />)}{(['contentEn', 'contentHi'] as const).map((key) => <textarea key={key} value={article[key]} onChange={setField(key)} placeholder={key} rows={5} className="w-full rounded-xl border p-3" />)}<select value={article.examinationId} onChange={setField('examinationId')} className="w-full field"><option value="">Examination</option>{exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.code}</option>)}</select><div className="flex gap-2"><button className="rounded-full bg-ink px-4 py-2 text-on-ink">Save draft</button>{editingId && <button type="button" onClick={() => setEditingId(undefined)} className="rounded-full border px-4 py-2">Cancel</button>}</div></form><section><h2 className="mb-3 text-2xl">Articles</h2><div className="space-y-3">{articles.map((item) => <div className="card p-5" key={item.id}><h3 className="text-lg">{item.headlineEn}</h3><p className="text-sm text-slate-500">{item.status} · {item.publicationStatus}</p><div className="mt-3 flex gap-2"><button onClick={() => { setEditingId(item.id); setArticle({ ...emptyArticle, ...item, publishedAt: item.publishedAt.slice(0, 10) }); }} className="rounded-full border px-3 py-1 text-sm">Edit/preview</button>{item.publicationStatus !== 'PUBLISHED' && <button onClick={() => onPublish(item.id)} className="rounded-full border border-pen px-3 py-1 text-sm text-pen">Verify & publish</button>}</div></div>)}</div></section></div> }
-function PyqDesk({ value, setValue, exams, onSave }: { value: typeof emptyPyq; setValue: React.Dispatch<React.SetStateAction<typeof emptyPyq>>; exams: Examination[]; onSave: () => void }) { const update = (key: keyof typeof emptyPyq) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setValue({ ...value, [key]: event.target.value }); return <form onSubmit={(event) => { event.preventDefault(); onSave(); }} className="grid gap-4 card p-6 md:grid-cols-2"><h2 className="text-2xl md:col-span-2">PYQ editor</h2><select value={value.format} onChange={update('format')} className="field"><option value="SINGLE_CORRECT">Single correct</option><option value="MULTIPLE_STATEMENTS">Multiple statements</option><option value="ASSERTION_REASON">Assertion and reason</option><option value="MATCH_FOLLOWING">Match the following</option><option value="CHRONOLOGY">Chronology</option></select><select value={value.originalLanguage} onChange={update('originalLanguage')} className="field"><option value="EN">Original English</option><option value="HI">Original Hindi</option></select><select required value={value.examinationId} onChange={update('examinationId')} className="field"><option value="">Examination</option>{exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.code}</option>)}</select>{(['year', 'paperName', 'questionNumber', 'sourceDocument', 'correctLabel'] as const).map((key) => <input key={key} value={value[key]} onChange={update(key)} placeholder={key} className="rounded-xl border p-3" />)}<textarea required value={value.questionEn} onChange={update('questionEn')} placeholder="Original/English question" rows={5} className="rounded-xl border p-3 md:col-span-2" /><textarea value={value.questionHi} onChange={update('questionHi')} placeholder="Hindi translation" rows={4} className="rounded-xl border p-3 md:col-span-2" /><textarea value={value.explanationEn} onChange={update('explanationEn')} placeholder="Verified explanation" rows={4} className="rounded-xl border p-3 md:col-span-2" /><textarea value={value.options} onChange={update('options')} placeholder="One option per line: A|text" rows={5} className="rounded-xl border p-3 md:col-span-2" /><div className="md:col-span-2"><p className="mb-2 text-sm text-slate-500">Student preview</p><div className="rounded-xl bg-paper p-4">{value.questionEn || 'Question preview will appear here.'}<div className="mt-3 whitespace-pre-wrap text-sm">{value.options.replaceAll('|', '. ')}</div></div></div><button className="rounded-full bg-ink px-5 py-3 text-on-ink md:col-span-2">Save PYQ draft</button></form> }
-function Catalog({ value, setValue, subjects, exams, onSubject, onTopic }: { value: { subject: string; subjectHi: string; topic: string; subjectId: string }; setValue: React.Dispatch<React.SetStateAction<typeof value>>; subjects: Subject[]; exams: Examination[]; onSubject: () => void; onTopic: () => void }) { return <div className="grid gap-6 md:grid-cols-2"><div className="space-y-3 card p-6"><h2 className="text-2xl">Subjects</h2><input value={value.subject} onChange={(e) => setValue({ ...value, subject: e.target.value })} placeholder="Subject name" className="w-full rounded-xl border p-3" /><input value={value.subjectHi} onChange={(e) => setValue({ ...value, subjectHi: e.target.value })} placeholder="Hindi name" className="w-full rounded-xl border p-3" /><select value={value.subjectId} onChange={(e) => setValue({ ...value, subjectId: e.target.value })} className="w-full rounded-xl border p-3"><option value="">Examination/subject target</option>{exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.code}</option>)}</select><button onClick={onSubject} className="rounded-full bg-ink px-4 py-2 text-on-ink">Create subject</button><div className="space-y-2">{subjects.map((subject) => <div className="rounded-xl border p-3" key={subject.id}>{subject.nameEn} <span className="text-sm text-slate-500">({subject.topics.length} topics)</span></div>)}</div></div><div className="space-y-3 card p-6"><h2 className="text-2xl">Topics</h2><select value={value.subjectId} onChange={(e) => setValue({ ...value, subjectId: e.target.value })} className="w-full rounded-xl border p-3"><option value="">Parent subject</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select><input value={value.topic} onChange={(e) => setValue({ ...value, topic: e.target.value })} placeholder="Topic name" className="w-full rounded-xl border p-3" /><button disabled={!value.subjectId} onClick={onTopic} className="rounded-full bg-ink px-4 py-2 text-on-ink disabled:opacity-40">Create topic</button></div></div> }
-function MappingDesk({ value, setValue, articles, exams, onSave }: { value: { newsId: string; pyqId: string; examinationId: string; note: string; strength: string }; setValue: React.Dispatch<React.SetStateAction<typeof value>>; articles: Article[]; exams: Examination[]; onSave: () => void }) { const update = (key: keyof typeof value) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setValue({ ...value, [key]: event.target.value }); return <form onSubmit={(event) => { event.preventDefault(); onSave(); }} className="max-w-2xl space-y-4 card p-6"><h2 className="text-2xl">News-to-PYQ mapping desk</h2><select required value={value.newsId} onChange={update('newsId')} className="w-full field"><option value="">Article</option>{articles.map((item) => <option key={item.id} value={item.id}>{item.headlineEn}</option>)}</select><input required value={value.pyqId} onChange={update('pyqId')} placeholder="PYQ UUID" className="w-full rounded-xl border p-3" /><select required value={value.examinationId} onChange={update('examinationId')} className="w-full field"><option value="">Examination</option>{exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.code}</option>)}</select><select value={value.strength} onChange={update('strength')} className="w-full field"><option value="HIGH">High relevance</option><option value="MEDIUM">Medium relevance</option><option value="LOW">Low relevance</option></select><textarea required value={value.note} onChange={update('note')} placeholder="Conceptual relevance explanation" rows={5} className="w-full rounded-xl border p-3" /><button className="rounded-full bg-ink px-5 py-3 text-on-ink">Save mapping</button></form> }
+function Catalog({ value, setValue, subjects, exams, onSubject, onTopic, busy }: { value: CatalogState; setValue: React.Dispatch<React.SetStateAction<CatalogState>>; subjects: Subject[]; exams: Examination[]; onSubject: () => void; onTopic: () => void; busy: boolean }) {
+  const [errors, setErrors] = React.useState<{ subject?: string; subjectId?: string; topic?: string }>({});
+  const submitSubject = (event: React.FormEvent) => { event.preventDefault(); if (!value.subject.trim()) { setErrors({ subject: 'Enter the subject name in English.' }); return; } setErrors({}); onSubject(); };
+  const submitTopic = (event: React.FormEvent) => { event.preventDefault(); const next = { subjectId: value.subjectId ? undefined : 'Choose the subject this topic belongs to.', topic: value.topic.trim() ? undefined : 'Enter the topic name.' }; setErrors(next); if (next.subjectId || next.topic) return; onTopic(); };
+  return <div className="grid gap-6 md:grid-cols-2">
+    <form onSubmit={submitSubject} noValidate className="space-y-3 card p-6"><h2 className="text-2xl">Subjects</h2>
+      <Field label="Subject name (English)" error={errors.subject}><input required value={value.subject} onChange={(e) => setValue({ ...value, subject: e.target.value })} className={fieldClass} /></Field>
+      <Field label="Subject name (Hindi)" hint="Optional."><input value={value.subjectHi} lang="hi" onChange={(e) => setValue({ ...value, subjectHi: e.target.value })} className={fieldClass} /></Field>
+      <Field label="Examination" hint="The exam this subject is part of."><select value={value.examId} onChange={(e) => setValue({ ...value, examId: e.target.value })} className={fieldClass}><option value="">No examination</option>{exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.code}</option>)}</select></Field>
+      <button type="submit" disabled={busy} className="btn-primary">Create subject</button>
+      <ul className="space-y-2">{subjects.map((subject) => <li className="rounded-xl border border-line p-3" key={subject.id}>{subject.nameEn} <span className="text-sm text-slate-600">({subject.topics.length} topics)</span></li>)}</ul>
+    </form>
+    <form onSubmit={submitTopic} noValidate className="space-y-3 card p-6"><h2 className="text-2xl">Topics</h2>
+      <Field label="Parent subject" error={errors.subjectId}><select required value={value.subjectId} onChange={(e) => setValue({ ...value, subjectId: e.target.value })} className={fieldClass}><option value="">Choose a subject</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select></Field>
+      <Field label="Topic name" error={errors.topic}><input required value={value.topic} onChange={(e) => setValue({ ...value, topic: e.target.value })} className={fieldClass} /></Field>
+      <button type="submit" disabled={busy} className="btn-primary">Create topic</button>
+    </form>
+  </div>;
+}

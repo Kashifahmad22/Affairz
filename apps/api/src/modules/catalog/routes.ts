@@ -1,10 +1,11 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 
-const router = Router();
+const router = uuidParams(Router());
 /** Admin catalog management; mount behind requireAuth + requireAdmin at /api/v1/admin. */
-export const adminCatalogRouter = Router();
+export const adminCatalogRouter = uuidParams(Router());
 const id = z.string().uuid();
 const examinationIds = z.array(id).default([]);
 

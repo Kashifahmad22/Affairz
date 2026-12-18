@@ -1,9 +1,10 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { httpUrl } from '../../lib/httpUrl';
 import { prisma } from '../../lib/prisma';
 
-const router = Router();
+const router = uuidParams(Router());
 const id = z.string().uuid();
 const sourceSchema = z.object({
   name: z.string().trim().min(1).max(200),

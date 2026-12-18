@@ -39,17 +39,18 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
   const deskLink = ({ isActive }: { isActive: boolean }) => `relative px-3 py-2 text-[15px] font-medium transition-colors after:absolute after:inset-x-3 after:-bottom-[13px] after:h-[3px] after:rounded-full ${isActive ? 'text-pen after:bg-pen' : 'text-slate-600 after:bg-transparent hover:text-ink'}`;
   const tabLink = ({ isActive }: { isActive: boolean }) => `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium leading-tight ${isActive ? 'text-pen' : 'text-slate-500'}`;
   return <div className="min-h-[100dvh]">
-    <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">Skip to content</a>
+    <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">{t.skipToContent}</a>
     <header className={`sticky top-0 z-30 border-b bg-surface/85 backdrop-blur-md backdrop-saturate-150 transition-shadow duration-200 ${scrolled ? 'border-line shadow-lift' : 'border-transparent'}`}>
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:h-16 md:px-6">
-        <Link to="/" className="font-display text-2xl font-bold tracking-tight text-ink">affairz<span className="text-pen">.</span></Link>
+        <Link to="/" lang="en" className="font-display text-2xl font-bold tracking-tight text-ink">affairz<span className="text-pen">.</span></Link>
         <nav aria-label="Main" className="ml-4 hidden items-center gap-1 md:flex">
           {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} className={deskLink}>{item.label}</NavLink>)}
           <NavLink to="/patterns" className={deskLink}>{t.patterns}</NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <LanguageSwitch language={language} onChange={onLanguageChange} />
           {signedIn && <NavLink to="/profile" aria-label={`Streak: ${streak?.current ?? 0} days`} className="flex min-h-[44px] items-center gap-1 rounded-full border border-line px-3 text-sm font-semibold"><Flame lit={Boolean(streak?.studiedToday)} />{streak?.current ?? 0}</NavLink>}
-          {signedIn ? <NavLink to="/profile" aria-label={me.data ? `${t.profile}: ${me.data.name}` : t.profile} className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-on-ink' : 'bg-pen text-on-accent'}`}>{(me.data?.name ?? '?').trim().charAt(0).toUpperCase()}</NavLink> : <NavLink to="/login" className="btn-primary min-h-[44px] px-4 text-sm">Sign in</NavLink>}
+          {signedIn ? <NavLink to="/profile" aria-label={me.data ? `${t.profile}: ${me.data.name}` : t.profile} className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-on-ink' : 'bg-pen text-on-accent'}`}>{(me.data?.name ?? '?').trim().charAt(0).toUpperCase()}</NavLink> : <NavLink to="/login" className="btn-primary min-h-[44px] px-4 text-sm">{t.signIn}</NavLink>}
         </div>
       </div>
     </header>
@@ -59,5 +60,14 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
         {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} aria-label={item.label} className={tabLink}>{({ isActive }) => <><span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? 'bg-pen-soft' : ''}`}>{item.icon}</span><span>{item.short}</span></>}</NavLink>)}
       </div>
     </nav>
+  </div>;
+}
+
+/** Segmented English | Hindi control. Stable accessible names: group "Language / भाषा", buttons "English" and "Hindi" (aria-pressed marks the active one). */
+export function LanguageSwitch({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
+  const option = (value: Language, name: string, children: ReactNode) => <button type="button" aria-label={name} aria-pressed={language === value} onClick={() => onChange(value)} className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full px-2.5 text-sm font-semibold transition-colors ${language === value ? 'bg-pen text-on-accent' : 'text-ink hover:bg-raised'}`}>{children}</button>;
+  return <div role="group" aria-label="Language / भाषा" className="flex items-center gap-0.5 rounded-full border border-edge bg-[rgb(var(--c-chip))] p-0.5">
+    {option('en', 'English', <span lang="en">EN</span>)}
+    {option('hi', 'Hindi', <span lang="hi">हिं</span>)}
   </div>;
 }

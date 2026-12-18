@@ -1,10 +1,11 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { requireAuth, type AuthRequest } from '../../middleware/auth';
 import { publicNewsSelect, publicPyqSelect, publishedNewsWhere, publishedPyqWhere } from '../../lib/publicProjections';
 
-const router = Router();
+const router = uuidParams(Router());
 const body = z.object({ type: z.enum(['news', 'pyq']), id: z.string().uuid() });
 const notFound = { success: false, error: { message: 'Content not found' } };
 

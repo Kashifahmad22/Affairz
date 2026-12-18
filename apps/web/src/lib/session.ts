@@ -11,7 +11,7 @@ export function useSignedIn(): boolean {
   return React.useSyncExternalStore((fn) => { listeners.add(fn); window.addEventListener('storage', fn); return () => { listeners.delete(fn); window.removeEventListener('storage', fn); }; }, isSignedIn);
 }
 
-export type Me = { id: string; email: string; name: string; role: 'STUDENT' | 'ADMIN' };
+export type Me = { id: string; email: string; name: string; role: 'STUDENT' | 'ADMIN'; preferredLanguage?: 'EN' | 'HI' };
 
 export function useMe() {
   return useQuery({ queryKey: ['session-me'], queryFn: () => getJson<Me>('/auth/me'), enabled: useSignedIn(), retry: false, staleTime: 300000 });

@@ -82,6 +82,8 @@
   select.field option, select.field optgroup { background-color: rgb(var(--c-surface)); color: rgb(var(--c-ink)); }
   select.field[multiple] { background-image: none; padding-right: .75rem; cursor: default; }
   :where(input:not([type]), input[type='text'], input[type='email'], input[type='password'], input[type='url'], input[type='number'], input[type='search'], input[type='date'], textarea) { background-color: rgb(var(--c-surface)); color: rgb(var(--c-ink)); border-color: rgb(var(--c-edge)); }
+  .field.field-full { width: 100%; }
+  textarea.field { padding-block: .5rem; min-height: 5rem; }
   select.field:disabled { opacity: .55; cursor: not-allowed; }
   input.field::placeholder, textarea.field::placeholder { color: rgb(var(--c-slate-500)); }
   input[type='file'] { max-width: 100%; font-size: 0.875rem; }
@@ -105,3 +107,9 @@
   .rail > * { flex: none; scroll-snap-align: start; }
   @media (min-width: 768px) { .rail { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; mask-image: none; } }
 }
+
+/* Devanagari: no tracking or forced case (they break conjuncts), and taller lines so matras above and below are not clipped. */
+:lang(hi) { letter-spacing: normal; text-transform: none; }
+p:lang(hi), li:lang(hi), dd:lang(hi), td:lang(hi), .prose:lang(hi) { line-height: 1.85; }
+h1:lang(hi), h2:lang(hi), h3:lang(hi), h4:lang(hi) { line-height: 1.45; letter-spacing: normal; }
+button:lang(hi), a:lang(hi) { line-height: 1.5; }

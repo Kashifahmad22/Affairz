@@ -3,11 +3,12 @@ import * as React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../lib/api';
+import { EnglishTag } from '../lib/useLanguage'; import { pick } from '../lib/language'; import { translations } from '../i18n';
 import { formatLabels, labelFor, typeLabels } from '../lib/patternLabels';
 import { monthLabel, useMonths, useSubjects } from '../lib/months';
 import { applyFilter, dayMonthYear, dayOfMonth, isIsoDate, isPaperKey, longDate, newsQuery, paperName, useDays, useEdition, weekdayShort, type FilterKey } from '../lib/editions';
 
-export type NewsItem = { id: string; sourceName?: string; headlineEn: string; headlineHi?: string | null; summaryEn: string; publishedAt: string; category?: string | null; caType?: string | null; likelyFormats?: string[]; subjects: { subject: { id?: string; nameEn: string } }[]; _count?: { practiceQuestions: number } };
+export type NewsItem = { id: string; sourceName?: string; headlineEn: string; headlineHi?: string | null; summaryEn: string; summaryHi?: string | null; publishedAt: string; category?: string | null; caType?: string | null; likelyFormats?: string[]; subjects: { subject: { id?: string; nameEn: string } }[]; _count?: { practiceQuestions: number } };
 const keys = ['source', 'month', 'date', 'subjectId', 'caType', 'format', 'search'] as const satisfies readonly FilterKey[];
 
 const PAPER_TABS = [
@@ -55,6 +56,8 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
     return [...map.entries()];
   }, [query.data]);
   const grid = 'grid gap-3 md:grid-cols-2 md:gap-4';
+  // The full feed gets a third column from 1280px up so wide screens do not leave half the page empty; compact (dashboard) and phone/tablet layouts are unchanged.
+  const feedGrid = `${grid} xl:grid-cols-3`;
   if (compact) return <div className="space-y-3">
     {query.isLoading && <SkeletonList rows={3} label="Loading articles" />}
     {query.isError && <p role="alert" className="card p-4 text-bad">Unable to load current affairs.</p>}
@@ -62,7 +65,7 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
   </div>;
   return <div className="space-y-5">
     <div className="space-y-4">
-      {showSearch && <div className="relative"><Icon d={ICONS.search} className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" /><input value={get('search')} onChange={(event) => set('search', event.target.value)} aria-label="Search" placeholder={language === 'en' ? 'Search any topic, scheme or place' : 'सत्यापित लेख खोजें'} type="search" className="field !w-full pl-11" /></div>}
+      {showSearch && <div className="relative"><Icon d={ICONS.search} className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" /><input value={get('search')} onChange={(event) => set('search', event.target.value)} aria-label="Search" placeholder={translations[language].searchPlaceholder} type="search" className="field !w-full pl-11" /></div>}
       <div><p className="mb-1.5 text-sm font-semibold text-slate-600">Newspaper or magazine</p><PaperTabs value={source} onChange={(value) => set('source', value)} /></div>
       <div>
         <p className="mb-1.5 text-sm font-semibold text-slate-600">Date</p>
@@ -78,8 +81,8 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
         <label className="block text-sm font-semibold text-slate-600">How it may be asked<select aria-label="Likely asked as" value={get('format')} onChange={(e) => set('format', e.target.value)} className="field mt-1.5 !w-full"><option value="">Any question style</option>{Object.entries(formatLabels).map(([key, label]) => <option key={key} value={key}>{label.name}</option>)}</select></label>
       </div>}
       {active.length > 0 && <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
-        {active.map((item) => <button key={item.key} type="button" onClick={() => set(item.key, '')} aria-label={`Remove filter ${item.label}`} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-pen-soft px-3 text-sm font-semibold text-pen transition active:scale-[0.97]">{item.label}<Icon d={ICONS.close} className="h-3.5 w-3.5" /></button>)}
-        <button type="button" onClick={() => setParams(new URLSearchParams(get('search') ? { search: get('search') } : {}), { replace: true })} className="min-h-[36px] px-2 text-sm font-semibold text-slate-600 underline underline-offset-4 hover:text-pen">Clear all</button>
+        {active.map((item) => <button key={item.key} type="button" onClick={() => set(item.key, '')} aria-label={`Remove filter ${item.label}`} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-pen-soft px-3 text-sm font-semibold text-pen transition active:scale-[0.97]">{item.label}<Icon d={ICONS.close} className="h-3.5 w-3.5" /></button>)}
+        <button type="button" onClick={() => setParams(new URLSearchParams(get('search') ? { search: get('search') } : {}), { replace: true })} className="min-h-[40px] px-2 text-sm font-semibold text-slate-600 underline underline-offset-4 hover:text-pen">Clear all</button>
       </div>}
     </div>
     {date && isPaperKey(source) && <EditionHeader paper={source} date={date} total={query.data?.meta?.total} />}
@@ -90,7 +93,7 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
     <div className="space-y-6">
       {groups.map(([day, items]) => <section key={day} aria-label={longDate(day)}>
         {!date && <h2 className="mb-3 flex items-baseline gap-3 text-base font-semibold text-slate-600"><span className="font-display text-lg font-bold text-ink">{weekdayShort(day)}, {dayMonthYear(day)}</span><span className="num text-sm">{items.length} article{items.length === 1 ? '' : 's'}</span><span aria-hidden="true" className="h-px flex-1 bg-line" /></h2>}
-        <div className={grid}>{items.map((item) => <NewsCard key={item.id} item={item} language={language} hideSource={isPaperKey(source)} />)}</div>
+        <div className={feedGrid}>{items.map((item) => <NewsCard key={item.id} item={item} language={language} hideSource={isPaperKey(source)} />)}</div>
       </section>)}
     </div>
     {(query.data?.meta?.totalPages ?? 1) > 1 && <nav aria-label="Pages" className="flex items-center justify-between gap-3"><button type="button" disabled={page <= 1} onClick={() => goTo(page - 1)} className="btn-ghost disabled:opacity-40">Previous</button><span className="text-sm text-slate-600">Page {page} of {query.data?.meta?.totalPages}</span><button type="button" disabled={page >= (query.data?.meta?.totalPages ?? 1)} onClick={() => goTo(page + 1)} className="btn-ghost disabled:opacity-40">Next</button></nav>}
@@ -101,10 +104,11 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
 export function NewsCard({ item, language, showDate = false, hideSource = false }: { item: NewsItem; language: 'en' | 'hi'; showDate?: boolean; hideSource?: boolean }) {
   const practice = item._count?.practiceQuestions ?? 0;
   const style = item.likelyFormats?.[0];
+  const headline = pick(language, item.headlineEn, item.headlineHi); const summary = pick(language, item.summaryEn, item.summaryHi);
   return <Link to={`/news/${item.id}`} className="card-link flex h-full flex-col p-4 md:p-5">
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">{!hideSource && <span className="rounded-full bg-[rgb(var(--c-chip))] px-2.5 py-1 font-semibold text-ink">{item.sourceName ?? 'Affairz'}</span>}<span className="font-medium text-slate-600">{item.subjects[0]?.subject.nameEn ?? item.category ?? 'UPPCS'}{item.caType ? ` · ${labelFor(typeLabels, item.caType)}` : ''}</span></div>
-    <h3 className="mt-3 text-lg leading-snug md:text-xl">{language === 'hi' && item.headlineHi ? item.headlineHi : item.headlineEn}</h3>
-    <p className="mt-2 line-clamp-2 text-sm text-slate-600">{item.summaryEn}</p>
+    <h3 lang={headline.lang} className="mt-3 text-lg leading-snug md:text-xl">{headline.text}{headline.fellBack && <EnglishTag />}</h3>
+    <p lang={summary.lang} className="mt-2 line-clamp-2 text-sm text-slate-600">{summary.text}{summary.fellBack && <EnglishTag />}</p>
     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-xs">
       <span className="text-slate-600">{style ? <>Asked as <span className="font-semibold text-ink">{labelFor(formatLabels, style)}</span></> : showDate ? <time>{new Date(item.publishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</time> : null}</span>
       {practice > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-pen-soft px-2.5 py-1 font-semibold text-pen"><Icon d={ICONS.check} className="h-3.5 w-3.5" />{practice} question{practice > 1 ? 's' : ''}</span>}

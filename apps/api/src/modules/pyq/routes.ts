@@ -1,14 +1,16 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { prisma } from '../../lib/prisma';
 import { patternProfile } from './tags';
-import { publicPyqSelect, publishedPyqWhere } from '../../lib/publicProjections';
+import { descriptiveModelAnswer, publicPyqSelect, publishedPyqWhere } from '../../lib/publicProjections';
 
-const router = Router();
+const router = uuidParams(Router(), 404);
 
 router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 20, 1), 50);
+    if (req.query.year !== undefined && !/^\d{4}$/.test(String(req.query.year))) return res.status(400).json({ success: false, error: { message: 'year must be a 4-digit year' } });
     const year = req.query.year ? Number(req.query.year) : undefined;
     const formats = ['SINGLE_CORRECT', 'MULTIPLE_STATEMENTS', 'ASSERTION_REASON', 'MATCH_FOLLOWING', 'CHRONOLOGY'] as const;
     const format = formats.find((value) => value === req.query.format);
@@ -30,7 +32,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const item = await prisma.pYQQuestion.findFirst({ where: { id: req.params.id, ...publishedPyqWhere }, select: publicPyqSelect });
     if (!item) return res.status(404).json({ success: false, error: { message: 'PYQ not found' } });
-    res.json({ success: true, data: item });
+    res.json({ success: true, data: { ...item, ...(await descriptiveModelAnswer(prisma, item.id)) } });
   } catch (error) { next(error); }
 });
 

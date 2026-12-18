@@ -15,6 +15,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "audit:accounts": "tsx prisma/audit/accounts.ts",
     "audit:seed": "tsx prisma/audit/seed.ts",
+    "audit:seed:editions": "tsx prisma/audit/seed-editions.ts",
     "audit:reset": "tsx prisma/audit/reset.ts"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { useLanguage } from '../lib/useLanguage';
 import { QuestionBody } from '../components/QuestionBody';
 import { playCorrect, primeSound } from '../lib/sound';
 import { BackButton } from '../components/BackButton';
@@ -109,6 +110,7 @@ function Streak() {
 }
 
 export function Study() {
+  const { language, t } = useLanguage();
   const [params, setParams] = useSearchParams();
   const months = useMonths();
   const tab = tabs.find(([key]) => key === params.get('tab'))?.[0] ?? 'flashcards';
@@ -118,13 +120,14 @@ export function Study() {
   const set = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }); };
   return <section className="space-y-6">
     <BackButton to="/" where="home" />
-    <div><h1>Study</h1><p className="mt-3 max-w-2xl text-slate-600">Turn what you read into what you remember: flashcards from key facts, quick quizzes, and subject-wise notes. Your flashcard progress is saved on this device.</p></div>
+    <div><h1>{t('study')}</h1><p className="mt-3 max-w-2xl text-slate-600">Turn what you read into what you remember: flashcards from key facts, quick quizzes, and subject-wise notes. Your flashcard progress is saved on this device.</p></div>
     <Streak />
     <div className="space-y-3 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0">
       <div role="tablist" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:overflow-visible md:p-0">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`min-h-[44px] flex-none rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-pen bg-pen text-on-accent' : 'border-line bg-surface text-slate-700'}`}>{label}</button>)}</div>
       <div className="grid grid-cols-2 gap-2 md:flex">{tab !== 'progress' && <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>}
       <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{(months.data ?? []).map((m) => <option key={m.month} value={m.month}>{monthLabel(m.month)}</option>)}</select></div>
     </div>
-    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : <Progress month={month} />}
+    {language === 'hi' && <p role="note" className="rounded-xl bg-pen-soft px-4 py-3 text-sm">फ़्लैशकार्ड, क्विज़ और नोट्स अभी केवल अंग्रेज़ी में उपलब्ध हैं।</p>}
+    <div lang="en">{tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : <Progress month={month} />}</div>
   </section>;
 }

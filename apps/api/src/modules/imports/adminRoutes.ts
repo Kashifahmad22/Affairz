@@ -1,3 +1,4 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AuthRequest } from '../../middleware/auth';
@@ -6,7 +7,7 @@ import { approveArticleBatch, approveBatch, approveBatchInputSchema, articleBatc
 import { importDocumentSchema } from './format';
 import { ImportError, stageImport } from './stage';
 
-const router = Router();
+const router = uuidParams(Router());
 const batchId = z.string().uuid();
 const statusQuery = z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional();
 
@@ -22,7 +23,7 @@ router.post('/', async (req, res, next) => {
 
 router.get('/', async (_req, res, next) => {
   try {
-    const batches = await prisma.importBatch.findMany({ orderBy: { createdAt: 'desc' } });
+    const batches = await prisma.importBatch.findMany({ orderBy: { createdAt: 'desc' }, include: { createdBy: { select: { id: true, name: true, email: true } } } });
     const grouped = await prisma.importItem.groupBy({ by: ['batchId', 'status'], _count: { _all: true }, where: { batchId: { in: batches.map((batch) => batch.id) } } });
     const data = batches.map((batch) => {
       const counts = { PENDING: 0, APPROVED: 0, REJECTED: 0 };

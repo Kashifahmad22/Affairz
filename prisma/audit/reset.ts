@@ -14,7 +14,7 @@ async function main() {
   const ids = users.map((u) => u.id);
   const counts: Record<string, number> = {};
   const run = async (label: string, work: Promise<{ count: number }>) => { counts[label] = (await work).count; };
-  await run('daily editions', prisma.dailyEdition.deleteMany({ where: { source: { name: { startsWith: SOURCE_PREFIX } } } }));
+  await run('daily editions', prisma.dailyEdition.deleteMany({ where: { OR: [{ source: { name: { startsWith: SOURCE_PREFIX } } }, { editionLabel: { startsWith: TAG } }] } }));
   await run('articles', prisma.currentAffair.deleteMany({ where: { OR: [{ headlineEn: { startsWith: TAG } }, { source: { name: { startsWith: SOURCE_PREFIX } } }] } }));
   await run('synthetic papers (questions/options cascade)', prisma.pYQPaper.deleteMany({ where: { paperName: { contains: PAPER_MARK } } }));
   await run('import batches', prisma.importBatch.deleteMany({ where: { OR: [{ createdById: { in: ids } }, { fileName: { startsWith: 'audit-test-' } }] } }));

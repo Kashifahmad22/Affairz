@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { BackButton } from '../components/BackButton';
 import { SkeletonList } from '../components/Skeleton';
 import { apiRequest } from '../lib/api';
+import { useLanguage } from '../lib/useLanguage';
 import { isIsoDate, isPaperKey, longDate, paperName, useEdition, type EditionView } from '../lib/editions';
 
 type Structure = { introduction: string; corePoints: string[]; upContextAndData: string; conclusion: string };
@@ -11,6 +12,7 @@ type Structure = { introduction: string; corePoints: string[]; upContextAndData:
 /** One paper's brief for one day: must-know snapshot, static and PYQ links, exam traps, Mains practice and quick recall. */
 export function DailyEdition() {
   const { paper = '', date = '' } = useParams();
+  const { language, t } = useLanguage();
   const valid = isPaperKey(paper) && isIsoDate(date);
   const edition = useEdition(paper, date);
   const back = <BackButton to={valid ? `/news?source=${paper}&month=${date.slice(0, 7)}&date=${date}` : '/news'} where="current affairs" />;
@@ -21,6 +23,8 @@ export function DailyEdition() {
   const data = edition.data;
   return <div className="mx-auto max-w-3xl space-y-8">
     {back}
+    {language === 'hi' && <p role="note" className="rounded-xl bg-pen-soft px-4 py-3 text-sm">{t('englishOnlyBrief')}</p>}
+    <div lang="en" className="space-y-8">
     <header>
       <h1>{data.paperName}</h1>
       <p className="mt-2 text-lg text-slate-600">{longDate(data.date)}{data.editionLabel ? ` · ${data.editionLabel}` : ''}</p>
@@ -54,6 +58,7 @@ export function DailyEdition() {
       {data.matchPairs.left.length > 0 && <MatchPairs editionId={data.id} pairs={data.matchPairs} />}
     </section>}
     <p className="text-sm text-slate-500">Prepared by us from the {data.paperName} edition of {longDate(data.date)}; the newspaper's text is not reproduced. Questions are practice drafts, not past papers.</p>
+    </div>
   </div>;
 }
 

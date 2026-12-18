@@ -1,3 +1,4 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
@@ -6,7 +7,7 @@ import { dayRange, sourceScope } from '../../lib/newsScope';
 import { paperByKey, paperByName, editionBriefSchema, studentBrief } from '../editions/brief';
 import { publicNewsSelect, publicPyqSelect, publishedNewsWhere, publishedPyqWhere, withLicensedText } from '../../lib/publicProjections';
 
-const router = Router();
+const router = uuidParams(Router(), 404);
 const publicMapping = {
   where: { pyqQuestion: publishedPyqWhere },
   select: { relevanceNote: true, relevanceStrength: true, examinationId: true, pyqQuestion: { select: publicPyqSelect } },
@@ -160,7 +161,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const item = await prisma.currentAffair.findFirst({
       where: { id: req.params.id, ...publishedNewsWhere },
-      select: { ...publicNewsSelect, examinations: { include: { examination: true } }, mappings: publicMapping, sourceText: true, practiceQuestions: { where: { published: true }, orderBy: { position: 'asc' }, select: { id: true, format: true, questionEn: true, options: true, aiDrafted: true } } },
+      select: { ...publicNewsSelect, examinations: { include: { examination: true } }, mappings: publicMapping, sourceText: true, practiceQuestions: { where: { published: true }, orderBy: { position: 'asc' }, select: { id: true, format: true, questionEn: true, options: true } } },
     });
     if (!item) return res.status(404).json({ success: false, error: { message: 'Current affair not found' } });
     const { sourceText, ...article } = item;

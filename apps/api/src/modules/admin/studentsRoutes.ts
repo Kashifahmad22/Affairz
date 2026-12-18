@@ -1,10 +1,11 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { auditAttempts } from '../practice/audit';
 import { loadAttemptRows } from '../practice/attemptRows';
 
-const router = Router();
+const router = uuidParams(Router());
 
 /** Accounts with how many answers each has saved, so an admin can pick one to audit. Never returns password hashes. */
 router.get('/students', async (req, res, next) => {

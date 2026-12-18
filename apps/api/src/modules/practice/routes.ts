@@ -1,3 +1,4 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
@@ -9,7 +10,7 @@ import { practicePyqSelect, publicPyqSelect, publishedPyqWhere } from '../../lib
 
 import sessionRoutes from './sessionRoutes';
 
-const router = Router();
+const router = uuidParams(Router());
 router.use(sessionRoutes);
 const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' }, paper: { stage: 'PRELIMS' } } as const;
 const attempt = z.object({ pyqQuestionId: z.string().uuid(), selectedOptionId: z.string().uuid().nullable(), mode: z.enum(['PYQ', 'PRACTICE']).default('PRACTICE') });

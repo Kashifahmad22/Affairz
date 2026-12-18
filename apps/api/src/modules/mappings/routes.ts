@@ -1,5 +1,6 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express'; import { z } from 'zod'; import { prisma } from '../../lib/prisma'; import type { AuthRequest } from '../../middleware/auth';
-const router = Router(); const payload = z.object({ pyqQuestionId: z.string().uuid(), examinationId: z.string().uuid(), relevanceNote: z.string().min(1).max(1000), relevanceStrength: z.enum(['HIGH', 'MEDIUM', 'LOW']).default('MEDIUM') });
+const router = uuidParams(Router()); const payload = z.object({ pyqQuestionId: z.string().uuid(), examinationId: z.string().uuid(), relevanceNote: z.string().min(1).max(1000), relevanceStrength: z.enum(['HIGH', 'MEDIUM', 'LOW']).default('MEDIUM') });
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 const recordJudgment = (tx: Tx, currentAffairId: string, pyqQuestionId: string, label: 'HIGH' | 'MEDIUM' | 'LOW', judgedById: string) => tx.evalJudgment.upsert({ where: { currentAffairId_pyqQuestionId: { currentAffairId, pyqQuestionId } }, create: { currentAffairId, pyqQuestionId, label, judgedById }, update: { label, judgedById, judgedAt: new Date() } });
 router.get('/news/:id/mappings', async (req, res, next) => { try { const mappings = await prisma.newsPYQMapping.findMany({ where: { currentAffairId: req.params.id }, include: { pyqQuestion: { include: { paper: true } }, examination: true } }); res.json({ success: true, data: mappings }); } catch (error) { next(error); } });

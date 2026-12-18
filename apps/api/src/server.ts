@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import { prisma } from './lib/prisma';
 import { errorHandler } from './middleware/error';
@@ -34,7 +33,7 @@ app.use('/api/v1/admin/eval', requireAuth, requireAdmin, express.json({ limit: '
 app.use('/api/v1/admin/news/question-drafts', requireAuth, requireAdmin, express.json({ limit: '10mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.get('/api/v1/health', (_req, res) => res.json({ success: true, data: { status: 'ok', service: 'affairz-api' } }));
-app.use('/api/v1/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 50 }), authRoutes);
+app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/news', newsRoutes); app.use('/api/v1/pyqs', pyqRoutes);
 app.use('/api/v1/practice', practiceRoutes);
 app.use('/api/v1/bookmarks', bookmarkRoutes);

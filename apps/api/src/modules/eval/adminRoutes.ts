@@ -1,9 +1,10 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import type { AuthRequest } from '../../middleware/auth';
 
-const router = Router();
+const router = uuidParams(Router());
 const id = z.string().uuid();
 const judgmentBody = z.object({
   currentAffairId: id,
