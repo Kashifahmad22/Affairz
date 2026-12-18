@@ -12,7 +12,10 @@
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "audit:accounts": "tsx prisma/audit/accounts.ts",
+    "audit:seed": "tsx prisma/audit/seed.ts",
+    "audit:reset": "tsx prisma/audit/reset.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
