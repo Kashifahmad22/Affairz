@@ -56,8 +56,8 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
     return [...map.entries()];
   }, [query.data]);
   const grid = 'grid gap-3 md:grid-cols-2 md:gap-4';
-  // The full feed gets a third column from 1280px up so wide screens do not leave half the page empty; compact (dashboard) and phone/tablet layouts are unchanged.
-  const feedGrid = `${grid} xl:grid-cols-3`;
+  // From 1280px up the day groups flow into two balanced columns, so single-article days no longer leave half the page empty; compact (dashboard) and phone/tablet layouts are unchanged.
+  const feedGrid = `${grid} xl:grid-cols-1`;
   if (compact) return <div className="space-y-3">
     {query.isLoading && <SkeletonList rows={3} label="Loading articles" />}
     {query.isError && <p role="alert" className="card p-4 text-bad">Unable to load current affairs.</p>}
@@ -90,8 +90,8 @@ export function NewsBrowser({ language, limit, showSearch = false, compact = fal
     {query.isError && <p role="alert" className="card p-4 text-bad">Unable to load current affairs.</p>}
     {query.data && <p className="text-sm text-slate-600" aria-live="polite"><span className="num font-semibold text-ink">{total}</span> article{total === 1 ? '' : 's'}{date ? ` on ${dayMonthYear(date)}` : month ? ` in ${monthLabel(month)}` : ''}{source ? ` from ${paperName(source)}` : ''}{(query.data.meta?.totalPages ?? 1) > 1 ? ` · page ${page} of ${query.data.meta?.totalPages}` : ''}</p>}
     {query.data?.data.length === 0 && <div className="card border-dashed p-8 text-center"><p className="font-display text-lg font-bold">{filtered || get('search') ? 'Nothing matches these filters' : 'Nothing published yet'}</p><p className="mt-1 text-sm text-slate-600">{filtered || get('search') ? 'Try a different day or paper, or remove a filter.' : 'Verified content will appear here once it is published.'}</p>{(filtered || get('search')) && <button type="button" onClick={() => setParams(new URLSearchParams(), { replace: true })} className="btn-primary mt-4">Clear all filters</button>}</div>}
-    <div className="space-y-6">
-      {groups.map(([day, items]) => <section key={day} aria-label={longDate(day)}>
+    <div className="space-y-6 xl:block xl:columns-2 xl:gap-10 xl:space-y-0">
+      {groups.map(([day, items]) => <section key={day} aria-label={longDate(day)} className="xl:mb-8 xl:break-inside-avoid">
         {!date && <h2 className="mb-3 flex items-baseline gap-3 text-base font-semibold text-slate-600"><span className="font-display text-lg font-bold text-ink">{weekdayShort(day)}, {dayMonthYear(day)}</span><span className="num text-sm">{items.length} article{items.length === 1 ? '' : 's'}</span><span aria-hidden="true" className="h-px flex-1 bg-line" /></h2>}
         <div className={feedGrid}>{items.map((item) => <NewsCard key={item.id} item={item} language={language} hideSource={isPaperKey(source)} />)}</div>
       </section>)}

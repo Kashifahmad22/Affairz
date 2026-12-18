@@ -45,12 +45,12 @@ const tab = (name) => page.locator('[aria-label="Admin sections"]').getByText(na
   await step(1, 'Admin signs in through the login form and reaches the control room', async () => { await uiLogin(page, 'admin'); await page.goto(`${WEB}/admin`); await expectVisible(page.getByText('Editorial control room'), 'control room heading'); await shot('admin-overview'); });
   await step(1, 'Admin fills the Create article form and saves a draft', async () => {
     await tab('News CMS');
-    await page.getByPlaceholder('headlineEn').fill(TITLE); await page.getByPlaceholder('summaryEn').fill('Workflow summary: a short note about Directive Principles of State Policy for the audit.');
-    await page.getByPlaceholder('contentEn').fill('Directive Principles of State Policy are in Part IV of the Constitution (Articles 36 to 51). They are non-justiciable guidelines for the State, borrowed from the Irish Constitution.');
-    await page.getByPlaceholder('originalUrl').fill('https://example.org/audit-test/workflow');
-    await page.getByLabel('Article source').selectOption({ index: 1 }).catch(() => {});
-    const options = await page.getByLabel('Article source').locator('option').allTextContents(); const pick = options.find((o) => o.includes('Daily Gazette')); if (pick) await page.getByLabel('Article source').selectOption({ label: pick });
-    await page.getByLabel('Article examination').selectOption({ label: 'UPPCS' }).catch(() => {});
+    await page.getByLabel(/^Headline( \(required\))?$/).fill(TITLE); await page.getByLabel(/^Summary( \(required\))?$/).fill('Workflow summary: a short note about Directive Principles of State Policy for the audit.');
+    await page.getByLabel(/^Article text( \(required\))?$/).fill('Directive Principles of State Policy are in Part IV of the Constitution (Articles 36 to 51). They are non-justiciable guidelines for the State, borrowed from the Irish Constitution.');
+    await page.getByLabel('Original article link').fill('https://example.org/audit-test/workflow');
+    await page.getByLabel(/^Source( \(required\))?$/).selectOption({ index: 1 }).catch(() => {});
+    const options = await page.getByLabel(/^Source( \(required\))?$/).locator('option').allTextContents(); const pick = options.find((o) => o.includes('Daily Gazette')); if (pick) await page.getByLabel(/^Source( \(required\))?$/).selectOption({ label: pick });
+    await page.getByLabel('UPPCS', { exact: true }).check().catch(() => {});
     await page.getByRole('button', { name: 'Save article' }).click();
     await expectVisible(page.getByText(TITLE), 'new article in the list'); await shot('cms-after-create'); return 'draft saved and listed';
   });
@@ -58,25 +58,27 @@ const tab = (name) => page.locator('[aria-label="Admin sections"]').getByText(na
   await step(1, 'New article starts as DRAFT / DRAFT', async () => { if (!created) throw new Error('not found via API'); if (created.status !== 'DRAFT' || created.publicationStatus !== 'DRAFT') throw new Error(`${created.status}/${created.publicationStatus}`); return `${created.status}/${created.publicationStatus}`; });
 
   // ---------- J2 subjects and topics
-  await step(2, 'Admin can assign subjects and topics to the article from the CMS UI', async () => {
-    const card = page.locator('article, div').filter({ hasText: TITLE }).last();
+  await step(2, 'Admin assigns a subject and a topic to the article in the CMS form and they persist', async () => {
+    const card = page.locator('div.card').filter({ hasText: TITLE }).last();
     await card.getByRole('button', { name: 'Edit / preview' }).click();
-    const selects = await page.locator('main select').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || ''));
-    if (!selects.some((s) => /subject|topic/i.test(s))) throw new Error(`The Create/Edit article form has no subject or topic control (selects: ${selects.join(', ')}). Subjects can only be set via the import review screen or the API.`);
+    await page.getByLabel('Indian Polity & Governance', { exact: true }).check();
+    await page.getByLabel('Constitution (Indian Polity & Governance)', { exact: true }).check();
+    await page.getByRole('button', { name: 'Save article' }).click(); await page.waitForTimeout(900);
+    const after = (await api('GET', `/admin/news?search=${encodeURIComponent(TITLE)}`, adminToken)).json.data?.[0];
+    const subs = (after.subjects ?? []).map((x) => x.subject?.nameEn ?? x.nameEn); const tops = (after.topics ?? []).map((x) => x.topic?.nameEn ?? x.nameEn);
+    if (!subs.includes('Indian Polity & Governance') || !tops.includes('Constitution')) throw new Error(`not persisted: subjects=${subs} topics=${tops}`);
+    await shot('cms-classification'); return `subjects: ${subs.join(', ')}; topics: ${tops.join(', ')}`;
   });
-  await step(2, 'Workaround: subject and topic assigned through the API (PATCH /admin/news/:id)', async () => {
-    const subjects = (await api('GET', '/catalog/subjects')).json.data; const s = subjects.find((x) => x.nameEn === 'Indian Polity & Governance'); const t = s.topics.find((x) => x.nameEn === 'Constitution');
-    const r = await api('PATCH', `/admin/news/${articleId}`, adminToken, { subjectIds: [s.id], topicIds: t ? [t.id] : [] }); if (r.status !== 200) throw new Error(`status ${r.status}`); return 'API only';
-  });
+
 
   // ---------- J3 connect PYQs via the mapping desk
   await step(3, 'Admin opens the Mapping desk, picks the article, searches PYQs and saves a mapping', async () => {
-    await page.goto(`${WEB}/admin`); await tab('Mapping desk'); await page.getByLabel('Article').selectOption({ label: TITLE });
-    const search = page.getByPlaceholder('Search question text'); await expectVisible(search, 'PYQ search box');
+    await page.goto(`${WEB}/admin`); await tab('Mapping desk'); await page.getByLabel('Article to map').selectOption({ label: TITLE });
+    const search = page.getByLabel('Search question text'); await expectVisible(search, 'PYQ search box');
     await search.fill('Fundamental Duties'); await page.waitForTimeout(1200);
     const row = page.getByTestId('candidate-row').first(); await expectVisible(row, 'a candidate PYQ');
     mappedPyq = (await row.innerText()).slice(0, 60).replace(/\s+/g, ' ');
-    await row.click(); await page.getByPlaceholder('Conceptual relevance explanation').fill('Both concern the constitutional provisions on citizens and the State.');
+    await row.click(); await page.getByLabel('Why is it relevant?').fill('Both concern the constitutional provisions on citizens and the State.');
     await page.getByRole('button', { name: 'Save mapping' }).click(); await expectVisible(page.getByText('Mapping saved.'), 'confirmation'); await shot('mapping-saved'); return `linked: ${mappedPyq}`;
   });
 
@@ -129,7 +131,7 @@ const tab = (name) => page.locator('[aria-label="Admin sections"]').getByText(na
   await step(12, 'Admin edits the published article headline via Edit / preview', async () => {
     await page.goto(`${WEB}/admin`); await tab('News CMS'); await page.getByLabel('Search articles').fill(TITLE); await page.waitForTimeout(900);
     const card = page.locator('div').filter({ hasText: TITLE }).filter({ has: page.getByRole('button', { name: 'Edit / preview' }) }).last(); await card.getByRole('button', { name: 'Edit / preview' }).click();
-    await page.getByPlaceholder('headlineEn').fill(EDITED); await page.getByRole('button', { name: 'Save article' }).click(); await expectVisible(page.getByText(EDITED), 'edited headline');
+    await page.getByLabel(/^Headline( \(required\))?$/).fill(EDITED); await page.getByRole('button', { name: 'Save article' }).click(); await expectVisible(page.getByText(EDITED), 'edited headline');
   });
   await step(12, 'Admin archives the article and the public can no longer open it', async () => {
     await page.getByLabel('Search articles').fill(EDITED); await page.waitForTimeout(900);
@@ -140,7 +142,7 @@ const tab = (name) => page.locator('[aria-label="Admin sections"]').getByText(na
   // ---------- J13/J14 import review
   await step(13, 'Admin opens the Review queue and the pending article batch', async () => {
     await page.goto(`${WEB}/admin`); await tab('Review queue'); await expectVisible(page.getByText('Batches'), 'Batches heading');
-    const b = page.locator('div').filter({ hasText: /ARTICLE .*3 items/ }).filter({ has: page.getByRole('button', { name: 'Review items' }) }).last(); await b.getByRole('button', { name: 'Review items' }).click(); await expectVisible(page.locator('[data-testid="import-item"]'), 'import items'); await shot('review-items');
+    const b = page.locator('div').filter({ hasText: /3 items · [23] pending/ }).filter({ has: page.getByRole('button', { name: 'Review items' }) }).last(); await b.getByRole('button', { name: 'Review items' }).click(); await expectVisible(page.locator('[data-testid="import-item"]'), 'import items'); await shot('review-items');
   });
   await step(14, 'Admin approves a pending item (the form insists on a subject) and rejects another with a note', async () => {
     const items = page.locator('[data-testid="import-item"]'); const n = await items.count(); if (n < 3) throw new Error(`only ${n} items listed`);
@@ -164,7 +166,7 @@ const tab = (name) => page.locator('[aria-label="Admin sections"]').getByText(na
 
   // ---------- J15 relevance evaluation
   await step(15, 'Admin judges a news-to-PYQ pair on the Mapping desk (Not related) and sees it recorded', async () => {
-    await page.goto(`${WEB}/admin`); await tab('Mapping desk'); await page.getByLabel('Article').selectOption({ index: 1 }); await page.getByPlaceholder('Search question text').fill('Constitution'); await page.waitForTimeout(1200);
+    await page.goto(`${WEB}/admin`); await tab('Mapping desk'); await page.getByLabel('Article to map').selectOption({ index: 1 }); await page.getByLabel('Search question text').fill('Constitution'); await page.waitForTimeout(1200);
     const row = page.getByTestId('candidate-row').first(); await expectVisible(row, 'candidate row'); await row.getByRole('button', { name: 'Not related', exact: true }).click(); await expectVisible(row.getByTestId('judgment-label'), 'judgment label'); await shot('judgment');
   });
   await step(15, 'Evaluation tab lists runs and opens the seeded run', async () => { await tab('Evaluation'); await expectVisible(page.getByRole('heading', { name: 'Evaluation runs' }), 'runs heading'); await page.getByRole('button', { name: /AUDIT TEST/ }).first().click(); await page.waitForTimeout(700); await shot('evaluation-run'); });

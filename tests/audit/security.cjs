@@ -82,7 +82,7 @@ const FORBIDDEN_KEYS = ['correctOptionId', 'correctLabel', 'sourceText', 'struct
   const art = await req('GET', `/news/${pub.id}`);
   const leaks = (res) => FORBIDDEN_KEYS.filter((k) => new RegExp(`"${k}"`).test(res.text));
   check('S22', 'Published article detail (with practice questions) exposes no answer key, sourceText, reviewer or AI flag', leaks(art).length === 0, leaks(art).join(','));
-  check('S22b', 'OBSERVATION: article practice questions carry an aiDrafted flag to students (intended as a label; confirm it is wanted)', /"aiDrafted":true/.test(art.text), 'present in /news/:id');
+  check('S22b', 'Remediated F16: internal aiDrafted metadata is not sent to students', !/"aiDrafted"/.test(art.text), 'absent from /news/:id');
   const synth = (await req('GET', '/admin/pyqs?search=AUDIT%20TEST', { token: A })).json.data;
   const hiddenPyq = synth.filter((q) => q.publicationStatus !== 'PUBLISHED');
   const hp = await Promise.all(hiddenPyq.map((q) => req('GET', `/pyqs/${q.id}`)));

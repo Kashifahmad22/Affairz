@@ -1,11 +1,12 @@
 # Affairz: independent audit handoff
 
-Prepared 2026-12-18. Read this with `AUDIT_TEST_RESULTS.md` (pass/fail detail). Everything here was checked against the code and a running build; where something is not implemented or not verified it says so.
+Prepared 2026-12-18, **updated after the remediation sprint** (see `AUDIT_REMEDIATION_REPORT.md`, which lists what changed since the first handoff, and `POST_MVP_BACKLOG.md`). Read this with `AUDIT_TEST_RESULTS.md` (pass/fail detail, before and after). Everything here was checked against the code and a running build; where something is not implemented or not verified it says so.
 
 **Read first: what is and is not ready.**
 
 - The audit accounts and the test data exist **only in a local, throwaway audit database** that was built in the development container. They do **not** exist on the live Render deployment. The live site cannot be inspected with these accounts yet.
 - The admin account can never be created over HTTP (by design: `/auth/register` always creates a STUDENT). Creating it needs a controlled database operation, which the build environment does not have for production.
+- The remediation sprint changed the product code (16 findings; see the report). The remediated build is committed on `claude/admiring-wozniak-19rjx7` but **has not been deployed anywhere**; the live site still runs the pre-remediation build until you redeploy.
 - Seeding test content into the live production database would show fake articles and questions to real students. So the recommended route is a separate audit stack on Render (`render.audit.yaml`, section 15), then run the two scripts below on it. Steps are in sections 3 and 15. Until that is done the live deployment is **not** ready for external inspection.
 - No credentials appear in this repository. The generated passwords are written to `audit-credentials.local.md` (git-ignored, mode 0600) on the machine that runs `pnpm audit:accounts`.
 
@@ -53,6 +54,7 @@ How to get working accounts on an audit stack:
    AUDIT_API_URL='https://<audit-api>/api/v1' pnpm audit:seed
    ```
    (it signs in as the two accounts through the real API; add `--real-pyqs=file1.json,file2.json` to import official PYQ import files you hold locally).
+4. Optional daily editions (finding F15): `AUDIT_API_URL='https://<audit-api>/api/v1' pnpm audit:seed:editions` imports one synthetic edition per paper dated 2099-01-05, labelled `[AUDIT TEST] Synthetic edition. Not a real ... edition.`. It needs the sources named exactly `The Hindu` and `The Indian Express` to exist (the normal `pnpm db:seed` creates them).
 
 Dashboards after login: admin `https://<web>/admin` (a single URL; sections are tabs); student `https://<web>/` (home dashboard). Signing in at `/login` as the admin account gives the same student app plus the Admin link.
 
@@ -60,9 +62,9 @@ Dashboards after login: admin `https://<web>/admin` (a single URL; sections are 
 
 | Route | Purpose | Auth |
 |---|---|---|
-| `/` | Home dashboard: greeting, streak, latest verified notes, shortcuts | public (personalised when signed in) |
+| `/` | Home dashboard: greeting, streak, latest verified notes, shortcuts. The header has an English/Hindi switch on every page | public (personalised when signed in) |
 | `/news`, `/news/:id` | Current-affairs list (search, filters) and article with key facts, "asked as" PYQs, practice questions | public |
-| `/news/edition/:paper/:date` | Daily newspaper edition | public (not exercised, finding F15) |
+| `/news/edition/:paper/:date` | Daily newspaper edition and brief (`the-hindu` or `the-indian-express`) | public; verified on the synthetic audit edition |
 | `/pyqs`, `/pyqs/:id` | PYQ bank and question detail | public |
 | `/pyqs/solve` | Solve flow (answer, feedback, explanation) | answer saving needs login |
 | `/patterns` | Question-pattern analysis | public |
@@ -76,32 +78,28 @@ Dashboards after login: admin `https://<web>/admin` (a single URL; sections are 
 Single route `/admin` (requires role ADMIN; the server enforces it, the UI only hides it). Tabs (tablist labelled "Admin sections"): Overview, News CMS, PYQ editor, Subjects & topics, Mapping desk, Sources, Review queue, Evaluation, Question drafts, Students.
 
 ## 6. Feature status
-
-Status from the actual code and the audit runs ("verified" = exercised in the audit; see `AUDIT_TEST_RESULTS.md`).
+Status from the actual code and the audit runs after remediation ("verified" = exercised in the audit; see `AUDIT_TEST_RESULTS.md`).
 
 | Feature | Status |
 |---|---|
 | Register / sign in / sign out, JWT sessions | Implemented, verified |
-| Role separation (admin API and UI) | Implemented, verified (50 API checks) |
-| News list, search, filters, article detail | Implemented, verified |
+| Login and register rate limits (per account+IP on failures, per-IP ceiling, register budget); `/auth/me` not throttled | Implemented, verified (F6) |
+| Role separation (admin API and UI); access-denied screen without admin requests | Implemented, verified (F7) |
+| News list (two-column flow at 1280 px and up), search, filters, article detail | Implemented, verified (F10) |
 | Article practice questions with answer check | Implemented, verified |
-| PYQ bank, detail, solve with feedback and explanation | Implemented, verified (see F5) |
-| Bookmarks (articles, PYQs), persist across reload | Implemented, verified |
-| Practice sessions, attempts, stats, progress, streak | Implemented, verified (basic) |
-| Study: flashcards, quiz, notes | Implemented, verified; flashcard progress device-local |
+| PYQ bank, detail, solve with feedback and explanation; explanations only after an attempt (Mains model answer on the detail page) | Implemented, verified (F5) |
+| Bookmarks, practice sessions, attempts, stats, progress, streak | Implemented, verified |
+| Study: flashcards, quiz, notes (flashcard progress device-local, F13) | Implemented, verified |
+| English/Hindi switch (device choice, account preference via `PATCH /auth/me`, `<html lang>`), Hindi for articles and PYQs with per-field English fallback | Implemented, verified (F3, F8) |
+| Hindi for news practice questions, important facts, daily brief, Study and Practice chrome | **Not implemented** (no Hindi fields in the data model); English shown with a note |
 | Dark / light theme (follows device setting) | Implemented, verified in screenshots |
-| Hindi content shown to students | **Not implemented in the student UI** (data model and admin fields exist) |
-| Admin: create / edit / verify / publish article | Implemented, verified |
-| Admin: archive article | **Broken in the UI** (F1); API works |
-| Admin: assign subjects/topics in CMS form | **Missing in the UI** (F2); API works, import review sets them |
-| Admin: PYQ editor, verify, publish | Implemented (CRUD verified through seed; editor UI crawled) |
-| Admin: subjects & topics, sources | Implemented, crawled |
-| Admin: mapping desk (news to PYQ) | Implemented, verified |
-| Admin: import batches, item approve/reject, publish approved | Implemented, verified |
-| Admin: relevance judgements and evaluation runs | Implemented, verified |
-| Admin: question drafts (AI-drafted, human review) | Implemented, listing verified |
-| Admin: students list and audit | Implemented, crawled |
-| Daily newspaper editions | Implemented in code; not seeded or exercised |
+| Admin: create / edit / verify / publish / archive article; republish | Implemented, verified (F1) |
+| Admin: subject, topic and examination assignment in the CMS form, validated server side | Implemented, verified (F2) |
+| Admin: labelled, validated forms; keyboard-operable tabs | Implemented (F9) |
+| Admin: PYQ editor with optional per-paper marking scheme (never overwrites an official scheme without `changeScheme`) | Implemented, verified (F14) |
+| Admin: subjects & topics, sources, mapping desk, import review (batch titles show uploader), judgements, evaluation runs | Implemented, verified |
+| Admin: question drafts, students list and audit | Implemented, crawled |
+| Daily newspaper editions: browse, brief, reveal of answers on request | Implemented, verified on a synthetic labelled edition (F15) |
 | Email verification, password reset, payments, notifications | Not implemented |
 
 ## 7. Test data inventory (local audit database)
@@ -116,29 +114,36 @@ All test content is labelled: article headlines start with `[AUDIT TEST]`, sourc
 | Articles by CMS state | draft, pending review, rejected, published, archived (one each) |
 | Import batches | approved (A), pending (B: Governor, Monsoon, GST Council), mixed (C: placeholder summary that approval blocks, a duplicate to reject), plus rejected items |
 | Synthetic PYQs | 4: 2 published, 1 pending, 1 rejected (labelled synthetic, never presented as real PYQs) |
+| Daily editions | 2 synthetic editions (The Hindu, The Indian Express) dated 2099-01-05 via `pnpm audit:seed:editions`, 3 articles each, brief with snapshot, trap, Mains question and recall items |
 | Real PYQs | only if you pass `--real-pyqs` with official import files you own; the seed never invents them |
 | Mappings | 5 news to PYQ links |
 | Relevance judgements | HIGH, MEDIUM, LOW, NOT_RELATED + 1 evaluation run |
 | Student activity | about 14 attempts, 3 article bookmarks, 3 PYQ bookmarks |
 | Question draft | 1 unpublished AI-style draft |
-| Not seeded | daily editions, flashcard history (device-local), real student data |
+| Not seeded | flashcard history (device-local), real student data |
 
 ## 8. Workflow results
-
-Summary (full tables in `AUDIT_TEST_RESULTS.md`): 15 journeys, 27 steps, **25 pass, 2 fail**. Failures: J2 (no subject/topic control in the News CMS form) and J12 archive (button calls a route that does not exist). The other 13 journeys pass end to end through the real UI.
+Summary (full tables in `AUDIT_TEST_RESULTS.md`): all 15 journeys pass (26 of 26 steps), 51 of 51 API security checks pass, the daily edition journey passes 9 of 9, the crawl covers 374 page loads with no overflow, page errors or failed requests, and the Playwright e2e suite passes 15 of 15. Before remediation the same suites gave 25 of 27 steps, 47 of 50 checks and an unrun e2e suite. Details of each fix: `AUDIT_REMEDIATION_REPORT.md`.
 
 ## 9. Known bugs and gaps
+All 16 original findings (F1 to F16) are resolved, documented or verified; none is left open. **Remaining limitations** (details in `AUDIT_REMEDIATION_REPORT.md` section 7):
 
-Ranked list with evidence in `AUDIT_TEST_RESULTS.md` section 5: F1 Archive button 404; F2 no subject/topic control in CMS; F3 Hindi never shown to students; F4 malformed id returns 500; F5 public PYQ API returns `explanationEn` before an attempt; F6 auth rate limit also throttles `/auth/me`; F7 to F16 lower-severity UI, accessibility and test items. **None of these were fixed**: the brief said not to change product behaviour silently.
+- L1: no Hindi for news practice questions, important facts, the daily brief and some Study/Practice chrome.
+- L2: auth rate-limit counters are per API instance, in memory.
+- L3: up to 12 undersized inline targets per page; no screen-reader or keyboard-only audit.
+- L4: admin PYQ `PATCH` updates the paper only when examination, year and paper name are all sent.
+- L5: the remediated build has not run on any hosted environment.
+
+Prioritised future work: `POST_MVP_BACKLOG.md`.
 
 ## 10. API documentation
 
-Base: `/api/v1`. JSON. Auth header `Authorization: Bearer <token>` (token from `POST /auth/login`). Validation by Zod; errors are `{ "error": { ... } }` with 400/401/403/404/409/413/429 as appropriate.
+Base: `/api/v1`. JSON. Auth header `Authorization: Bearer <token>` (token from `POST /auth/login`). Malformed ids return 400 (admin and mutation routes) or 404 (public detail routes). PYQ responses never include explanations before an attempt (Mains model answers appear on `GET /pyqs/:id` only). Validation by Zod; errors are `{ "error": { ... } }` with 400/401/403/404/409/413/429 as appropriate.
 
 Public / student:
 
 - `GET /health`
-- `POST /auth/register` (always STUDENT), `POST /auth/login`, `GET /auth/me`
+- `POST /auth/register` (always STUDENT; 30 per hour per IP), `POST /auth/login` (failed attempts limited per IP+email and per IP), `GET /auth/me` (never throttled), `PATCH /auth/me` (only `{ "preferredLanguage": "EN" | "HI" }`)
 - `GET /news` (list, filters), `/news/study`, `/news/quiz`, `/news/months`, `/news/days`, `/news/editions`, `/news/editions/:paper/:date`, `POST /news/editions/:id/reveal`, `GET /news/:id`, `/news/:id/related-pyqs`, `/news/:id/similar-pyqs`, `POST /news/practice/:questionId/check`
 - `GET /pyqs`, `/pyqs/pattern`, `/pyqs/:id`
 - `GET /practice/questions`, `POST /practice/check`, `POST /practice/attempts`, `GET /practice/next`, `/practice/attempts`, `/practice/stats`, `/practice/progress`, `/practice/session`, `/practice/years`, `POST /practice/ca-check`, `POST /practice/ca-attempts`
@@ -176,14 +181,12 @@ Prisma schema: `prisma/schema.prisma`; narrative in `docs/DATABASE_DESIGN.md`. M
 - The audit scripts (`prisma/audit/*`, `tests/audit/*`) are new and additive; they change no product code.
 
 ## 13. Security considerations
+Verified (S01 to S49b, 51 checks): all admin endpoints return 401 without a token and 403 for a student; admin can never be created through `/auth/register`; JWT forgery, tampering and `alg=none` are rejected; no account enumeration on login; unpublished, unverified and archived articles and PYQs return 404 to the public; correct option ids, explanations (before an attempt), source text, reviewer and AI-draft metadata are not in student responses; students cannot read each other's attempts or bookmarks; malformed ids return 400/404, never 500; oversized body 413, invalid JSON 400; helmet headers present; CORS is not echoed to unknown origins; no stack traces or database text; `.env` and config files are not served; failed-login rate limiting works without throttling `/auth/me`; `PATCH /auth/me` accepts only `preferredLanguage` (no role change possible).
 
-Verified (see S01 to S50): all admin endpoints return 401 without a token and 403 for a student; admin can never be created through `/auth/register`; JWT forgery, tampering and `alg=none` are rejected; no account enumeration on login; unpublished or unverified articles and PYQs return 404 to the public; correct option ids, source text and reviewer metadata are not in student responses (the practice, quiz and study endpoints return no answers); students cannot read each other's attempts or bookmarks; oversized body 413, invalid JSON 400; helmet headers present; CORS is not echoed to unknown origins; no stack traces; `.env` and config files are not served; rate limit returns 429.
-
-Open: F4 (500 on malformed ids), F5 (explanation in public PYQ responses), F6 (auth rate limit covers `/auth/me`; 50 requests per 15 minutes per IP). Not assessed: dependency vulnerability scan, penetration testing, secrets management of the hosting account, backup and restore, GDPR-style data requests, token storage in `localStorage` (XSS exposure is a design trade-off), and the absence of password reset and email verification.
+Not assessed: dependency vulnerability scan, penetration testing, hosting-account secrets management, backups and restore, privacy-law data requests, token storage in `localStorage` (XSS exposure is a design trade-off), absence of password reset and email verification, multi-instance rate limiting (L2).
 
 ## 14. Planned or not implemented
-
-Hindi student experience; password reset and email verification; payments; push notifications; OpenAPI docs; server-side flashcard progress; daily-edition admin UI beyond import; current e2e suite repair (F12); mock tests and detailed analytics beyond what the profile shows. Treat any of these as absent when auditing.
+Hindi for news practice questions and the daily brief; password reset and email verification; payments; push notifications; OpenAPI docs; server-side flashcard progress; student-facing "AI-assisted" label; second-reviewer workflow for AI-drafted questions; spaced revision; real-DOM web tests. Treat any of these as absent when auditing. See `POST_MVP_BACKLOG.md`.
 
 ## 15. Safe reset and cleanup
 
@@ -193,7 +196,7 @@ Local or audit database only. Scripts refuse a local database whose name does no
 |---|---|
 | Create or keep the two accounts | `pnpm audit:accounts` |
 | Rotate their passwords | `pnpm audit:accounts -- --rotate` |
-| Seed test data | `pnpm audit:seed` (refuses if `[AUDIT TEST]` articles already exist) |
+| Seed test data | `pnpm audit:seed` (refuses if `[AUDIT TEST]` articles already exist), then `pnpm audit:seed:editions` |
 | Clear student attempts and bookmarks, delete marked test content | `pnpm audit:reset` |
 | Also delete the two accounts | `pnpm audit:reset -- --accounts` |
 | Clean slate (recommended) | drop and recreate the audit database, `pnpm db:migrate`, `pnpm audit:accounts`, `pnpm audit:seed` |
@@ -209,7 +212,10 @@ Local files that must stay local: `audit-credentials.local.md`, `.env.audit`, `a
 ```bash
 # with the audit API on :4100 and web on :5174 (see render.audit.yaml / .env.audit)
 node tests/audit/workflows.cjs     # 15 journeys through the UI
-node tests/audit/security.cjs      # 50 API security checks
+node tests/audit/security.cjs      # 51 API security checks
+node tests/audit/editions.cjs      # daily edition journey (needs pnpm audit:seed:editions)
+AUDIT_LANG=hi AUDIT_RUN=390:light node tests/audit/crawl.cjs   # Hindi crawl
+pnpm exec playwright test          # e2e (add -c playwright.local.config.ts if you need a local Chromium path)
 AUDIT_RUN=390:light node tests/audit/crawl.cjs   # one viewport; restart the API between runs (auth rate limit)
 ```
 
