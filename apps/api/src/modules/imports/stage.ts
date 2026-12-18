@@ -33,10 +33,21 @@ export async function stageImport(doc: ImportDocument, userId: string): Promise<
       for (const row of existing) if (row.contentHash && !byHash.has(row.contentHash)) byHash.set(row.contentHash, row.id);
       hashes.forEach((hash, index) => { duplicates[index] = byHash.get(hash) ?? null; });
     }
+    let editionSourceId: string | undefined;
+    if (doc.kind === 'ARTICLE' && doc.edition) {
+      const source = await tx.source.findFirstOrThrow({ where: { name: { equals: doc.source.name, mode: 'insensitive' } } });
+      editionSourceId = source.id;
+    }
     const batch = await tx.importBatch.create({ data: { kind: doc.kind, formatVersion: doc.formatVersion, fileName: doc.file?.name, fileSha256: doc.file?.sha256, toolVersion: doc.toolVersion, createdById: userId, itemCount: doc.items.length } });
     await tx.importItem.createMany({
       data: doc.items.map((item, position) => ({ batchId: batch.id, position, payload: { ...item, [CONTEXT_KEY]: contextFor(doc) } as Prisma.InputJsonValue, duplicateOfQuestionId: duplicates[position] })),
     });
+    if (doc.kind === 'ARTICLE' && doc.edition && editionSourceId) {
+      const { date, editionLabel, ...rest } = doc.edition;
+      // One edition per paper per day: a re-import replaces the brief, and it goes back to draft until the new batch is published.
+      const data = { editionLabel: editionLabel ?? null, brief: { date, ...(editionLabel ? { editionLabel } : {}), ...rest } as Prisma.InputJsonValue, aiDrafted: true, publicationStatus: 'DRAFT' as const, importBatchId: batch.id };
+      await tx.dailyEdition.upsert({ where: { sourceId_editionDate: { sourceId: editionSourceId, editionDate: new Date(`${date}T00:00:00Z`) } }, create: { sourceId: editionSourceId, editionDate: new Date(`${date}T00:00:00Z`), ...data }, update: data });
+    }
     return { batch, flaggedDuplicates: duplicates.filter(Boolean).length };
   });
 }

@@ -8,7 +8,8 @@
     "lint": "eslint src --ext .ts",
     "test": "vitest run --passWithNoTests",
     "emit:schema": "tsx scripts/emit-import-schema.ts",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "validate:import": "tsx scripts/validate-import.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

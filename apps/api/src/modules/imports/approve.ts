@@ -314,6 +314,8 @@ export async function publishApproved(batchId: string): Promise<{ published: num
   const recordIds = items.map((item) => item.createdRecordId as string);
   if (batch.kind === 'ARTICLE') {
     const { count } = await prisma.currentAffair.updateMany({ where: { id: { in: recordIds }, status: 'VERIFIED', publicationStatus: 'DRAFT' }, data: { publicationStatus: 'PUBLISHED' } });
+    // The edition brief of this batch (snapshot, Mains practice, recall) goes live with its first published article, never before.
+    if (count > 0) await prisma.dailyEdition.updateMany({ where: { importBatchId: batchId, publicationStatus: 'DRAFT' }, data: { publicationStatus: 'PUBLISHED' } });
     return { published: count, skippedNoAnswer: 0 };
   }
   const questions = await prisma.pYQQuestion.findMany({ where: { id: { in: recordIds }, publicationStatus: 'DRAFT' }, select: { id: true, format: true, correctOptionId: true } });

@@ -234,7 +234,7 @@ model NewsPracticeQuestion {
   createdAt       DateTime       @default(now())
   currentAffair   CurrentAffair  @relation(fields: [currentAffairId], references: [id], onDelete: Cascade)
 
-  attempts        NewsQuestionAttempt[]
+  attempts NewsQuestionAttempt[]
 
   @@index([currentAffairId])
   @@index([published])
@@ -435,6 +435,7 @@ model Source {
   updatedAt     DateTime        @updatedAt
   articles      CurrentAffair[]
   papers        PYQPaper[]
+  editions      DailyEdition[]
 }
 
 model ImportBatch {
@@ -499,4 +500,24 @@ model EvalMiss {
   runId  String  @db.Uuid
   detail Json
   run    EvalRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+}
+
+/// The extras of one newspaper edition (a paper on one day): top-5 snapshot, static links, exam traps, Mains practice and quick-recall puzzles.
+/// The articles themselves are ordinary CurrentAffair rows (same source, publishedAt = edition date). Draft until a person publishes the import batch.
+model DailyEdition {
+  id                String            @id @default(uuid()) @db.Uuid
+  sourceId          String            @db.Uuid
+  editionDate       DateTime          @db.Date
+  /// Free text, e.g. "Delhi edition"
+  editionLabel      String?
+  brief             Json
+  aiDrafted         Boolean           @default(true)
+  publicationStatus PublicationStatus @default(DRAFT)
+  importBatchId     String?           @db.Uuid
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  source            Source            @relation(fields: [sourceId], references: [id])
+
+  @@unique([sourceId, editionDate])
+  @@index([editionDate])
 }

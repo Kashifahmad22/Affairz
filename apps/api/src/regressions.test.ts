@@ -226,10 +226,10 @@ describe('phase 0 regressions', () => {
   });
 
   it('builds practice sets from past and current-affairs questions, hides drafts and keys, and scores current-affairs answers once', async () => {
-    const article = await createNews(true, { headlineEn: `Practice sets news ${suffix}` });
+    const article = await createNews(true, { headlineEn: `Practice sets news ${suffix}`, publishedAt: '2031-03-15T00:00:00.000Z' });
     const make = (text: string, published: boolean) => prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, format: 'SINGLE_CORRECT', questionEn: text, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.', published } });
     const live = await make(`Live ${suffix}?`, true); const draft = await make(`Draft ${suffix}?`, false);
-    const month = new Date().toISOString().slice(0, 7);
+    const month = '2031-03';
     const set = async (query: string) => (await request(app).get(`/api/v1/practice/session?${query}`)).body.data as { available: { pyq: number; ca: number }; questions: { kind: string; id: string; options: { id: string }[] }[] };
     const all = await set(`source=CA&count=50&month=${month}`);
     expect(all.questions.some((q) => q.id === live.id)).toBe(true);

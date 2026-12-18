@@ -5,6 +5,7 @@ import { translations, type Language } from '../i18n';
 import { Flame } from '../components/Flame';
 import { NewsBrowser } from '../components/NewsBrowser';
 import { getJson } from '../lib/api';
+import { LatestEditions } from '../components/LatestEditions';
 import { useProgress } from '../lib/progress';
 import { useMe, useSignedIn } from '../lib/session';
 import { formatLabels, labelFor, levelLabels, share, typeLabels } from '../lib/patternLabels';
@@ -43,6 +44,8 @@ export function Dashboard({ language }: { language: Language }) {
         {[['/study', 'Study', 'Flashcards, quizzes and notes from the latest news'], ['/patterns', 'Patterns', 'How past papers asked current affairs']].map(([to, title, text]) => <Link key={to} to={to} className="card-link flex flex-col justify-center p-5"><h2 className="text-lg">{title}</h2><p className="mt-1 text-sm text-slate-600">{text}</p></Link>)}
       </div>
     </section>
+
+    <LatestEditions />
 
     <section><div className="mb-4 flex items-end justify-between gap-3"><h2>{t.today}</h2><Link to={`/news${params.toString() ? `?${params}` : ''}`} className="text-sm text-pen">View all</Link></div><NewsBrowser language={language} limit={6} /></section>
 
