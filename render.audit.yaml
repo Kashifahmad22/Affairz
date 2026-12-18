@@ -1,16 +1,19 @@
 # OPTIONAL isolated audit stack for an external auditor: its own database, API and website, so synthetic audit data never touches production.
-# Untested on Render itself (same shape as render.yaml). Deploy it as a separate Blueprint named "affairz-audit", then follow AUDIT_HANDOFF.md §16 to
+# Reviewed in the audit-stack preparation; see docs/AUDIT_RENDER_STACK.md for the exact procedure. Still untested on Render itself (same shape as render.yaml). Deploy it as a separate Blueprint named "affairz-audit", then follow AUDIT_HANDOFF.md §16 to
 # create the two audit accounts and seed the data from a Render shell on the audit API service.
 databases:
   - name: affairz-audit-db
     plan: basic-256mb
     databaseName: affairz_audit   # the audit scripts refuse to run against any database whose name lacks "audit" unless AUDIT_CONFIRM_REMOTE is set
     user: affairz_audit
+    ipAllowList: []   # internal network only: nothing outside Render can reach the audit database; seeding is done from the API service Shell
 
 services:
   - type: web
     name: affairz-audit-api
     runtime: node
+    branch: claude/admiring-wozniak-19rjx7   # the remediated build; change if you merge first
+    autoDeploy: false   # audit stack only changes when you deploy it by hand
     plan: starter
     buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm prisma generate && pnpm --filter @affairz/api build
     preDeployCommand: pnpm prisma migrate deploy
@@ -33,6 +36,8 @@ services:
   - type: web
     name: affairz-audit-web
     runtime: static
+    branch: claude/admiring-wozniak-19rjx7
+    autoDeploy: false
     buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @affairz/web build
     staticPublishPath: apps/web/dist
     routes:
