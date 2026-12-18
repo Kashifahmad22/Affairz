@@ -41,9 +41,9 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
   return <div className="min-h-[100dvh]">
     <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">{t.skipToContent}</a>
     <header className={`sticky top-0 z-30 border-b bg-surface/85 backdrop-blur-md backdrop-saturate-150 transition-shadow duration-200 ${scrolled ? 'border-line shadow-lift' : 'border-transparent'}`}>
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 md:h-16 md:px-6">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:h-16 md:px-6 lg:gap-6">
         <Link to="/" lang="en" className="font-display text-2xl font-bold tracking-tight text-ink">affairz<span className="text-pen">.</span></Link>
-        <nav aria-label="Main" className="ml-4 hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="ml-1 hidden items-center gap-1 md:flex lg:ml-4">
           {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} className={deskLink}>{item.label}</NavLink>)}
           <NavLink to="/patterns" className={deskLink}>{t.patterns}</NavLink>
         </nav>
