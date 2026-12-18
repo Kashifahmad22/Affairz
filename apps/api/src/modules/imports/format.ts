@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { hasIndicScript, questionMixesLanguages } from '../../lib/language';
+import { incompleteQuestionReason } from '../../lib/questionShape';
 import { httpUrl } from '../../lib/httpUrl';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import { editionBriefSchema } from '../editions/brief';
@@ -51,7 +52,8 @@ export const practiceQuestionSchema = z.object({
   explanationEn: z.string().min(1).max(1500),
 }).refine((q) => q.options.some((option) => option.label === q.correctLabel), { message: 'correctLabel must match an option label' })
   .refine((q) => new Set(q.options.map((option) => option.label)).size === q.options.length, { message: 'option labels must be unique' })
-  .refine((q) => !questionMixesLanguages({ questionEn: q.questionEn, explanationEn: q.explanationEn, options: q.options }), { message: 'English question fields must not contain Hindi or other Indian-script text' });
+  .refine((q) => !questionMixesLanguages({ questionEn: q.questionEn, explanationEn: q.explanationEn, options: q.options }), { message: 'English question fields must not contain Hindi or other Indian-script text' })
+  .refine((q) => !incompleteQuestionReason(q), (q) => ({ message: `${incompleteQuestionReason(q)}: write the items into the question text` }));
 
 export const articleItemSchema = z.object({
   headlineEn: z.string().min(1).max(300).refine((text) => !hasIndicScript(text), { message: 'English text must not contain Hindi script' }),

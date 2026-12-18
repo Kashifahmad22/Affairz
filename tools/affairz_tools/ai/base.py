@@ -155,6 +155,8 @@ def check_practice_questions(raw, allowed_formats=PYQ_FORMATS) -> list[dict]:
             raise AiOutputError(f"{where} explanation refers to the source material instead of stating the fact")
         if item["format"] == "MULTIPLE_STATEMENTS" and (len(re.findall(r"(?:^|\s)[1-4]\s*[.)]\s", question)) < 3 or "statement" not in question.lower()):
             raise AiOutputError(f"{where} is statement-wise but does not have three or four numbered statements")
+        if item["format"] in ("MATCH_FOLLOWING", "CHRONOLOGY") and len(re.findall(r"(?<![^\s])(?:\((?:[A-Za-z]|\d{1,2})\)|(?:[A-Za-z]|\d{1,2})[.)])\s*(?=\S)", question)) < 2:
+            raise AiOutputError(f"{where} is a match or chronology question but its text does not list the items (the lists must be written into questionEn)")
         out.append({"format": item["format"], "questionEn": question, "options": clean, "correctLabel": item["correctLabel"], "explanationEn": explanation})
     return out
 

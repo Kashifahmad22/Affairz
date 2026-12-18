@@ -6,7 +6,7 @@ import { formatLabels, labelFor } from '../../lib/patternLabels';
 type Draft = { id: string; format: string; questionEn: string; options: { label: string; textEn: string }[]; correctLabel: string; explanationEn: string; currentAffair: { id: string; headlineEn: string; publishedAt: string } };
 type UploadResult = { added: number; duplicates: number; unmatched: string[]; unmatchedCount: number };
 
-type Flagged = { id: string; format: string; published: boolean; questionEn: string; options: { label: string; textEn: string }[]; correctLabel: string; explanationEn: string; currentAffair: { id: string; headlineEn: string } };
+type Flagged = { id: string; format: string; published: boolean; questionEn: string; options: { label: string; textEn: string; problem?: string }[]; correctLabel: string; explanationEn: string; currentAffair: { id: string; headlineEn: string }; problem?: string };
 
 /** Finds questions whose English text has Hindi or other Indian-script words mixed in, so they can be removed. */
 function LanguageCheck() {
@@ -19,15 +19,22 @@ function LanguageCheck() {
     onSuccess: () => { setMessage('Question removed.'); void client.invalidateQueries({ queryKey: ['question-audit'] }); void client.invalidateQueries({ queryKey: ['news-months'] }); },
     onError: () => setMessage('That did not work. Try again.'),
   });
+  const bulk = useMutation({
+    mutationFn: (ids: string[]) => apiRequest<{ deleted: number }>('/admin/news/practice-questions/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),
+    onSuccess: (response) => { setMessage(`Removed ${response.data.deleted} question${response.data.deleted === 1 ? '' : 's'}.`); void client.invalidateQueries({ queryKey: ['question-audit'] }); void client.invalidateQueries({ queryKey: ['news-months'] }); },
+    onError: () => setMessage('That did not work. Try again.'),
+  });
   const rows = audit.data?.data ?? [];
   const meta = audit.data?.meta as { checked?: number; flagged?: number } | undefined;
-  return <section aria-label="Language check" className="card space-y-3 p-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3>Language check</h3><p className="text-sm text-slate-600">Finds questions with Hindi or other Indian-script words mixed into the English text, live or draft.</p></div><button type="button" onClick={() => { setRun(true); void audit.refetch(); }} className="btn-ghost" disabled={audit.isFetching}>{audit.isFetching ? 'Checking…' : 'Check all questions'}</button></div>
+  const incomplete = rows.filter((row) => /without the (lists|events)/.test(row.problem ?? ''));
+  return <section aria-label="Question check" className="card space-y-3 p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3>Question check</h3><p className="text-sm text-slate-600">Finds questions with Hindi words mixed into the English text, and match or chronology questions that lost their lists, live or draft.</p></div><button type="button" onClick={() => { setRun(true); void audit.refetch(); }} className="btn-ghost" disabled={audit.isFetching}>{audit.isFetching ? 'Checking…' : 'Check all questions'}</button></div>
     {message && <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p>}
     {audit.isError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">Could not run the check.</p>}
-    {audit.isSuccess && <p className="text-sm font-medium">{meta?.checked ?? 0} questions checked · {rows.length === 0 ? 'none mixed' : `${rows.length} need fixing`}</p>}
+    {audit.isSuccess && <p className="text-sm font-medium">{meta?.checked ?? 0} questions checked · {rows.length === 0 ? 'all fine' : `${rows.length} need fixing`}</p>}
+    {incomplete.length > 0 && <button type="button" disabled={bulk.isPending} onClick={() => { if (window.confirm(`Remove all ${incomplete.length} questions that have no lists to match or events to arrange? Students cannot answer them. This cannot be undone.`)) bulk.mutate(incomplete.map((row) => row.id)); }} className="btn-ghost text-bad">Remove all {incomplete.length} incomplete questions</button>}
     <ul className="space-y-3">{rows.map((row) => <li key={row.id} className="space-y-2 rounded-xl border border-bad/40 p-3">
-      <p className="text-sm text-slate-600">{row.currentAffair.headlineEn} · {row.published ? 'live' : 'draft'}</p>
+      <p className="text-sm text-slate-600">{row.currentAffair.headlineEn} · {row.published ? 'live' : 'draft'}{row.problem ? ` · ${row.problem}` : ''}</p>
       <p className="whitespace-pre-line font-medium">{row.questionEn}</p>
       <button type="button" disabled={remove.isPending} onClick={() => { if (window.confirm('Remove this question for good?')) remove.mutate(row.id); }} className="btn-ghost min-h-[40px] text-bad">Remove question</button>
     </li>)}</ul>

@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { practiceQuestionSchema } from '../imports/format';
 import { questionMixesLanguages } from '../../lib/language';
+import { incompleteQuestionReason } from '../../lib/questionShape';
 
 const router = Router();
 const id = z.string().uuid();
@@ -81,12 +82,20 @@ router.get('/question-drafts', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-/** Every practice question, live or draft, whose English text contains Hindi or other Indian-script words. */
+/** Practice questions, live or draft, that need fixing: Indian-script words in the English text, or a match/chronology question that lost its lists. */
 router.get('/question-audit', async (_req, res, next) => {
   try {
     const rows = await prisma.newsPracticeQuestion.findMany({ select: { id: true, format: true, published: true, questionEn: true, options: true, correctLabel: true, explanationEn: true, currentAffair: { select: { id: true, headlineEn: true } } }, orderBy: [{ createdAt: 'asc' }, { position: 'asc' }] });
-    const flagged = rows.filter(questionMixesLanguages);
+    const flagged = rows.flatMap((row) => { const problem = questionMixesLanguages(row) ? 'Hindi or other Indian-script words in the English text' : incompleteQuestionReason(row); return problem ? [{ ...row, problem }] : []; });
     res.json({ success: true, data: flagged, meta: { checked: rows.length, flagged: flagged.length } });
+  } catch (error) { next(error); }
+});
+
+router.post('/practice-questions/bulk-delete', async (req, res, next) => {
+  try {
+    const { ids } = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).parse(req.body);
+    const result = await prisma.newsPracticeQuestion.deleteMany({ where: { id: { in: ids } } });
+    res.json({ success: true, data: { deleted: result.count } });
   } catch (error) { next(error); }
 });
 
