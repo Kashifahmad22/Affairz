@@ -1,3 +1,4 @@
+import { QuestionBody } from '../components/QuestionBody';
 import { playCorrect, primeSound } from '../lib/sound';
 import { BackButton } from '../components/BackButton';
 import { SkeletonList } from '../components/Skeleton';
@@ -66,7 +67,7 @@ function Quiz({ subjectId, month }: { subjectId: string; month: string }) {
   if (!question) return <div className="card p-8 text-center"><p className="text-4xl font-bold text-pen">{score} / {query.data.length}</p><p className="mt-2 text-slate-600">Practice questions are AI-drafted and reviewed by editors.</p><button onClick={restart} className="btn-primary mt-4">New quiz</button></div>;
   const result = check.data;
   return <div className="space-y-4"><p className="text-sm text-slate-500">Question {position + 1} of {query.data.length}</p>
-    <div className="space-y-3 card p-5"><p className="whitespace-pre-wrap font-medium">{question.questionEn}</p>
+    <div className="space-y-3 card p-5"><QuestionBody text={question.questionEn} size="md" />
       <div className="space-y-2">{question.options.map((option) => <OptionButton key={option.label} label={option.label} text={option.textEn} state={result ? (option.label === result.correctLabel ? 'correct' : option.label === picked ? 'wrong' : 'muted') : 'idle'} disabled={Boolean(result) || check.isPending} onClick={() => { primeSound(); check.mutate(option.label); }} />)}</div>
       {check.isError && <p role="alert" className="text-sm text-red-700">Could not check the answer. Please try again.</p>}
       {result && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm"><strong>{result.correct ? 'Correct.' : `Not quite. The answer is ${result.correctLabel}.`}</strong> {result.explanationEn}</p>}

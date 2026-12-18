@@ -48,3 +48,12 @@ Filter dropdowns: every native `select.field` uses `appearance: none`, the surfa
 ## News page (current affairs)
 Order of controls follows how a new student thinks: search, then paper (segmented control: All / The Hindu / Indian Express / Magazines), then date (month select, a day strip once a month is chosen), then a collapsed "Topic filters" panel (subject, kind of news, how it may be asked; shows a count badge when any is active). Active filters appear as removable pen-soft chips with "Clear all". Control groups carry a short sentence-case label (13-14px, slate), not tracked capitals.
 Feed: grouped under day headings ("Fri, 18 December 2026 - 20 articles") unless one day is chosen. Card = source chip (hidden when a paper is already chosen) + subject, headline, two-line summary, then "Asked as ..." and a pen-soft "N questions" pill. One edition header card (pen-soft top band with article and question counts, "Must know today" list, one primary button) appears when a paper and a day are chosen. The dashboard uses the cards only (`compact`), no controls. Empty states say what to change and offer "Clear all filters".
+
+## Question layout
+`components/QuestionBody.tsx` (parser in `lib/questionBlocks.ts`) draws every question the way the printed paper does, on PYQ detail, Solve, practice, the news page's practice questions and the Study quiz:
+- Opening line: 18-20px medium, relaxed leading (it is the page heading on PYQ pages).
+- Numbered statements (also chronology): one panel (chip background, hairline border), each statement behind a numbered bubble.
+- Assertion and Reason: two stacked blocks, a pen left edge for Assertion (A) and a highlighter left edge for Reason (R), each with its label.
+- Match the following: a real two-column table, List-I left and List-II right, with the column subtitle (for example "Scheme" / "Year of Launch"), a lettered or numbered bubble in every cell, one pair per row so the lists stay side by side on a phone too.
+- Closing instruction ("Select the correct answer..."): muted text under the block; the "Codes: A B C D" header from printed papers is dropped because the options carry the codes.
+Anything the parser does not recognise falls back to the cleaned-up paragraph. Options keep the answer-sheet bubbles (`OptionButton`).

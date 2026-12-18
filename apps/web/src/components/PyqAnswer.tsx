@@ -6,6 +6,7 @@ import { formatMarks, isSignedIn } from '../lib/progress';
 import { formatQuestion, oneLine } from '../lib/questionText';
 import { AnswerKeyNote } from './AnswerKeyNote';
 import { OptionButton } from './OptionButton';
+import { QuestionBody } from './QuestionBody';
 import { playCorrect, primeSound } from '../lib/sound';
 
 export type AnswerableQuestion = { id: string; questionEn: string; options: { id: string; label: string; textEn: string }[]; paper?: { answerKeyKind?: string } };
@@ -47,7 +48,7 @@ export function PyqAnswer({ question, mode = 'PRACTICE', submit, onAnswered, onS
   const correctLabel = question.options.find((option) => option.id === result?.correctOptionId)?.label;
   const score = result && scoreLine(result, mode);
   return <div className="space-y-5">
-    <h1 className="whitespace-pre-line font-sans text-lg font-medium leading-relaxed tracking-normal md:text-xl">{formatQuestion(question.questionEn)}</h1>
+    <QuestionBody text={question.questionEn} heading="h1" />
     <div className="space-y-2" role="group" aria-label="Answer options">
       {question.options.map((option) => <OptionButton key={option.id} label={option.label} text={oneLine(option.textEn)} state={stateOf(option.id)} disabled={Boolean(result) || check.isPending || skip.isPending} onClick={() => { primeSound(); check.mutate(option.id); }} />)}
     </div>

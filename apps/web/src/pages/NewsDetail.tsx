@@ -1,3 +1,4 @@
+import { QuestionBody } from '../components/QuestionBody';
 import { SkeletonList } from '../components/Skeleton';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -27,7 +28,7 @@ function PracticeItem({ number, question }: { number: number; question: Practice
   const [picked, setPicked] = React.useState<string>();
   const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((response) => response.data), onMutate: (label) => setPicked(label), onSuccess: (r) => { if (r.correct) playCorrect(); } });
   const result = check.data;
-  return <div className="space-y-3 card p-5"><p className="text-xs font-medium text-slate-500">Question {number}</p><p className="whitespace-pre-wrap font-medium">{question.questionEn}</p><div className="space-y-2">{question.options.map((option) => <OptionButton key={option.label} label={option.label} text={option.textEn} state={result ? (option.label === result.correctLabel ? 'correct' : option.label === picked ? 'wrong' : 'muted') : 'idle'} disabled={Boolean(result) || check.isPending} onClick={() => { primeSound(); check.mutate(option.label); }} />)}</div>{check.isError && <p role="alert" className="text-sm text-red-700">Could not check the answer. Please try again.</p>}{result && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm"><strong>{result.correct ? 'Correct.' : `Not quite. The answer is ${result.correctLabel}.`}</strong> {result.explanationEn}</p>}</div>;
+  return <div className="space-y-3 card p-5"><p className="text-xs font-medium text-slate-500">Question {number}</p><QuestionBody text={question.questionEn} size="md" /><div className="space-y-2">{question.options.map((option) => <OptionButton key={option.label} label={option.label} text={option.textEn} state={result ? (option.label === result.correctLabel ? 'correct' : option.label === picked ? 'wrong' : 'muted') : 'idle'} disabled={Boolean(result) || check.isPending} onClick={() => { primeSound(); check.mutate(option.label); }} />)}</div>{check.isError && <p role="alert" className="text-sm text-red-700">Could not check the answer. Please try again.</p>}{result && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm"><strong>{result.correct ? 'Correct.' : `Not quite. The answer is ${result.correctLabel}.`}</strong> {result.explanationEn}</p>}</div>;
 }
 
 type Similar = { reason: string; question: { id: string; questionEn: string; format?: string; paper: { year: number; paperName: string } } };
