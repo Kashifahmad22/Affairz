@@ -32,6 +32,8 @@ services:
         generateValue: true
       - key: WEB_ORIGINS
         sync: false   # https://affairz-audit-web.onrender.com
+      - key: CLIENT_IP_HEADER   # rate limits key on the visitor address Cloudflare reports, not on a rotating edge address
+        value: cf-connecting-ip
 
   - type: web
     name: affairz-audit-web

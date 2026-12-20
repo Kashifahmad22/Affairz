@@ -22,12 +22,13 @@ import adminStudentsRoutes from './modules/admin/studentsRoutes';
 export const app = express();
 app.set('trust proxy', 1); // behind the host's load balancer: use the real client address for rate limits
 app.use(helmet());
-app.use(cors({
-  origin: (requestOrigin, callback) => {
-    if (!requestOrigin || env.webOrigins.includes(requestOrigin)) return callback(null, true);
-    return callback(new Error(`CORS origin not allowed: ${requestOrigin}`));
-  },
-}));
+// A browser request from a site that is not allowed gets a clean 403 (not a 500 from an error thrown inside the CORS callback). Requests without an Origin header (curl, health checks, server to server) pass.
+app.use((req, res, next) => {
+  const requestOrigin = req.headers.origin;
+  if (requestOrigin && !env.webOrigins.includes(requestOrigin)) return res.status(403).json({ success: false, error: { message: 'Origin not allowed' } });
+  next();
+});
+app.use(cors({ origin: (requestOrigin, callback) => callback(null, !requestOrigin || env.webOrigins.includes(requestOrigin)) }));
 app.use('/api/v1/admin/imports', requireAuth, requireAdmin, express.json({ limit: '10mb' }), adminImportRoutes);
 app.use('/api/v1/admin/eval', requireAuth, requireAdmin, express.json({ limit: '10mb' }), adminEvalRoutes);
 app.use('/api/v1/admin/news/question-drafts', requireAuth, requireAdmin, express.json({ limit: '10mb' }));

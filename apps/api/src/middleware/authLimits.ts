@@ -1,5 +1,6 @@
 import rateLimit, { type RateLimitRequestHandler } from 'express-rate-limit';
 import type { Request, Response } from 'express';
+import { clientIp } from '../lib/clientIp';
 
 /**
  * Throttling for the credential endpoints only. `GET /auth/me` (a session check made on every page load) is deliberately not limited.
@@ -36,8 +37,8 @@ const tooMany = (message: string, windowMs: number) => (_req: Request, res: Resp
 export function createAuthLimiters(config: AuthLimitConfig = authLimitConfigFromEnv()): { loginIp: RateLimitRequestHandler; loginAccount: RateLimitRequestHandler; register: RateLimitRequestHandler } {
   const common = { standardHeaders: true, legacyHeaders: false } as const;
   return {
-    loginIp: rateLimit({ ...common, windowMs: config.windowMs, limit: config.loginIpMax, skipSuccessfulRequests: true, handler: tooMany('Too many failed sign-in attempts from this network. Please wait a while and try again.', config.windowMs) }),
-    loginAccount: rateLimit({ ...common, windowMs: config.windowMs, limit: config.loginAccountMax, skipSuccessfulRequests: true, keyGenerator: (req) => `${req.ip}|${emailOf(req)}`, handler: tooMany('Too many failed sign-in attempts for this account. Please wait a while and try again.', config.windowMs) }),
-    register: rateLimit({ ...common, windowMs: config.registerWindowMs, limit: config.registerIpMax, handler: tooMany('Too many accounts created from this network. Please try again later.', config.registerWindowMs) }),
+    loginIp: rateLimit({ ...common, windowMs: config.windowMs, limit: config.loginIpMax, skipSuccessfulRequests: true, keyGenerator: (req) => clientIp(req), handler: tooMany('Too many failed sign-in attempts from this network. Please wait a while and try again.', config.windowMs) }),
+    loginAccount: rateLimit({ ...common, windowMs: config.windowMs, limit: config.loginAccountMax, skipSuccessfulRequests: true, keyGenerator: (req) => `${clientIp(req)}|${emailOf(req)}`, handler: tooMany('Too many failed sign-in attempts for this account. Please wait a while and try again.', config.windowMs) }),
+    register: rateLimit({ ...common, windowMs: config.registerWindowMs, limit: config.registerIpMax, keyGenerator: (req) => clientIp(req), handler: tooMany('Too many accounts created from this network. Please try again later.', config.registerWindowMs) }),
   };
 }
