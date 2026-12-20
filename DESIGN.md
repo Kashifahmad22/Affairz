@@ -16,7 +16,7 @@ Exam stationery. Aspirants live in answer sheets, so options are drawn as answer
 | mark | #ffd93d | highlighter: hero action, soft tint behind chips |
 | ok / bad | #0e8a5f / #c93a2e | correct / wrong answers |
 
-Type: Bricolage Grotesque for headings, Hind for body (it covers Hindi and English). Body 16px or larger, sentence case, no tracked capitals. Lines stay under 70 characters.
+Type: Bricolage Grotesque for headings, Source Sans 3 for body and interface, Hind for Devanagari only (Hindi in admin fields). Body 16px or larger, sentence case, no tracked capitals. Lines stay under 70 characters.
 
 Shape: cards 14px radius, hairline border, no shadow. Controls 12px. Buttons and chips fully round. Touch targets at least 44px.
 

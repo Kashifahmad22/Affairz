@@ -5,7 +5,7 @@ import { Colours } from './Colours';
 import { FontSpecimen } from './FontSpecimen';
 import { Section, Specimen } from './Section';
 
-const NAV = [['colour', 'Colour'], ['type', 'Typography'], ['fonts', 'Body font'], ['shape', 'Shape and space'], ['buttons', 'Buttons'], ['forms', 'Forms'], ['feedback', 'Feedback'], ['navigation', 'Tabs'], ['dialogs', 'Dialog']] as const;
+const NAV = [['colour', 'Colour'], ['type', 'Typography'], ['fonts', 'Typography in context'], ['shape', 'Shape and space'], ['buttons', 'Buttons'], ['forms', 'Forms'], ['feedback', 'Feedback'], ['navigation', 'Tabs'], ['dialogs', 'Dialog']] as const;
 const SCALE = [['Display', 'text-5xl', '48 / 1.12, Bricolage 700'], ['Page title (h1)', 'text-4xl', '30–48 fluid, Bricolage 700'], ['Section (h2)', 'text-2xl', '21–27 fluid, Bricolage 700'], ['Card title (h3)', 'text-lg', '18, Bricolage 700'], ['Reading', 'text-lg', '18 / 1.65, Hind 400'], ['Body', 'text-base', '16 / 1.65, Hind 400'], ['Small', 'text-sm', '14, Hind 400'], ['Caption', 'text-xs', '12, Hind 500']] as const;
 
 export function Gallery() {
@@ -38,7 +38,7 @@ export function Gallery() {
         <Card className="divide-y divide-line" padding="none">{SCALE.map(([name, cls, spec]) => <div key={name} className="grid gap-1 p-4 md:grid-cols-[14rem_1fr_16rem] md:items-baseline md:gap-4"><span className="text-sm text-faint">{name}</span><span className={`${cls} ${name.includes('(h') || name === 'Display' ? 'font-display font-bold tracking-tight' : ''}`}>Why this matters for UPPCS</span><span className="text-sm text-faint">{spec}</span></div>)}</Card>
       </Section>
 
-      <Section id="fonts" title="Body font specimen" note="Same text in the current font and the two candidates. Compare long reading, the question layout, small interface text, numbers (note the tabular figures and the rupee sign) and the Hindi fallback.">
+      <Section id="fonts" title="Typography in context" note="Source Sans 3 for the interface and body text, Bricolage Grotesque for display headings, Hind for Devanagari only. Real question layouts with synthetic text, plus reading text, a table and dashboard tiles.">
         <FontSpecimen />
       </Section>
 

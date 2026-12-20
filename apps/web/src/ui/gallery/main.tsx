@@ -1,9 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '../../index.css';
-// Candidate body fonts under review. Loaded here only, so the production bundle carries neither of them.
-import '@fontsource-variable/inter/wght.css';
-import '@fontsource-variable/source-sans-3/wght.css';
 import { setChoice, startTheme } from '../../lib/theme';
 import { Gallery } from './Gallery';
 
