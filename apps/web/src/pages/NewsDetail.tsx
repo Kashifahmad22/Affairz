@@ -1,42 +1,25 @@
-import { QuestionBody } from '../components/QuestionBody';
 import { SkeletonList } from '../components/Skeleton';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import * as React from 'react';
-import { formatQuestion } from '../lib/questionText';
-import { OptionButton } from '../components/OptionButton';
 import { BackButton } from '../components/BackButton';
-import { PyqCard, PyqChips } from '../components/PyqCard';
-import { playCorrect, primeSound } from '../lib/sound';
 import { apiRequest, getJson } from '../lib/api';
-import { dayMonthYear } from '../lib/editions'; import { safeHref } from '../lib/safeHref';
-type Detail = { id?: string; publishedAt?: string; headlineEn: string; headlineHi?: string; summaryEn: string; summaryHi?: string; contentEn: string; contentHi?: string; importantFacts?: string[]; sourceName: string; sourceUrl?: string; originalUrl?: string | null; fullText?: string | null; source?: { id: string; name: string; displayPolicy: string } | null; practiceQuestions?: PracticeQuestion[]; caType?: string | null; likelyFormats?: string[]; mappings: { relevanceNote?: string; pyqQuestion: { id: string; questionEn: string; paper: { year: number; paperName: string } } }[] };
-type PracticeQuestion = { id: string; format: string; questionEn: string; options: { label: string; textEn: string }[] };
+import { ArticleHeader } from '../components/article/ArticleHeader';
+import { KeyFacts } from '../components/article/KeyFacts';
+import { ArticlePractice } from '../components/article/ArticlePractice';
+import { SimilarPyqs } from '../components/article/SimilarPyqs';
+import { MappedPyqs } from '../components/article/MappedPyqs';
+import { FullText, SourceLinks } from '../components/article/SourceLinks';
+import type { Detail } from '../components/article/types';
+
 type BookmarkData = { news: { currentAffairId: string }[]; pyqs: unknown[] };
 export function NewsDetail({ language }: { language: 'en' | 'hi' }) {
-  const { id } = useParams(); const query = useQuery({ queryKey: ['news', id], queryFn: () => getJson<Detail>(`/news/${id}`), enabled: Boolean(id) }); const bookmarks = useQuery({ queryKey: ['bookmarks'], queryFn: () => apiRequest<BookmarkData>('/bookmarks'), retry: false });
+  const { id } = useParams();
+  const query = useQuery({ queryKey: ['news', id], queryFn: () => getJson<Detail>(`/news/${id}`), enabled: Boolean(id) });
+  const bookmarks = useQuery({ queryKey: ['bookmarks'], queryFn: () => apiRequest<BookmarkData>('/bookmarks'), retry: false });
   const bookmark = useMutation({ mutationFn: () => apiRequest('/bookmarks', { method: 'POST', body: JSON.stringify({ type: 'news', id }) }), onSuccess: () => bookmarks.refetch() });
-  if (query.isLoading) return <SkeletonList rows={3} label="Loading article" />; if (query.isError || !query.data) return <p className="rounded-xl bg-bad-soft p-4 text-bad">Article unavailable.</p>;
-  const item = query.data; const saved = bookmarks.data?.data.news.some((entry) => entry.currentAffairId === id);
-  return <article className="mx-auto max-w-3xl space-y-8"><BackButton to="/news" where="current affairs" /><header><p className="text-sm font-semibold text-pen">Verified editorial brief{item.publishedAt ? ` · ${item.sourceName} · ${dayMonthYear(item.publishedAt.slice(0, 10))}` : ''}</p><h1 className="mt-3 text-4xl leading-tight md:text-5xl">{language === 'hi' && item.headlineHi ? item.headlineHi : item.headlineEn}</h1><p className="mt-5 text-xl text-muted">{language === 'hi' && item.summaryHi ? item.summaryHi : item.summaryEn}</p><button onClick={() => bookmark.mutate()} className="mt-4 rounded-full border border-pen px-4 py-2 text-sm text-pen">{saved || bookmark.isSuccess ? 'Saved' : 'Save article'}</button></header><div className="prose max-w-none whitespace-pre-wrap leading-8 text-ink">{language === 'hi' && item.contentHi ? item.contentHi : item.contentEn}</div>{item.importantFacts?.length ? <section className="card p-6"><h2 className="text-2xl">Important facts</h2><ul className="mt-4 list-disc space-y-2 pl-5">{item.importantFacts.map((fact) => <li key={fact}>{fact}</li>)}</ul></section> : null}{item.practiceQuestions?.length ? <NewsPractice questions={item.practiceQuestions} /> : null}{id ? <SimilarPyqs articleId={id} /> : null}<section><h2 className="text-2xl">Related PYQs</h2><div className="mt-4 space-y-3">{item.mappings.length ? item.mappings.map((mapping) => <Link to={`/pyqs/${mapping.pyqQuestion.id}`} key={mapping.pyqQuestion.id} className="block card p-5"><p className="text-sm text-pen">{mapping.pyqQuestion.paper.year} · {mapping.pyqQuestion.paper.paperName}</p><p className="mt-2 line-clamp-3 whitespace-pre-line font-medium">{formatQuestion(mapping.pyqQuestion.questionEn)}</p>{mapping.relevanceNote && <p className="mt-2 text-sm text-faint">Why it matters: {mapping.relevanceNote}</p>}</Link>) : <p className="rounded-xl border border-dashed p-5 text-faint">No verified related PYQs yet.</p>}</div></section>{item.fullText && <section><h2 className="text-2xl">Full text</h2><div className="mt-4 whitespace-pre-wrap leading-8 text-ink">{item.fullText}</div></section>}{safeHref(item.originalUrl ?? item.sourceUrl) && <a href={safeHref(item.originalUrl ?? item.sourceUrl)} target="_blank" rel="noopener noreferrer" className="inline-block rounded-full border border-pen px-4 py-2 text-sm text-pen">Read the original at {item.source?.name ?? item.sourceName}</a>}<p className="text-sm text-faint">Source: {safeHref(item.sourceUrl) ? <a className="text-pen underline" href={safeHref(item.sourceUrl)} target="_blank" rel="noopener noreferrer">{item.sourceName}</a> : item.sourceName}</p></article>;
-}
-
-function NewsPractice({ questions }: { questions: PracticeQuestion[] }) {
-  return <section className="space-y-4"><div><h2 className="text-2xl">Practice on this news</h2><p className="text-sm text-faint">Practice questions written for this topic in the styles UPPCS uses. They are not previous-year questions.</p></div>{questions.map((question, index) => <PracticeItem key={question.id} number={index + 1} question={question} />)}</section>;
-}
-
-function PracticeItem({ number, question }: { number: number; question: PracticeQuestion }) {
-  const [picked, setPicked] = React.useState<string>();
-  const check = useMutation({ mutationFn: (label: string) => apiRequest<{ correct: boolean; correctLabel: string; explanationEn: string }>(`/news/practice/${question.id}/check`, { method: 'POST', body: JSON.stringify({ label }) }).then((response) => response.data), onMutate: (label) => setPicked(label), onSuccess: (r) => { if (r.correct) playCorrect(); } });
-  const result = check.data;
-  return <div className="space-y-3 card p-5"><p className="text-xs font-medium text-faint">Question {number}</p><QuestionBody text={question.questionEn} size="md" /><div className="space-y-2">{question.options.map((option) => <OptionButton key={option.label} label={option.label} text={option.textEn} state={result ? (option.label === result.correctLabel ? 'correct' : option.label === picked ? 'wrong' : 'muted') : 'idle'} disabled={Boolean(result) || check.isPending} onClick={() => { primeSound(); check.mutate(option.label); }} />)}</div>{check.isError && <p role="alert" className="text-sm text-bad">Could not check the answer. Please try again.</p>}{result && <p role="status" className="rounded-lg bg-chip p-3 text-sm"><strong>{result.correct ? 'Correct.' : `Not quite. The answer is ${result.correctLabel}.`}</strong> {result.explanationEn}</p>}</div>;
-}
-
-type Similar = { reason: string; question: { id: string; questionEn: string; format?: string; paper: { year: number; paperName: string } } };
-
-/** Past questions with the same kind and subject as this article, found from the saved tags. */
-function SimilarPyqs({ articleId }: { articleId: string }) {
-  const query = useQuery({ queryKey: ['similar-pyqs', articleId], queryFn: () => getJson<Similar[]>(`/news/${articleId}/similar-pyqs`) });
-  if (!query.data?.length) return null;
-  return <section><h2 className="text-2xl">Past questions like this</h2><p className="text-sm text-faint">See how UPPCS has asked similar current affairs before.</p><div className="mt-4 space-y-3">{query.data.map(({ reason, question }) => <PyqCard key={question.id} id={question.id} variant="related" paperLine={<>{question.paper.year} · {question.paper.paperName}</>} chips={<PyqChips reason={reason} format={question.format} />} text={question.questionEn} />)}</div></section>;
+  if (query.isLoading) return <SkeletonList rows={3} label="Loading article" />;
+  if (query.isError || !query.data) return <p className="rounded-xl bg-bad-soft p-4 text-bad">Article unavailable.</p>;
+  const item = query.data;
+  const saved = Boolean(bookmarks.data?.data.news.some((entry) => entry.currentAffairId === id) || bookmark.isSuccess);
+  return <article className="mx-auto max-w-3xl space-y-8"><BackButton to="/news" where="current affairs" /><ArticleHeader item={item} language={language} saved={saved} onSave={() => bookmark.mutate()} /><div className="prose max-w-none whitespace-pre-wrap leading-8 text-ink">{language === 'hi' && item.contentHi ? item.contentHi : item.contentEn}</div>{item.importantFacts?.length ? <KeyFacts facts={item.importantFacts} /> : null}{item.practiceQuestions?.length ? <ArticlePractice questions={item.practiceQuestions} /> : null}{id ? <SimilarPyqs articleId={id} /> : null}<MappedPyqs mappings={item.mappings} />{item.fullText && <FullText text={item.fullText} />}<SourceLinks item={item} /></article>;
 }
