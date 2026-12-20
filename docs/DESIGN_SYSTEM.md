@@ -57,6 +57,12 @@ A7 is a working rule, not a refactor pass. Nothing is reshaped on its own, and t
 
 Known issue, to be fixed in C1: the admin "Create PYQ" form stretches to about 49,000 px tall at desktop width when the PYQ list is long (269 rows in the dev database). See `docs/A7_IMPLEMENTATION_PLAN.md` and the C1 acceptance criteria.
 
+## Today home page and shared question card (B1)
+
+- `components/PyqCard.tsx` is the one past-question list item (`strip` on Home, `list` on the PYQ page, `related` on articles) with `PyqChips` for its tags. Add new places by adding a variant, not another copy.
+- `components/home/NextAction.tsx` shows one suggested step under the hero. The choice is made by `lib/nextAction.ts`, a pure function with fixed rules, first match wins: (1) a subject with at least 5 scored answers and strictly under 60% right (worked out from the counts, never from the rounded percentage; "Unclassified" is skipped); (2) the newest daily edition; (3) a first mixed set for a signed-in student who has answered nothing; (4) the pattern page. The reason text uses only numbers from the student's own progress. A failed or slow request falls through to the next rule; the block is never blank.
+- The hero keeps its dark `hero` tokens and the A/B/C/D bubbles.
+
 ## Shape
 Radius: controls 8px (`rounded-control`), cards 14px (`rounded-card`, unchanged), chips and switches fully round. Cards are border-first with no shadow; shadow only on floating layers. Existing pages still use 12px fields and pill buttons until A6.
 

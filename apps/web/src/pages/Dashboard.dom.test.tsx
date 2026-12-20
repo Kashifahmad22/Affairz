@@ -42,6 +42,16 @@ describe('Dashboard (current behaviour, pinned before the Today redesign)', () =
     expect(await screen.findByText(/, Asha$/)).toBeTruthy();
   });
 
+  it('adds one explained next step right after the hero (B1)', async () => {
+    renderPage(<Dashboard language="en" />);
+    const step = await screen.findByRole('region', { name: 'Read the latest edition' });
+    const hero = screen.getByRole('heading', { level: 1 }).closest('section')!;
+    expect(hero.nextElementSibling).toBe(step);
+    expect(within(step).getByRole('link').getAttribute('href')).toBe('/news/edition/the-hindu/2026-12-19');
+    expect(screen.getByRole('link', { name: 'Explore current affairs' }).getAttribute('href')).toBe('/news');
+    expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
+  });
+
   it('links to the three study areas', () => {
     renderPage(<Dashboard language="en" />);
     const ways = within(screen.getByRole('region', { name: 'Ways to study' }));
