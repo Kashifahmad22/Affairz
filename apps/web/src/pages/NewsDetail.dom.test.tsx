@@ -8,6 +8,7 @@ import { renderPage } from '../test/renderPage';
 vi.mock('../lib/api', async (importActual) => { const actual = await importActual<typeof import('../lib/api')>(); return { ...actual, ...(await import('../test/fakeApi')).makeFakeApi(actual.ApiError) }; });
 vi.mock('../lib/sound', () => ({ playCorrect: vi.fn(), primeSound: vi.fn() }));
 const { NewsDetail } = await import('./NewsDetail');
+const { ApiError } = await import('../lib/api');
 
 const article = {
   id: 'art1', publishedAt: '2026-12-18T00:00:00.000Z', headlineEn: 'Cabinet approves a new rail corridor', summaryEn: 'A summary of the decision.', contentEn: 'The full brief body.',
@@ -122,14 +123,24 @@ describe('NewsDetail', () => {
   });
 
   // B4.0 characterisation: what the save control does today. B4.4 changes the control to a toggle; these pin the current behaviour first.
-  it('shows Saved when the article is already saved, and offers no way to unsave on this page', async () => {
-    fake.routes = { ...fake.routes, '/bookmarks': { news: [{ currentAffairId: 'art1', currentAffair: { id: 'art1', headlineEn: 'x' } }], pyqs: [] } };
+  it('shows Saved when the article is already saved, and pressing it removes the article from saved and announces it', async () => {
+    let saved = true;
+    fake.routes = { ...fake.routes, '/bookmarks': () => ({ news: saved ? [{ currentAffairId: 'art1', currentAffair: { id: 'art1', headlineEn: 'x' } }] : [], pyqs: [] }), '/bookmarks/news/art1': () => { saved = false; return {}; } };
     page();
     const button = await screen.findByRole('button', { name: 'Saved' });
-    expect(screen.queryByRole('button', { name: 'Save article' })).toBeNull();
+    expect(button.getAttribute('aria-describedby')).toBeTruthy();
     fireEvent.click(button);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(fake.calls.some((call) => call.init?.method === 'DELETE')).toBe(false);
+    expect(await screen.findByRole('button', { name: 'Save article' })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByRole('status').map((node) => node.textContent)).toContain('Removed from your saved list.'));
+    expect(fake.calls.some((call) => call.path === '/bookmarks/news/art1' && call.init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('shows an alert when removing a saved article fails and keeps it saved', async () => {
+    fake.routes = { ...fake.routes, '/bookmarks': { news: [{ currentAffairId: 'art1', currentAffair: { id: 'art1', headlineEn: 'x' } }], pyqs: [] }, '/bookmarks/news/art1': () => { throw new ApiError('Server error', undefined, 500); } };
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Saved' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not update your saved list');
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeTruthy();
   });
 
   it('turns the control into Saved once the save succeeds', async () => {

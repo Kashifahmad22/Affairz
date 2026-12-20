@@ -8,6 +8,7 @@ import { renderPage } from '../test/renderPage';
 vi.mock('../lib/api', async (importActual) => { const actual = await importActual<typeof import('../lib/api')>(); return { ...actual, ...(await import('../test/fakeApi')).makeFakeApi(actual.ApiError) }; });
 vi.mock('../lib/sound', async (importActual) => ({ ...(await importActual<typeof import('../lib/sound')>()), playCorrect: vi.fn(), primeSound: vi.fn() }));
 const { PyqDetail } = await import('./PyqDetail');
+const { ApiError } = await import('../lib/api');
 
 const pyq = { questionEn: 'Which article deals with the Governor?', format: 'SINGLE_CORRECT', options: [{ id: 'o1', label: 'A', textEn: 'Article 153' }, { id: 'o2', label: 'B', textEn: 'Article 74' }], paper: { year: 2021, paperName: 'GS Paper I', answerKeyKind: 'OFFICIAL', examination: { name: 'UPPCS' } } };
 const page = () => renderPage(<Routes><Route path="/pyqs/:id" element={<PyqDetail />} /></Routes>, '/pyqs/p1');
@@ -30,14 +31,34 @@ describe('PyqDetail save control (characterisation)', () => {
     expect(await screen.findByRole('button', { name: 'Saved' })).toBeTruthy();
   });
 
-  it('shows Saved for an already saved question and offers no way to unsave on this page', async () => {
-    fake.routes = { ...fake.routes, '/bookmarks': { news: [], pyqs: [{ pyqQuestionId: 'p1' }] } };
+  it('shows Saved for an already saved question, and pressing it removes the question from saved and announces it', async () => {
+    let saved = true;
+    fake.routes = { ...fake.routes, '/bookmarks': () => ({ news: [], pyqs: saved ? [{ pyqQuestionId: 'p1' }] : [] }), '/bookmarks/pyq/p1': () => { saved = false; return {}; } };
     page();
     const button = await screen.findByRole('button', { name: 'Saved' });
-    expect(screen.queryByRole('button', { name: 'Save PYQ' })).toBeNull();
+    expect(button.getAttribute('aria-describedby')).toBeTruthy();
     fireEvent.click(button);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(fake.calls.some((call) => call.init?.method === 'DELETE')).toBe(false);
+    expect(await screen.findByRole('button', { name: 'Save PYQ' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Removed from your saved list.'));
+    expect(fake.calls.some((call) => call.path === '/bookmarks/pyq/p1' && call.init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('announces a save, and treats an already-saved answer (409) as saved', async () => {
+    let saved = false;
+    fake.routes = { ...fake.routes, '/bookmarks': (request: { init?: RequestInit }) => { if (request.init?.method === 'POST') { saved = true; throw new ApiError('Duplicate', undefined, 409); } return { news: [], pyqs: saved ? [{ pyqQuestionId: 'p1' }] : [] }; } };
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save PYQ' }));
+    expect(await screen.findByRole('button', { name: 'Saved' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Saved to your list.'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows an alert when saving fails and leaves the button unsaved', async () => {
+    fake.routes = { ...fake.routes, '/bookmarks': (request: { init?: RequestInit }) => { if (request.init?.method === 'POST') throw new ApiError('Server error', undefined, 500); return { news: [], pyqs: [] }; } };
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save PYQ' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not update your saved list');
+    expect(screen.getByRole('button', { name: 'Save PYQ' })).toBeTruthy();
   });
 
   it('does not show the answer or explanation before an answer', async () => {
