@@ -1,6 +1,6 @@
 # A7 implementation plan: break up dense files
 
-Status: **proposed, awaiting approval. No code has been changed.**
+Status: **approved and complete (documentation only). No application code was changed.**
 
 Source: `docs/PRODUCT_EVOLUTION_PLAN.md`, Phase A, A7: "Break up dense files only when a file is touched (no big-bang reformat)."
 
@@ -61,8 +61,10 @@ One bounded option: split only `AdminPyqDesk.tsx` and `AdminNewsDesk.tsx` (the t
 - Route URLs, nav labels, light default and dark opt-in unchanged.
 - Existing tests stay green; screenshots at 375, 768 and 1440 px in light and dark if any UI file is split; console, network and axe results reported.
 
-## Decisions needed
+## Decisions (approved)
 
-1. Approve A7 as a working rule plus docs entry (recommended), or the bounded two-desk split instead.
-2. Add the line-count ratchet test, or documentation only.
-3. Known unrelated bug, not part of A7: the admin "Create PYQ" form stretches very tall when the PYQ list is long. Fix it with C1, or as a separate small fix before then?
+1. **Approach:** A7 is a working rule plus a documentation entry, recorded in `docs/DESIGN_SYSTEM.md` ("Working agreement for dense files (A7)"). No standalone refactor; `AdminPyqDesk` and `AdminNewsDesk` are not split before C1.
+2. **Ratchet:** documentation only. No line-count test. Code review and the working rules prevent unnecessary growth.
+3. **Create PYQ form height bug:** fixed in C1, not before. It is a known issue and an explicit C1 acceptance criterion: at desktop width the Create PYQ form must not grow with the PYQ list. It must keep a bounded, usable height with a long list (269 rows in the dev database), and a browser test must assert this. The current height of about 49,000 px is a serious usability issue that must be resolved during the admin desk improvements.
+
+Boundaries unchanged: no API, Prisma schema, authentication, roles, tracking, Render or production changes; A6 design-system decisions preserved; student UI English-only; routes and navigation labels preserved.

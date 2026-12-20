@@ -46,6 +46,17 @@ Two reusable frames in `apps/web/src/shell/`. Neither changes a route, a label, 
 
 Not done on purpose (Phase C): grouped sidebar, top bar with environment badge and search, dense table pattern, route-per-section.
 
+## Working agreement for dense files (A7)
+
+A7 is a working rule, not a refactor pass. Nothing is reshaped on its own, and there is no line-count test; code review applies the rule.
+
+- When a Phase B or C task modifies a file over 200 lines, or one with repeated blocks of 5 or more lines, split it as part of that task, in its own commit before the behavioural change.
+- Split by responsibility (data hook, list, row, form), not by file size.
+- Extract repeated utility combinations into `ui/` primitives or named constants, not new CSS classes.
+- No reformat-only commits to files nobody is changing.
+
+Known issue, to be fixed in C1: the admin "Create PYQ" form stretches to about 49,000 px tall at desktop width when the PYQ list is long (269 rows in the dev database). See `docs/A7_IMPLEMENTATION_PLAN.md` and the C1 acceptance criteria.
+
 ## Shape
 Radius: controls 8px (`rounded-control`), cards 14px (`rounded-card`, unchanged), chips and switches fully round. Cards are border-first with no shadow; shadow only on floating layers. Existing pages still use 12px fields and pill buttons until A6.
 

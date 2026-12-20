@@ -212,7 +212,7 @@ B1 Home → Today with explainable next action. B2 Article page with why-it-matt
 Exit: e2e journey tests (read → facts → PYQ → practice → result → revise) on desktop and mobile; answer-visibility tests unchanged and passing.
 
 ### Phase C: Admin command centre
-C1 Admin shell and sidebar, existing desks mounted unchanged. C2 Overview from existing data (D7 endpoints for counts only). C3 Users table (pagination, search) with safe actions. C4 RBAC (D1, D8) behind a feature flag, route by route. C5 Audit log writes (D2) and viewer. C6 Content insights from existing tables. C7 System page.
+C1 Admin shell and sidebar, existing desks mounted unchanged. **Acceptance: the Create PYQ form no longer stretches to about 49,000 px with a long PYQ list (known issue, see A7 plan).** C2 Overview from existing data (D7 endpoints for counts only). C3 Users table (pagination, search) with safe actions. C4 RBAC (D1, D8) behind a feature flag, route by route. C5 Audit log writes (D2) and viewer. C6 Content insights from existing tables. C7 System page.
 Exit: permission matrix tests for every admin route and role; no student ever receives an admin or answer field (existing `security.cjs` extended and re-run on a fresh audit stack).
 
 ### Phase D: Analytics and instrumentation
