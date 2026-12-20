@@ -1,4 +1,4 @@
-import { formatQuestion } from '../lib/questionText';
+import { PyqCard, PyqChips } from '../components/PyqCard';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { translations, type Language } from '../i18n';
@@ -8,7 +8,7 @@ import { getJson } from '../lib/api';
 import { LatestEditions } from '../components/LatestEditions';
 import { useProgress } from '../lib/progress';
 import { useMe, useSignedIn } from '../lib/session';
-import { formatLabels, labelFor, levelLabels, share, typeLabels } from '../lib/patternLabels';
+import { formatLabels, labelFor, share, typeLabels } from '../lib/patternLabels';
 
 type Profile = { questions: number; currentAffairs: number; byType: Record<string, number>; byFormat: Record<string, number> };
 type Pyq = { id: string; questionEn: string; currentAffairsLevel?: number | null; currentAffairsType?: string | null; format?: string; paper: { year: number; paperName: string } };
@@ -51,6 +51,6 @@ export function Dashboard({ language }: { language: Language }) {
 
     {profile && profile.questions > 0 && <section className="card p-6"><div className="flex items-end justify-between"><h2 className="text-2xl">How current affairs is asked</h2><Link to="/patterns" className="text-sm text-pen">See the full pattern</Link></div><p className="mt-2 text-muted"><strong className="text-pen">{share(profile.currentAffairs, profile.questions)}%</strong> of past UPPCS Prelims GS-I questions were current affairs. Most often they ask about:</p><div className="mt-3 flex flex-wrap gap-2 text-sm">{top(profile.byType, 3).map(([key, count]) => <Link key={key} to={`/pyqs?currentAffairs=true&caType=${key}`} className="rounded-full bg-mark-soft px-3 py-1">{labelFor(typeLabels, key)} · {share(count, profile.currentAffairs)}%</Link>)}</div><p className="mt-4 text-sm text-faint">In these styles:</p><div className="mt-2 flex flex-wrap gap-2 text-sm">{top(profile.byFormat, 3).map(([key, count]) => <Link key={key} to={`/pyqs?currentAffairs=true&format=${key}`} className="rounded-full bg-chip px-3 py-1">{labelFor(formatLabels, key)} · {share(count, profile.currentAffairs)}%</Link>)}</div></section>}
 
-    <section><div className="mb-4 flex items-end justify-between"><h2 className="text-2xl">Past questions on current affairs</h2><Link to="/pyqs?currentAffairs=true" className="text-sm text-pen">Browse all</Link></div>{pyqs.data?.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center text-faint">{t.empty}</div>}<div className="space-y-3">{pyqs.data?.map((item) => <Link to={`/pyqs/${item.id}`} key={item.id} className="block card p-5 transition-colors hover:border-pen"><p className="text-sm text-pen">{item.paper.year} · {item.paper.paperName}</p><div className="mt-2 flex flex-wrap gap-2 text-xs">{item.format && item.format !== 'DESCRIPTIVE' && <span className="rounded-full bg-chip px-2 py-1">{labelFor(formatLabels, item.format)}</span>}{!!item.currentAffairsLevel && <span className="rounded-full bg-mark-soft px-2 py-1">{levelLabels[String(item.currentAffairsLevel)]}</span>}{!!item.currentAffairsLevel && item.currentAffairsType && <span className="rounded-full bg-chip px-2 py-1">{labelFor(typeLabels, item.currentAffairsType)}</span>}</div><p className="mt-2 line-clamp-3 whitespace-pre-line">{formatQuestion(item.questionEn)}</p></Link>)}</div></section>
+    <section><div className="mb-4 flex items-end justify-between"><h2 className="text-2xl">Past questions on current affairs</h2><Link to="/pyqs?currentAffairs=true" className="text-sm text-pen">Browse all</Link></div>{pyqs.data?.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center text-faint">{t.empty}</div>}<div className="space-y-3">{pyqs.data?.map((item) => <PyqCard key={item.id} id={item.id} variant="strip" paperLine={<>{item.paper.year} · {item.paper.paperName}</>} chips={<PyqChips format={item.format} level={item.currentAffairsLevel} type={item.currentAffairsType} />} text={item.questionEn} />)}</div></section>
   </div>;
 }

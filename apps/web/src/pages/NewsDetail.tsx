@@ -6,9 +6,10 @@ import * as React from 'react';
 import { formatQuestion } from '../lib/questionText';
 import { OptionButton } from '../components/OptionButton';
 import { BackButton } from '../components/BackButton';
+import { PyqCard, PyqChips } from '../components/PyqCard';
 import { playCorrect, primeSound } from '../lib/sound';
 import { apiRequest, getJson } from '../lib/api';
-import { dayMonthYear } from '../lib/editions'; import { formatLabels, labelFor } from '../lib/patternLabels'; import { safeHref } from '../lib/safeHref';
+import { dayMonthYear } from '../lib/editions'; import { safeHref } from '../lib/safeHref';
 type Detail = { id?: string; publishedAt?: string; headlineEn: string; headlineHi?: string; summaryEn: string; summaryHi?: string; contentEn: string; contentHi?: string; importantFacts?: string[]; sourceName: string; sourceUrl?: string; originalUrl?: string | null; fullText?: string | null; source?: { id: string; name: string; displayPolicy: string } | null; practiceQuestions?: PracticeQuestion[]; caType?: string | null; likelyFormats?: string[]; mappings: { relevanceNote?: string; pyqQuestion: { id: string; questionEn: string; paper: { year: number; paperName: string } } }[] };
 type PracticeQuestion = { id: string; format: string; questionEn: string; options: { label: string; textEn: string }[] };
 type BookmarkData = { news: { currentAffairId: string }[]; pyqs: unknown[] };
@@ -37,5 +38,5 @@ type Similar = { reason: string; question: { id: string; questionEn: string; for
 function SimilarPyqs({ articleId }: { articleId: string }) {
   const query = useQuery({ queryKey: ['similar-pyqs', articleId], queryFn: () => getJson<Similar[]>(`/news/${articleId}/similar-pyqs`) });
   if (!query.data?.length) return null;
-  return <section><h2 className="text-2xl">Past questions like this</h2><p className="text-sm text-faint">See how UPPCS has asked similar current affairs before.</p><div className="mt-4 space-y-3">{query.data.map(({ reason, question }) => <Link to={`/pyqs/${question.id}`} key={question.id} className="block card p-5"><p className="text-sm text-pen">{question.paper.year} · {question.paper.paperName}</p><div className="mt-2 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-mark-soft px-2 py-1">{reason}</span>{question.format && question.format !== 'DESCRIPTIVE' && <span className="rounded-full bg-chip px-2 py-1">{labelFor(formatLabels, question.format)}</span>}</div><p className="mt-2 line-clamp-3 whitespace-pre-line font-medium">{formatQuestion(question.questionEn)}</p></Link>)}</div></section>;
+  return <section><h2 className="text-2xl">Past questions like this</h2><p className="text-sm text-faint">See how UPPCS has asked similar current affairs before.</p><div className="mt-4 space-y-3">{query.data.map(({ reason, question }) => <PyqCard key={question.id} id={question.id} variant="related" paperLine={<>{question.paper.year} · {question.paper.paperName}</>} chips={<PyqChips reason={reason} format={question.format} />} text={question.questionEn} />)}</div></section>;
 }
