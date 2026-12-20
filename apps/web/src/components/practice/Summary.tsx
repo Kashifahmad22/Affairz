@@ -4,22 +4,22 @@ import { BackButton } from '../BackButton';
 import { ResultBreakdown } from './ResultBreakdown';
 import { ReviewPass } from './ReviewPass';
 import { resultSummary } from '../../lib/resultSummary';
+import { reviewSets } from '../../lib/reviewSets';
 import type { SessionResult, Setup } from '../../lib/practiceSession';
 
-/** What the student gets another go at: wrong and skipped answers, plus anything they flagged, in the order they were asked. */
-export const reviewable = (results: SessionResult[], flagged: string[]) => results.filter((result) => result.outcome === 'wrong' || result.outcome === 'skipped' || flagged.includes(result.question.id));
+type Review = 'mistakes' | 'flagged' | null;
 
 export function Summary({ results, flagged, setup, onAgain, onChange, busy }: { results: SessionResult[]; flagged: string[]; setup: Setup; onAgain: () => void; onChange: () => void; busy: boolean }) {
   const totals = resultSummary(results.map((result) => ({ outcome: result.outcome, points: result.points, subject: result.question.subject, format: result.question.format })));
-  const review = results.filter((result) => result.outcome === 'wrong' || result.outcome === 'skipped');
-  const again = reviewable(results, flagged);
+  const { mistakes: review, flagged: flaggedOnly } = reviewSets(results, flagged);
   const signedIn = Boolean(localStorage.getItem('affairz_token'));
-  const [reviewing, setReviewing] = React.useState(false);
+  const [reviewing, setReviewing] = React.useState<Review>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
-  const trigger = React.useRef<HTMLButtonElement>(null);
-  const returned = React.useRef(false);
-  React.useEffect(() => { if (reviewing) return; if (returned.current) { trigger.current?.focus(); returned.current = false; } else heading.current?.focus(); }, [reviewing]);
-  if (reviewing) return <section className="mx-auto max-w-3xl space-y-6"><ReviewPass items={again.map((result) => ({ kind: result.question.kind, question: result.question }))} onDone={() => { returned.current = true; setReviewing(false); }} /></section>;
+  const mistakesButton = React.useRef<HTMLButtonElement>(null);
+  const flaggedButton = React.useRef<HTMLButtonElement>(null);
+  const returned = React.useRef<Review>(null);
+  React.useEffect(() => { if (reviewing) return; if (returned.current) { (returned.current === 'flagged' ? flaggedButton : mistakesButton).current?.focus(); returned.current = null; } else heading.current?.focus(); }, [reviewing]);
+  if (reviewing) return <section className="mx-auto max-w-3xl space-y-6"><ReviewPass label={reviewing === 'flagged' ? 'Review flagged' : 'Review mistakes'} items={(reviewing === 'flagged' ? flaggedOnly : review).map((result) => ({ kind: result.question.kind, question: result.question }))} onDone={() => { returned.current = reviewing; setReviewing(null); }} /></section>;
   return <section className="mx-auto max-w-3xl space-y-6">
     <BackButton to="/practice" where="practice setup" onClick={onChange} />
     {results.length === 0 ? <div className="card space-y-3 p-6 text-center"><h1 ref={heading} tabIndex={-1} className="font-sans text-sm font-semibold tracking-normal text-pen outline-none">Set ended</h1><p className="text-muted">You ended the set before answering anything, so there is no score yet.</p></div> :
@@ -29,7 +29,7 @@ export function Summary({ results, flagged, setup, onAgain, onChange, busy }: { 
       <div className="mx-auto grid max-w-sm grid-cols-3 gap-2 text-sm"><span className="rounded-xl bg-ok-soft p-2 text-ok"><strong className="block text-lg">{totals.correct}</strong>right</span><span className="rounded-xl bg-bad-soft p-2 text-bad"><strong className="block text-lg">{totals.wrong}</strong>wrong</span><span className="rounded-xl bg-chip p-2 text-ink"><strong className="block text-lg">{totals.skipped}</strong>skipped</span></div>
       {!signedIn && <p className="text-sm text-muted"><Link to="/signup?next=/practice" className="font-medium text-pen underline">Create an account</Link> to save your points and keep a daily streak.</p>}
     </div>}
-    <div className="flex flex-col gap-2 sm:flex-row">{again.length > 0 && <button ref={trigger} type="button" onClick={() => setReviewing(true)} className="btn-primary">Review mistakes ({again.length})</button>}<button type="button" onClick={onAgain} disabled={busy} className={again.length > 0 ? 'btn-ghost' : 'btn-primary'}>{busy ? 'Loading…' : `Practice ${setup.count} more`}</button><button type="button" onClick={onChange} className="btn-ghost">Change filters</button></div>
+    <div className="flex flex-col gap-2 sm:flex-row">{review.length > 0 && <button ref={mistakesButton} type="button" onClick={() => setReviewing('mistakes')} className="btn-primary">Review mistakes ({review.length})</button>}{flaggedOnly.length > 0 && <button ref={flaggedButton} type="button" onClick={() => setReviewing('flagged')} className={review.length > 0 ? 'btn-ghost' : 'btn-primary'}>Review flagged ({flaggedOnly.length})</button>}<button type="button" onClick={onAgain} disabled={busy} className={review.length + flaggedOnly.length > 0 ? 'btn-ghost' : 'btn-primary'}>{busy ? 'Loading…' : `Practice ${setup.count} more`}</button><button type="button" onClick={onChange} className="btn-ghost">Change filters</button></div>
     <ResultBreakdown summary={totals} />
     {review.length > 0 && <section className="card p-5"><h2>Worth another look</h2><ul className="mt-3 divide-y divide-line">{review.map((result) => { const answer = result.question.options.find((option) => option.label === result.correctLabel); return <li key={result.question.id} className="space-y-1 py-3">
       <p className="line-clamp-3 whitespace-pre-line font-medium">{result.question.questionEn}</p>

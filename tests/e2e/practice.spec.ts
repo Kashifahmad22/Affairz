@@ -79,6 +79,7 @@ test.describe('Practice and Solve results', () => {
     const wrongOrSkipped = 5 - shown[0]!;
     const review = page.getByRole('button', { name: new RegExp(`^Review mistakes \\(${wrongOrSkipped}\\)`) });
     await expect(review).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Review flagged/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     expect(await axeViolations(page)).toEqual([]);
 

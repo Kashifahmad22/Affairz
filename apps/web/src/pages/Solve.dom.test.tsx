@@ -72,11 +72,15 @@ describe('Solve', () => {
     await waitFor(() => undefined);
   });
 
-  const finishBoth = async () => {
+  const finishBoth = async (flags: number[] = []) => {
     renderPage(<Solve />, '/pyqs/solve');
-    fireEvent.click(await screen.findByRole('button', { name: /s1 option A/ })); await screen.findByText('Correct.');
+    await screen.findByRole('button', { name: /s1 option A/ });
+    if (flags.includes(1)) fireEvent.click(screen.getByRole('button', { name: 'Flag for review' }));
+    fireEvent.click(screen.getByRole('button', { name: /s1 option A/ })); await screen.findByText('Correct.');
     fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
-    fireEvent.click(await screen.findByRole('button', { name: /s2 option C/ })); await screen.findByText(/Not quite/);
+    await screen.findByRole('button', { name: /s2 option C/ });
+    if (flags.includes(2)) fireEvent.click(screen.getByRole('button', { name: 'Flag for review' }));
+    fireEvent.click(screen.getByRole('button', { name: /s2 option C/ })); await screen.findByText(/Not quite/);
     fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
     await screen.findByRole('heading', { name: 'You have finished this set.' });
   };
@@ -110,6 +114,45 @@ describe('Solve', () => {
     expect(await screen.findByRole('heading', { name: 'You have finished this set.' })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review mistakes (1)' }));
     expect(fake.calls.some((c) => c.path === '/practice/attempts')).toBe(false);
+  });
+
+  it('keeps a correct but flagged question out of Review mistakes and offers it under Review flagged', async () => {
+    fake.routes = { ...fake.routes, '/practice/attempts': () => { throw new Error('must not be called'); } };
+    await finishBoth([1]);
+    expect(screen.getByRole('button', { name: 'Review mistakes (1)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Review flagged (1)' }));
+    expect(await screen.findByText('Review 1 of 1')).toBeTruthy();
+    expect(screen.getByText('Question s1?')).toBeTruthy();
+    expect(screen.queryByText('Question s2?')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Review flagged' })).toBeTruthy();
+    expect(document.body.innerHTML).not.toMatch(/Why\.|correct answer is/);
+    fireEvent.click(screen.getByRole('button', { name: /s1 option A/ }));
+    expect(await screen.findByText(/Correct\.|Not quite/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to your results' }));
+    expect(await screen.findByRole('heading', { name: 'You have finished this set.' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review flagged (1)' }));
+    expect(fake.calls.some((c) => c.path === '/practice/attempts')).toBe(false);
+  });
+
+  it('does not offer a wrong and flagged question twice', async () => {
+    await finishBoth([2]);
+    expect(screen.getByRole('button', { name: 'Review mistakes (1)' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Review flagged/ })).toBeNull();
+  });
+
+  it('offers both reviews without overlap when a right and a wrong question are flagged', async () => {
+    await finishBoth([1, 2]);
+    expect(screen.getByRole('button', { name: 'Review mistakes (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review flagged (1)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Review mistakes (1)' }));
+    expect(await screen.findByText('Question s2?')).toBeTruthy();
+    expect(screen.queryByText('Question s1?')).toBeNull();
+  });
+
+  it('has no Review flagged action when nothing is flagged', async () => {
+    await finishBoth();
+    expect(screen.queryByRole('button', { name: /Review flagged/ })).toBeNull();
   });
 
   it('shows a progress counter and bar, and ends early with a result', async () => {
