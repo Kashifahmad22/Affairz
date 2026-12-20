@@ -33,10 +33,10 @@ describe('Study (characterisation)', () => {
   });
 
   describe('page frame', () => {
-    it('shows one heading, the four tabs in order, the flashcards tab selected by default and the device note', async () => {
+    it('shows one heading, the five tabs in order, the flashcards tab selected by default and the device note', async () => {
       open();
       expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Study']);
-      expect(tabs()).toEqual(['Flashcards', 'Quiz', 'Notes', 'My progress']);
+      expect(tabs()).toEqual(['Flashcards', 'Quiz', 'Notes', 'My mistakes', 'My progress']);
       expect(screen.getByRole('tab', { name: 'Flashcards' }).getAttribute('aria-selected')).toBe('true');
       expect(screen.getByText(/Your flashcard progress is saved on this device/)).toBeTruthy();
       await screen.findByText(/cards known/);

@@ -8,9 +8,10 @@ import { Quiz } from '../components/study/Quiz';
 import { Notes } from '../components/study/Notes';
 import { Progress } from '../components/study/Progress';
 import { Streak } from '../components/study/Streak';
+import { MistakesTab } from '../components/study/MistakesTab';
 
 type Subject = { id: string; nameEn: string };
-const tabs = [['flashcards', 'Flashcards'], ['quiz', 'Quiz'], ['notes', 'Notes'], ['progress', 'My progress']] as const;
+const tabs = [['flashcards', 'Flashcards'], ['quiz', 'Quiz'], ['notes', 'Notes'], ['mistakes', 'My mistakes'], ['progress', 'My progress']] as const;
 const select = 'field';
 
 export function Study() {
@@ -28,8 +29,8 @@ export function Study() {
     <div className="space-y-3 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0">
       <div role="tablist" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:overflow-visible md:p-0">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`min-h-[44px] flex-none rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-pen bg-pen text-on-accent' : 'border-line bg-surface text-ink'}`}>{label}</button>)}</div>
       <div className="grid grid-cols-2 gap-2 md:flex">{tab !== 'progress' && <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>}
-      <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{(months.data ?? []).map((m) => <option key={m.month} value={m.month}>{monthLabel(m.month)}</option>)}</select></div>
+      {tab !== 'mistakes' && <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{(months.data ?? []).map((m) => <option key={m.month} value={m.month}>{monthLabel(m.month)}</option>)}</select>}</div>
     </div>
-    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : <Progress month={month} />}
+    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : tab === 'mistakes' ? <MistakesTab subjectId={subjectId} /> : <Progress month={month} />}
   </section>;
 }
