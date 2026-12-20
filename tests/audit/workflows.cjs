@@ -97,12 +97,12 @@ const tab = (name) => page.locator('[aria-label="Admin sections"]').getByText(na
   await step(5, 'Student finds the newly published article through search in Current Affairs', async () => {
     await page.goto(`${WEB}/news`); await page.getByPlaceholder('Search').fill(`Workflow article ${stamp}`); await page.waitForTimeout(1200); await expectVisible(page.getByText(`Workflow article ${stamp}`), 'article card'); await shot('student-search-result');
   });
-  await step(6, 'Student opens the article and sees summary, body and Important facts', async () => {
+  await step(6, 'Student opens the article and sees summary, body and Key facts', async () => {
     await page.getByText(`Workflow article ${stamp}`).first().click(); await expectVisible(page.getByRole('heading', { level: 1 }), 'title'); await expectVisible(page.getByText('Directive Principles of State Policy are in Part IV'), 'body');
-    const facts = await page.getByText('Important facts').count(); await shot('student-article'); return facts ? 'Important facts section shown' : 'No Important facts section (article had no facts)';
+    const facts = await page.getByText('Key facts').count(); await shot('student-article'); return facts ? 'Key facts section shown' : 'No Key facts section (article had no facts)';
   });
-  await step(7, 'Student sees the mapped PYQ under Related PYQs and opens it', async () => {
-    await expectVisible(page.getByText('Related PYQs'), 'Related PYQs heading'); const link = page.locator('a[href^="/pyqs/"]').first(); await expectVisible(link, 'related PYQ link'); await link.click(); await page.waitForURL(/\/pyqs\//); await shot('student-related-pyq');
+  await step(7, 'Student sees the mapped PYQ under Connected PYQs and opens it', async () => {
+    await expectVisible(page.getByRole('heading', { name: 'Connected PYQs' }), 'Connected PYQs heading'); const link = page.locator('a[href^="/pyqs/"]').first(); await expectVisible(link, 'related PYQ link'); await link.click(); await page.waitForURL(/\/pyqs\//); await shot('student-related-pyq');
   });
   await step(10, 'Student bookmarks the PYQ ("Save PYQ")', async () => { await page.getByRole('button', { name: /Save PYQ|Saved/ }).first().click(); await page.waitForTimeout(700); await expectVisible(page.getByRole('button', { name: /Saved/ }), 'Saved state'); });
   await step(8, 'Student solves a PYQ in the solve flow and picks an option', async () => {

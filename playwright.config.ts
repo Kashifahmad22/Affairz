@@ -19,6 +19,9 @@ export default defineConfig({
     { name: 'today-mobile', testMatch: '**/today.spec.ts', use: { viewport: { width: 390, height: 844 } } },
     { name: 'today-tablet', testMatch: '**/today.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
     { name: 'today-desktop', testMatch: '**/today.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'article-mobile', testMatch: '**/article.spec.ts', use: { viewport: { width: 390, height: 844 } } },
+    { name: 'article-tablet', testMatch: '**/article.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
+    { name: 'article-desktop', testMatch: '**/article.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'authenticated', testMatch: '**/authenticated.spec.ts', use: { viewport: { width: 1440, height: 1000 } } },
   ],
   webServer: [

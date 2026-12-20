@@ -22,7 +22,7 @@ const similar = [
 ];
 const page = (id = 'art1') => renderPage(<Routes><Route path="/news/:id" element={<NewsDetail language="en" />} /></Routes>, `/news/${id}`);
 
-describe('NewsDetail (current behaviour, pinned before the article page is rebuilt)', () => {
+describe('NewsDetail', () => {
   beforeEach(() => {
     fake.reset(); localStorage.clear();
     fake.routes = { '/news/art1': article, '/news/art1/similar-pyqs': similar, '/bookmarks': { news: [], pyqs: [] } };
@@ -34,33 +34,66 @@ describe('NewsDetail (current behaviour, pinned before the article page is rebui
     expect(screen.getByText('A summary of the decision.')).toBeTruthy();
     expect(screen.getByText('The full brief body.')).toBeTruthy();
     expect(screen.getByText(/Verified editorial brief · The Hindu · /)).toBeTruthy();
-    const facts = screen.getByRole('heading', { name: 'Important facts' }).closest('section')!;
+    const facts = screen.getByRole('heading', { name: 'Key facts' }).closest('section')!;
     expect(within(facts).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Cost is ₹10,000 crore', 'Runs through three districts']);
     expect(screen.getByRole('link', { name: 'Read the original at The Hindu' }).getAttribute('href')).toBe('https://www.thehindu.com/a');
     expect(screen.getByText('Source:')).toBeTruthy();
   });
 
-  it('lists the mapped past question with its relevance note, and the tag-based similar questions', async () => {
+  it('merges editor-mapped and tag-matched past questions into one list, mapped first, each once', async () => {
+    fake.routes = { ...fake.routes, '/news/art1/similar-pyqs': [...similar, { reason: 'Same subject', question: { id: 'm1', questionEn: 'A mapped past question', paper: { year: 2021, paperName: 'GS Paper I' } } }] };
     page();
-    const related = (await screen.findByRole('heading', { name: 'Related PYQs' })).closest('section')!;
-    const mapped = within(related).getByRole('link');
-    expect(mapped.getAttribute('href')).toBe('/pyqs/m1');
-    expect(within(mapped).getByText('2021 · GS Paper I')).toBeTruthy();
-    expect(within(mapped).getByText('Why it matters: Infrastructure is asked often.')).toBeTruthy();
-    const likeThis = (await screen.findByRole('heading', { name: 'Past questions like this' })).closest('section')!;
-    const links = within(likeThis).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/pyqs/s1', '/pyqs/s2']);
-    expect(within(links[0]!).getByText('Same kind and subject')).toBeTruthy();
-    expect(within(links[0]!).getByText('Statement-wise')).toBeTruthy();
-    expect(within(links[1]!).queryByText('Descriptive')).toBeNull();
-    expect(likeThis.outerHTML).toMatchSnapshot('past questions like this');
+    const connected = (await screen.findByRole('heading', { name: 'Connected PYQs' })).closest('section')!;
+    const links = within(connected).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/pyqs/m1', '/pyqs/s1', '/pyqs/s2']);
+    expect(within(links[0]!).getByText('2021 · GS Paper I')).toBeTruthy();
+    expect(within(links[0]!).getByText('Mapped by an editor')).toBeTruthy();
+    expect(within(links[0]!).getByText("Editor's note: Infrastructure is asked often.")).toBeTruthy();
+    expect(within(links[1]!).getByText('Same kind and subject')).toBeTruthy();
+    expect(within(links[1]!).getByText('Statement-wise')).toBeTruthy();
+    expect(within(links[2]!).queryByText('Descriptive')).toBeNull();
+    expect(connected.outerHTML).toMatchSnapshot('connected pyqs');
   });
 
-  it('says so when there are no mapped questions, and hides the similar block when there are none', async () => {
+  it('leaves out the connected-PYQs section when nothing is connected', async () => {
     fake.routes = { ...fake.routes, '/news/art1': { ...article, mappings: [] }, '/news/art1/similar-pyqs': [] };
     page();
-    expect(await screen.findByText('No verified related PYQs yet.')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Past questions like this' })).toBeNull();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('heading', { name: 'Connected PYQs' })).toBeNull();
+    expect(screen.queryByText(/No verified related PYQs/)).toBeNull();
+  });
+
+  it('explains why it matters from the saved tags only, leaving out what is missing', async () => {
+    fake.routes = { ...fake.routes, '/news/art1': { ...article, subjects: [{ subject: { id: 'x', nameEn: 'Indian Economy' } }], topics: [], examinations: [{ examination: { id: 'e', code: 'UPPCS', name: 'Long name' } }] } };
+    page();
+    const why = (await screen.findByRole('heading', { name: 'Why it matters' })).closest('section')!;
+    const terms = within(why).getAllByRole('term').map((term) => term.textContent);
+    expect(terms).toEqual(['Subjects', 'Kind of news', 'Likely question styles', 'Exams', 'Past questions']);
+    expect(within(why).getByText('Indian Economy')).toBeTruthy();
+    expect(within(why).getByText('Schemes and policies')).toBeTruthy();
+    expect(within(why).getByText('Single question')).toBeTruthy();
+    expect(within(why).getByText('UPPCS')).toBeTruthy();
+    expect(within(why).getByText('3 connected questions')).toBeTruthy();
+  });
+
+  it('shows no "Why it matters" panel, and no jump links, for a bare article', async () => {
+    fake.routes = { ...fake.routes, '/news/art1': { id: 'art1', headlineEn: 'Bare', summaryEn: 's', contentEn: 'Body', sourceName: 'The Hindu', mappings: [] }, '/news/art1/similar-pyqs': [] };
+    page();
+    await screen.findByRole('heading', { level: 1, name: 'Bare' });
+    expect(screen.queryByRole('heading', { name: 'Why it matters' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'On this page' })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 2 }).filter((heading) => !heading.className.includes('sr-only'))).toHaveLength(0);
+  });
+
+  it('offers jump links to the sections that exist, and moves focus to the heading', async () => {
+    const scroll = vi.fn(); window.HTMLElement.prototype.scrollIntoView = scroll;
+    page();
+    const nav = await screen.findByRole('navigation', { name: 'On this page' });
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Read', 'Facts', 'PYQs', 'Practice']);
+    fireEvent.click(within(nav).getByRole('link', { name: 'Practice' }));
+    expect(scroll).toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toBe('Practice this article');
+    expect(window.location.hash).toBe('');
   });
 
   it('shows the full text only when the API sends it (licensed sources)', async () => {
@@ -88,22 +121,62 @@ describe('NewsDetail (current behaviour, pinned before the article page is rebui
     await waitFor(() => expect(fake.calls.some((call) => call.path === '/bookmarks' && call.init?.method === 'POST' && call.init.body === JSON.stringify({ type: 'news', id: 'art1' }))).toBe(true));
   });
 
-  it('reveals the answer only after an option is chosen, and locks the options', async () => {
-    fake.routes = { ...fake.routes, '/news/practice/pq1/check': { correct: false, correctLabel: 'A', explanationEn: 'The Cabinet approves such projects.' } };
+  const reply = (extra = {}) => ({ isCorrect: false, outcome: 'wrong', points: -0.33, repeat: false, correctOptionId: 'A', explanationEn: 'The Cabinet approves such projects.', ...extra });
+  const attemptRow = (id: string) => ({ id, at: '2026-12-20T10:00:00.000Z', mode: 'PRACTICE', outcome: 'wrong', points: -0.33, question: { id: 'ca:pq1', kind: 'CA', text: 't', year: 2026 } });
+  const saves = () => fake.calls.filter((call) => call.path === '/practice/ca-attempts');
+
+  it('reveals the answer only after an option is chosen, locks the options, and saves nothing for a visitor', async () => {
+    fake.routes = { ...fake.routes, '/practice/ca-check': reply() };
     const { container } = page();
-    const practice = (await screen.findByRole('heading', { name: 'Practice on this news' })).closest('section')!;
+    const practice = (await screen.findByRole('heading', { name: 'Practice this article' })).closest('section')!;
+    expect(practice.textContent).toMatch(/AI-drafted/);
+    expect(practice.textContent).toMatch(/not previous-year questions/);
     expect(container.innerHTML).not.toMatch(/correctLabel|correctOptionId|The Cabinet approves such projects/);
     fireEvent.click(within(practice).getByRole('button', { name: /Lok Sabha/ }));
     expect(await within(practice).findByText(/Not quite\. The answer is A\./)).toBeTruthy();
     expect(within(practice).getByText(/The Cabinet approves such projects\./)).toBeTruthy();
     for (const option of within(practice).getAllByRole('button')) expect((option as HTMLButtonElement).disabled).toBe(true);
-    expect(fake.calls.filter((call) => call.path === '/news/practice/pq1/check')).toHaveLength(1);
+    expect(fake.calls.filter((call) => call.path === '/practice/ca-check')).toHaveLength(1);
+    expect(saves()).toHaveLength(0);
+  });
+
+  it('saves a signed-in answer exactly once, even when the option is tapped twice', async () => {
+    localStorage.setItem('affairz_token', 'student');
+    fake.routes = { ...fake.routes, '/practice/progress': { recent: [] }, '/practice/ca-attempts': reply({ isCorrect: true, outcome: 'correct', points: 1, correctOptionId: 'A' }) };
+    page();
+    const practice = (await screen.findByRole('heading', { name: 'Practice this article' })).closest('section')!;
+    const option = within(practice).getByRole('button', { name: /Cabinet/ });
+    fireEvent.click(option); fireEvent.click(option);
+    expect(await within(practice).findByText('Correct.')).toBeTruthy();
+    expect(saves()).toHaveLength(1);
+    expect(JSON.parse(String(saves()[0]!.init?.body))).toEqual({ questionId: 'pq1', label: 'A' });
+  });
+
+  it('says so when the answer was already counted', async () => {
+    localStorage.setItem('affairz_token', 'student');
+    fake.routes = { ...fake.routes, '/practice/progress': { recent: [] }, '/practice/ca-attempts': reply({ repeat: true, points: 0 }) };
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: /Lok Sabha/ }));
+    expect(await screen.findByText(/earns no extra points/)).toBeTruthy();
+  });
+
+  it('after a lost response, a retry checks the saved attempt instead of saving a second one', async () => {
+    localStorage.setItem('affairz_token', 'student');
+    let recent: unknown[] = [];
+    let first = true;
+    fake.routes = { ...fake.routes, '/practice/progress': () => ({ recent }), '/practice/ca-check': reply(), '/practice/ca-attempts': () => { if (first) { first = false; recent = [attemptRow('saved-1')]; throw new TypeError('Failed to fetch'); } return reply(); } };
+    page();
+    const practice = (await screen.findByRole('heading', { name: 'Practice this article' })).closest('section')!;
+    fireEvent.click(within(practice).getByRole('button', { name: /Lok Sabha/ }));
+    fireEvent.click(await within(practice).findByRole('button', { name: 'Try again' }));
+    expect(await within(practice).findByText(/Not quite\. The answer is A\./)).toBeTruthy();
+    expect(saves()).toHaveLength(1);
   });
 
   it('shows a retryable error line when the check fails, and keeps the options usable', async () => {
-    fake.routes = { ...fake.routes, '/news/practice/pq1/check': () => { throw new Error('offline'); } };
+    fake.routes = { ...fake.routes, '/practice/ca-check': () => { throw new Error('offline'); } };
     page();
-    const practice = (await screen.findByRole('heading', { name: 'Practice on this news' })).closest('section')!;
+    const practice = (await screen.findByRole('heading', { name: 'Practice this article' })).closest('section')!;
     fireEvent.click(within(practice).getByRole('button', { name: /Cabinet/ }));
     expect(await within(practice).findByRole('alert')).toBeTruthy();
     expect((within(practice).getByRole('button', { name: /Cabinet/ }) as HTMLButtonElement).disabled).toBe(false);

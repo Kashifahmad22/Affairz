@@ -63,6 +63,14 @@ Known issue, to be fixed in C1: the admin "Create PYQ" form stretches to about 4
 - `components/home/NextAction.tsx` shows one suggested step under the hero. The choice is made by `lib/nextAction.ts`, a pure function with fixed rules, first match wins: (1) a subject with at least 5 scored answers and strictly under 60% right (worked out from the counts, never from the rounded percentage; "Unclassified" is skipped); (2) the newest daily edition; (3) a first mixed set for a signed-in student who has answered nothing; (4) the pattern page. The reason text uses only numbers from the student's own progress. A failed or slow request falls through to the next rule; the block is never blank.
 - The hero keeps its dark `hero` tokens and the A/B/C/D bubbles.
 
+## Article page (B2)
+
+- `pages/NewsDetail.tsx` only composes `components/article/*`: `ArticleHeader`, `WhyItMatters`, `SectionNav`, `KeyFacts`, `ConnectedPyqs`, `ArticlePractice`, `SourceLinks` (full text and original link). Order: brief, key facts, connected PYQs, practice, full text (only when the API sends it), source.
+- **Why it matters** is built from the saved tags only (subjects, topics, kind of news, likely question styles, exams, number of connected past questions). A row with nothing to show is left out and the whole panel disappears for a bare article. No prose is written from nowhere (`lib/articleView.ts`, `whyRows`).
+- **Connected PYQs** is one list: editor-mapped questions first (tagged "Mapped by an editor", with the editor's note), then tag matches, each question once (`mergeConnected`). It uses `PyqCard variant="related"`. No section and no empty heading when there are none.
+- **Jump links** (`SectionNav`) list only the sections that exist, never change the page address, move keyboard focus to the section heading (`tabIndex={-1}`) and respect reduced motion. The bar is sticky under the top bar (`top-14 md:top-16`); sections use `scroll-mt-28` so a jumped-to heading is never hidden behind it.
+- **Practice** is AI-drafted and says so. A signed-in answer goes to `/practice/ca-attempts` (counts toward progress and the streak); a visitor's answer goes to `/practice/ca-check` and is never saved. Options lock while a request is in flight and after an answer. A lost response is not simply resent: `lib/articlePractice.ts` first reads the student's recent attempts and, if the answer is already saved, only checks it (`answerOnce`, `retryAnswer`). Known limit: the API has no idempotency key, so this is a client-side guard, not a guarantee against two devices or a lost *and* delayed request.
+
 ## Shape
 Radius: controls 8px (`rounded-control`), cards 14px (`rounded-card`, unchanged), chips and switches fully round. Cards are border-first with no shadow; shadow only on floating layers. Existing pages still use 12px fields and pill buttons until A6.
 

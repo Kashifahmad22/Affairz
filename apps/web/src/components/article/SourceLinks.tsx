@@ -3,7 +3,7 @@ import type { Detail } from './types';
 
 /** Full text (only when the source allows it), the link to the original, and the source line. */
 export function FullText({ text }: { text: string }) {
-  return <section><h2 className="text-2xl">Full text</h2><div className="mt-4 whitespace-pre-wrap leading-8 text-ink">{text}</div></section>;
+  return <section><h2 className="text-2xl">Full text</h2><div className="mt-4 max-w-[68ch] whitespace-pre-wrap leading-8 text-ink">{text}</div></section>;
 }
 
 export function SourceLinks({ item }: { item: Detail }) {
