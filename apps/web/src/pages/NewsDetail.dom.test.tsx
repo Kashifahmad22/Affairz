@@ -121,6 +121,25 @@ describe('NewsDetail', () => {
     await waitFor(() => expect(fake.calls.some((call) => call.path === '/bookmarks' && call.init?.method === 'POST' && call.init.body === JSON.stringify({ type: 'news', id: 'art1' }))).toBe(true));
   });
 
+  // B4.0 characterisation: what the save control does today. B4.4 changes the control to a toggle; these pin the current behaviour first.
+  it('shows Saved when the article is already saved, and offers no way to unsave on this page', async () => {
+    fake.routes = { ...fake.routes, '/bookmarks': { news: [{ currentAffairId: 'art1', currentAffair: { id: 'art1', headlineEn: 'x' } }], pyqs: [] } };
+    page();
+    const button = await screen.findByRole('button', { name: 'Saved' });
+    expect(screen.queryByRole('button', { name: 'Save article' })).toBeNull();
+    fireEvent.click(button);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fake.calls.some((call) => call.init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('turns the control into Saved once the save succeeds', async () => {
+    let saved = false;
+    fake.routes = { ...fake.routes, '/bookmarks': (request: { init?: RequestInit }) => { if (request.init?.method === 'POST') { saved = true; return { ok: true }; } return { news: saved ? [{ currentAffairId: 'art1' }] : [], pyqs: [] }; } };
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save article' }));
+    expect(await screen.findByRole('button', { name: 'Saved' })).toBeTruthy();
+  });
+
   const reply = (extra = {}) => ({ isCorrect: false, outcome: 'wrong', points: -0.33, repeat: false, correctOptionId: 'A', explanationEn: 'The Cabinet approves such projects.', ...extra });
   const attemptRow = (id: string) => ({ id, at: '2026-12-20T10:00:00.000Z', mode: 'PRACTICE', outcome: 'wrong', points: -0.33, question: { id: 'ca:pq1', kind: 'CA', text: 't', year: 2026 } });
   const saves = () => fake.calls.filter((call) => call.path === '/practice/ca-attempts');
