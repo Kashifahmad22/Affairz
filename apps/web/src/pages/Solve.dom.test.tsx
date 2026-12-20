@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axe from 'axe-core';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { fake } from '../test/fakeApi';
 import { renderPage } from '../test/renderPage';
 
@@ -9,11 +9,11 @@ vi.mock('../lib/sound', async (importActual) => ({ ...(await importActual<typeof
 const { Solve } = await import('./Solve');
 
 const paper = { year: 2022, paperName: 'GS Paper I', answerKeyKind: 'PROVISIONAL', examination: { name: 'UPPCS Prelims' } };
-const make = (id: string) => ({ id, questionEn: `Question ${id}?`, options: ['A', 'B', 'C', 'D'].map((label) => ({ id: `${id}${label}`, label, textEn: `${id} option ${label}` })), paper });
+const make = (id: string, subject: string | null = id === 's1' ? 'Polity' : 'Economy') => ({ id, format: 'SINGLE_CORRECT', subject: subject ? { nameEn: subject } : null, questionEn: `Question ${id}?`, options: ['A', 'B', 'C', 'D'].map((label) => ({ id: `${id}${label}`, label, textEn: `${id} option ${label}` })), paper });
 const scheme = { marksPerQuestion: 2, negativeMarks: 0.66 };
 const reply = (outcome: string, points: number, correctOptionId: string) => ({ isCorrect: outcome === 'correct', outcome, points, repeat: false, correctOptionId, explanationEn: 'Why.' });
 
-describe('Solve (current behaviour, pinned before the result view is added)', () => {
+describe('Solve', () => {
   beforeEach(() => {
     fake.reset(); localStorage.clear();
     let served = 0;
@@ -41,6 +41,7 @@ describe('Solve (current behaviour, pinned before the result view is added)', ()
     renderPage(<Solve />, '/pyqs/solve');
     fireEvent.click(await screen.findByRole('button', { name: /s1 option A/ }));
     expect(await screen.findByText('Correct.')).toBeTruthy();
+    expect(screen.getByText('Question 1 of 2')).toBeTruthy();
     expect(screen.getByLabelText('This session').textContent).toMatch(/1 answered1 right0 wrong0 skipped\+2 marks/);
     fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
     fireEvent.click(await screen.findByRole('button', { name: /s2 option C/ }));
@@ -69,5 +70,73 @@ describe('Solve (current behaviour, pinned before the result view is added)', ()
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
     expect(result.violations.map((v) => v.id)).toEqual([]);
     await waitFor(() => undefined);
+  });
+
+  const finishBoth = async () => {
+    renderPage(<Solve />, '/pyqs/solve');
+    fireEvent.click(await screen.findByRole('button', { name: /s1 option A/ })); await screen.findByText('Correct.');
+    fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
+    fireEvent.click(await screen.findByRole('button', { name: /s2 option C/ })); await screen.findByText(/Not quite/);
+    fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
+    await screen.findByRole('heading', { name: 'You have finished this set.' });
+  };
+
+  it('shows the marking-scheme result: marks, accuracy, marks lost and the breakdown', async () => {
+    await finishBoth();
+    expect(document.activeElement?.textContent).toBe('You have finished this set.');
+    expect(screen.getByText('50% of the questions you answered were right.')).toBeTruthy();
+    const breakdown = screen.getByRole('heading', { name: 'Where the answers went' }).closest('section')!;
+    expect(breakdown.textContent).toMatch(/0\.66 marks were lost to 1 wrong answer/);
+    expect(within(breakdown).getAllByRole('row').slice(1, 3).map((row) => row.textContent)).toEqual(['Economy0100%', 'Polity100100%']);
+  });
+
+  it('shows marks lost to two decimals', async () => {
+    fake.routes = { ...fake.routes, '/practice/check': (r: { init?: RequestInit }) => (JSON.parse(String(r.init?.body)).selectedOptionId === 's1A' ? reply('correct', 2, 's1A') : reply('wrong', -0.4444444444, 's2B')) };
+    await finishBoth();
+    expect(screen.getByRole('heading', { name: 'Where the answers went' }).closest('section')!.textContent).toMatch(/0\.44 marks were lost to 1 wrong answer/);
+  });
+
+  it('reviews the wrong question again without showing the answer first, and saves nothing', async () => {
+    fake.routes = { ...fake.routes, '/practice/attempts': () => { throw new Error('must not be called'); } };
+    await finishBoth();
+    fireEvent.click(screen.getByRole('button', { name: 'Review mistakes (1)' }));
+    expect(await screen.findByText('Review 1 of 1')).toBeTruthy();
+    expect(screen.getByText('Question s2?')).toBeTruthy();
+    expect(document.body.innerHTML).not.toMatch(/Why\.|correct answer is/);
+    fireEvent.click(screen.getByRole('button', { name: /s2 option B/ }));
+    expect(await screen.findByText(/Correct\.|Not quite/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to your results' }));
+    expect(await screen.findByRole('heading', { name: 'You have finished this set.' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review mistakes (1)' }));
+    expect(fake.calls.some((c) => c.path === '/practice/attempts')).toBe(false);
+  });
+
+  it('shows a progress counter and bar, and ends early with a result', async () => {
+    renderPage(<Solve />, '/pyqs/solve');
+    expect(await screen.findByText('Question 1 of 2')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Progress through this set' })).toBeTruthy();
+    expect(screen.getByText(/Solve mode: marked like the exam/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'End this set' }));
+    expect(await screen.findByRole('heading', { name: 'You ended the set early.' })).toBeTruthy();
+    expect(screen.getByText(/no score yet/)).toBeTruthy();
+  });
+
+  it('keeps the no-scheme wording on the result when the paper has no marking scheme', async () => {
+    fake.routes = { ...fake.routes, '/practice/next': (r: { query: URLSearchParams }) => ((r.query.get('exclude') ?? '') ? { question: null, scheme: null, remaining: 0 } : { question: make('s1'), scheme: null, remaining: 1 }) };
+    renderPage(<Solve />, '/pyqs/solve');
+    fireEvent.click(await screen.findByRole('button', { name: /s1 option A/ })); await screen.findByText('Correct.');
+    fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
+    expect(await screen.findByText(/No marking scheme is set for these papers, so a right answer scored 1/)).toBeTruthy();
+  });
+
+  it('answers and moves on from the keyboard', async () => {
+    renderPage(<Solve />, '/pyqs/solve');
+    await screen.findByText('Question 1 of 2');
+    expect(screen.getByText(/Keyboard: press 1–4 or A–D/)).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'a' });
+    expect(await screen.findByText('Correct.')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(await screen.findByText('Question 2 of 2')).toBeTruthy();
   });
 });

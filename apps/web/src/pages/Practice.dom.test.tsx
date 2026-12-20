@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axe from 'axe-core';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { fake } from '../test/fakeApi';
 import { renderPage } from '../test/renderPage';
 
@@ -8,21 +8,21 @@ vi.mock('../lib/api', async (importActual) => { const actual = await importActua
 vi.mock('../lib/sound', async (importActual) => ({ ...(await importActual<typeof import('../lib/sound')>()), playCorrect: vi.fn(), primeSound: vi.fn() }));
 const { Practice } = await import('./Practice');
 
-const opts = (prefix: string) => ['A', 'B', 'C', 'D'].map((label) => ({ id: `${prefix}${label}`, label, textEn: `${prefix} option ${label}` }));
+const opts = (prefix: string, idIsLabel = false) => ['A', 'B', 'C', 'D'].map((label) => ({ id: idIsLabel ? label : `${prefix}${label}`, label, textEn: `${prefix} option ${label}` }));
 const questions = [
   { kind: 'PYQ', id: 'q1', format: 'SINGLE_CORRECT', questionEn: 'First past question?', options: opts('q1'), subject: 'Indian Polity', paper: { year: 2021, paperName: 'GS Paper I' } },
-  { kind: 'CA', id: 'q2', format: 'MULTIPLE_STATEMENTS', questionEn: 'Second magazine question?', options: opts('q2'), subject: 'Indian Economy', article: { id: 'art9', headlineEn: 'An article headline', publishedAt: '2026-12-01' } },
+  { kind: 'CA', id: 'q2', format: 'MULTIPLE_STATEMENTS', questionEn: 'Second magazine question?', options: opts('q2', true), subject: 'Indian Economy', article: { id: 'art9', headlineEn: 'An article headline', publishedAt: '2026-12-01' } },
   { kind: 'PYQ', id: 'q3', format: 'SINGLE_CORRECT', questionEn: 'Third past question?', options: opts('q3'), subject: 'Indian Polity', paper: { year: 2019, paperName: 'GS Paper I' } },
 ];
 const reply = (outcome: string, correctOptionId: string, points = outcome === 'correct' ? 1 : 0) => ({ isCorrect: outcome === 'correct', outcome, points, repeat: false, correctOptionId, explanationEn: 'Because.' });
 
-describe('Practice (current behaviour, pinned before the page is split and extended)', () => {
+describe('Practice', () => {
   beforeEach(() => {
     fake.reset(); localStorage.clear();
     fake.routes = {
       '/practice/session': (r: { query: URLSearchParams }) => ({ available: { pyq: 40, ca: 92 }, questions: r.query.get('count') === '0' ? [] : questions }),
       '/practice/years': [2021, 2019], '/catalog/subjects': [], '/news/months': [],
-      '/practice/check': (r: { init?: RequestInit }) => { const body = JSON.parse(String(r.init?.body)); if (body.selectedOptionId === null) return reply('skipped', body.pyqQuestionId === 'q3' ? 'q3B' : 'q1A', 0); return body.selectedOptionId === 'q1A' ? reply('correct', 'q1A') : reply('wrong', 'q3B'); },
+      '/practice/check': (r: { init?: RequestInit }) => { const body = JSON.parse(String(r.init?.body)); if (body.selectedOptionId === null) return reply('skipped', body.pyqQuestionId === 'q3' ? 'q3B' : 'q1A', 0); return body.selectedOptionId === 'q1A' || body.selectedOptionId === 'q3B' ? reply('correct', body.selectedOptionId) : reply('wrong', 'q3B'); },
       '/practice/ca-check': { ...reply('wrong', 'B'), correctOptionId: 'B' },
     };
   });
@@ -32,7 +32,7 @@ describe('Practice (current behaviour, pinned before the page is split and exten
   it('shows the set-up screen with source, filters and counts, and the available total', async () => {
     renderPage(<Practice />, '/practice');
     expect(screen.getByRole('heading', { level: 1, name: 'Set up your practice' })).toBeTruthy();
-    expect(screen.getByText(/Each right answer is 1 point/)).toBeTruthy();
+    expect(screen.getByText(/each right answer is 1 point and a wrong answer loses nothing/)).toBeTruthy();
     expect(await screen.findByText(/132 questions match/)).toBeTruthy();
     expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')!.textContent)).toEqual(['Past questionsReal UPPSC Prelims questions from earlier years', 'Current affairsQuestions written from the monthly magazines', 'MixedBoth, shuffled together']);
     expect(screen.getByRole('link', { name: 'Solve past papers' }).getAttribute('href')).toBe('/pyqs/solve');
@@ -107,5 +107,98 @@ describe('Practice (current behaviour, pinned before the page is split and exten
   it('pins the player markup', async () => {
     await start();
     expect(screen.getByText('Question 1 of 3').closest('section')!.outerHTML).toMatchSnapshot('player');
+  });
+
+  const playAll = async () => {
+    await start();
+    fireEvent.click(screen.getByRole('button', { name: /q1 option A/ })); await screen.findByText('Correct.');
+    fireEvent.click(screen.getByRole('button', { name: 'Next question' })); await screen.findByText('Question 2 of 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip this question' })); await screen.findByText('Question 3 of 3');
+    fireEvent.click(screen.getByRole('button', { name: /q3 option C/ })); await screen.findByText(/Not quite/);
+    fireEvent.click(screen.getByRole('button', { name: 'See results' }));
+    await screen.findByText('Set complete');
+  };
+
+  it('breaks the set down by subject and question style, weakest first', async () => {
+    await playAll();
+    const breakdown = screen.getByRole('heading', { name: 'Where the answers went' }).closest('section')!;
+    const subjects = within(within(breakdown).getByRole('table', { name: /Accuracy by subject/ }));
+    expect(subjects.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['Indian Polity11050%', 'Indian Economy001–']);
+  });
+
+  it('moves focus to the result heading when the set ends', async () => {
+    await playAll();
+    expect(document.activeElement?.textContent).toBe('Set complete');
+  });
+
+  it('reviews exactly the wrong and skipped questions, without showing an answer first, and saves nothing', async () => {
+    fake.routes = { ...fake.routes, '/practice/attempts': () => { throw new Error('must not be called'); }, '/practice/ca-attempts': () => { throw new Error('must not be called'); } };
+    await playAll();
+    const button = screen.getByRole('button', { name: 'Review mistakes (2)' });
+    fireEvent.click(button);
+    expect(await screen.findByText('Review 1 of 2')).toBeTruthy();
+    expect(screen.getByText('Second magazine question?')).toBeTruthy();
+    expect(screen.queryByText('First past question?')).toBeNull();
+    expect(document.body.innerHTML).not.toMatch(/Because\.|Answer: B|correct answer is/);
+    fireEvent.click(screen.getByRole('button', { name: /q2 option B/ }));
+    expect(await screen.findByText(/The correct answer is B\./)).toBeTruthy();
+    expect(screen.queryByText(/^-?\d+ points?$/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next question' }));
+    await screen.findByText('Review 2 of 2');
+    fireEvent.click(screen.getByRole('button', { name: /q3 option B/ }));
+    await screen.findByText('Correct.');
+    fireEvent.click(screen.getByRole('button', { name: 'Finish review' }));
+    expect(await screen.findByRole('heading', { name: 'Review finished' })).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe('Review finished');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your results' }));
+    expect(await screen.findByText('Set complete')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review mistakes (2)' }));
+    expect(fake.calls.filter((c) => c.path === '/practice/attempts' || c.path === '/practice/ca-attempts')).toHaveLength(0);
+  });
+
+  it('adds a flagged question to the review even when it was answered right', async () => {
+    await start();
+    fireEvent.click(screen.getByRole('button', { name: 'Flag for review' }));
+    expect(screen.getByRole('button', { name: 'Flagged for review' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /q1 option A/ })); await screen.findByText('Correct.');
+    fireEvent.click(screen.getByRole('button', { name: 'End this set' }));
+    expect(await screen.findByRole('button', { name: 'Review mistakes (1)' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Worth another look' })).toBeNull();
+  });
+
+  it('shows an empty-state message, not a score, when a set is ended with nothing answered', async () => {
+    await start();
+    fireEvent.click(screen.getByRole('button', { name: 'End this set' }));
+    expect(await screen.findByText(/before answering anything, so there is no score yet/)).toBeTruthy();
+    expect(screen.queryByText(/\d+ \/ \d+/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Review mistakes/ })).toBeNull();
+  });
+
+  it('says there is no accuracy when every question was skipped', async () => {
+    await start();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip this question' })); await screen.findByText('Question 2 of 3');
+    fireEvent.click(screen.getByRole('button', { name: 'End this set' }));
+    expect(await screen.findByText(/skipped every question, so there is no accuracy/)).toBeTruthy();
+  });
+
+  it('answers and moves on from the keyboard, and lists the keys on screen', async () => {
+    await start();
+    expect(screen.getByText(/Keyboard: press 1–4 or A–D/)).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: '1' });
+    expect(await screen.findByText('Correct.')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Next question'));
+    fireEvent.keyDown(document.body, { key: 'n' });
+    expect(await screen.findByText('Question 2 of 3')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: 'b' });
+    expect(await screen.findByText(/Not quite|Correct\./)).toBeTruthy();
+    expect(fake.calls.filter((c) => c.path === '/practice/ca-check')).toHaveLength(1);
+  });
+
+  it('ignores the shortcut keys while typing in a field', async () => {
+    await start();
+    const input = document.createElement('input'); document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: '1' });
+    expect(screen.queryByText('Correct.')).toBeNull();
+    input.remove();
   });
 });
