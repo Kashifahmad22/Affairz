@@ -23,8 +23,8 @@ export function DailyEdition() {
     {back}
     <header>
       <h1>{data.paperName}</h1>
-      <p className="mt-2 text-lg text-slate-600">{longDate(data.date)}{data.editionLabel ? ` · ${data.editionLabel}` : ''}</p>
-      <p className="mt-3 text-sm text-slate-600">Notes in our own words from this day's paper, with practice questions. {data.counts.articles} article{data.counts.articles === 1 ? '' : 's'} · {data.counts.practiceQuestions} practice question{data.counts.practiceQuestions === 1 ? '' : 's'}.</p>
+      <p className="mt-2 text-lg text-muted">{longDate(data.date)}{data.editionLabel ? ` · ${data.editionLabel}` : ''}</p>
+      <p className="mt-3 text-sm text-muted">Notes in our own words from this day's paper, with practice questions. {data.counts.articles} article{data.counts.articles === 1 ? '' : 's'} · {data.counts.practiceQuestions} practice question{data.counts.practiceQuestions === 1 ? '' : 's'}.</p>
       <nav aria-label="On this page" className="rail mt-4">
         {[['snapshot', 'Must know'], ['static', 'Static links'], ['traps', 'Exam traps'], ['mains', 'Mains practice'], ['recall', 'Quick recall']].map(([id, label]) => <a key={id} href={`#${id}`} className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full border border-edge bg-surface px-4 text-sm font-semibold hover:border-pen">{label}</a>)}
       </nav>
@@ -36,7 +36,7 @@ export function DailyEdition() {
     </section>
     {data.staticLinks.length > 0 && <section id="static" aria-labelledby="h-static" className="space-y-3">
       <h2 id="h-static">Static concepts and PYQ angle</h2>
-      <p className="text-sm text-slate-600">Background topics today's news connects to, and how UPPCS tends to ask them. For the actual past questions, open an article and see "Past questions like this".</p>
+      <p className="text-sm text-muted">Background topics today's news connects to, and how UPPCS tends to ask them. For the actual past questions, open an article and see "Past questions like this".</p>
       {data.staticLinks.map((link) => <div key={link.topic} className="card p-5"><h3>{link.topic}</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{link.staticConcepts.map((concept) => <li key={concept}>{concept}</li>)}</ul><p className="mt-3 text-sm"><strong>How it can be asked.</strong> {link.pyqAngle}</p>{link.articleId && <Link to={`/news/${link.articleId}`} className="mt-1 inline-flex min-h-[44px] items-center text-sm font-semibold text-pen">Open the related note</Link>}</div>)}
     </section>}
     {data.examTraps.length > 0 && <section id="traps" aria-labelledby="h-traps" className="space-y-3">
@@ -45,7 +45,7 @@ export function DailyEdition() {
     </section>}
     {data.mains.length > 0 && <section id="mains" aria-labelledby="h-mains" className="space-y-3">
       <h2 id="h-mains">Mains answer practice</h2>
-      <p className="text-sm text-slate-600">Write your own answer first, then open the model structure.</p>
+      <p className="text-sm text-muted">Write your own answer first, then open the model structure.</p>
       {data.mains.map((question) => <MainsQuestion key={question.index} editionId={data.id} question={question} />)}
     </section>}
     {(data.fillBlanks.length > 0 || data.matchPairs.left.length > 0) && <section id="recall" aria-labelledby="h-recall" className="space-y-4">
@@ -53,7 +53,7 @@ export function DailyEdition() {
       {data.fillBlanks.map((blank, index) => <FillBlank key={blank.index} editionId={data.id} number={index + 1} blank={blank} />)}
       {data.matchPairs.left.length > 0 && <MatchPairs editionId={data.id} pairs={data.matchPairs} />}
     </section>}
-    <p className="text-sm text-slate-500">Prepared by us from the {data.paperName} edition of {longDate(data.date)}; the newspaper's text is not reproduced. Questions are practice drafts, not past papers.</p>
+    <p className="text-sm text-faint">Prepared by us from the {data.paperName} edition of {longDate(data.date)}; the newspaper's text is not reproduced. Questions are practice drafts, not past papers.</p>
   </div>;
 }
 
@@ -79,7 +79,7 @@ function MainsQuestion({ editionId, question }: { editionId: string; question: E
 function FillBlank({ editionId, number, blank }: { editionId: string; number: number; blank: EditionView['fillBlanks'][number] }) {
   const show = useMutation({ mutationFn: () => reveal<{ answer: string }>(editionId, { part: 'blank', index: blank.index }) });
   return <div className="card space-y-3 p-5">
-    <p className="text-xs font-medium text-slate-500">Fill in the blank {number}</p>
+    <p className="text-xs font-medium text-faint">Fill in the blank {number}</p>
     <p className="font-medium">{blank.statement}</p>
     {show.data ? <p role="status" className="rounded-lg bg-ok-soft p-3 text-sm"><strong>Answer:</strong> {show.data.answer}</p> : <button type="button" className="btn-ghost" disabled={show.isPending} onClick={() => show.mutate()}>{show.isPending ? 'Checking…' : 'Show answer'}</button>}
     {show.isError && <p role="alert" className="text-sm text-bad">Could not load the answer. Please try again.</p>}
@@ -90,7 +90,7 @@ function MatchPairs({ editionId, pairs }: { editionId: string; pairs: EditionVie
   const show = useMutation({ mutationFn: () => reveal<{ pairs: { left: string; right: string }[] }>(editionId, { part: 'pairs' }) });
   const letters = 'ABCDEFGH';
   return <div className="card space-y-3 p-5">
-    <p className="text-xs font-medium text-slate-500">Match the pairs</p>
+    <p className="text-xs font-medium text-faint">Match the pairs</p>
     <div className="grid gap-4 sm:grid-cols-2">
       <ol className="space-y-2">{pairs.left.map((item, index) => <li key={item} className="flex gap-2"><span className="num font-bold text-pen">{index + 1}.</span><span>{item}</span></li>)}</ol>
       <ol className="space-y-2">{pairs.right.map((item, index) => <li key={item} className="flex gap-2"><span className="num font-bold text-pen">{letters[index]}.</span><span>{item}</span></li>)}</ol>

@@ -27,14 +27,14 @@ export function Solve() {
   const record = (reply: Reply) => setSession((s) => ({ answered: s.answered + 1, correct: s.correct + (reply.outcome === 'correct' ? 1 : 0), wrong: s.wrong + (reply.outcome === 'wrong' ? 1 : 0), skipped: s.skipped, marks: s.marks + reply.points }));
   const advance = () => { if (question) setSeen((ids) => [...ids, question.id]); };
   if (next.isLoading) return <SkeletonList rows={2} label="Loading question" />;
-  if (next.isError) return <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">Could not load the next question. Reload the page to try again.</p>;
+  if (next.isError) return <p role="alert" className="rounded-xl bg-bad-soft p-4 text-bad">Could not load the next question. Reload the page to try again.</p>;
   return <section className="mx-auto max-w-3xl space-y-5">
-    <div className="flex items-start justify-between gap-3"><BackButton to={back} where="PYQs" />{data && <p className="text-sm text-slate-600">{data.remaining} left in this set</p>}</div>
+    <div className="flex items-start justify-between gap-3"><BackButton to={back} where="PYQs" />{data && <p className="text-sm text-muted">{data.remaining} left in this set</p>}</div>
     <div className="card flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-3 text-sm" aria-label="This session">
       <span><strong>{session.answered}</strong> answered</span><span><strong className="text-ok">{session.correct}</strong> right</span><span><strong className="text-bad">{session.wrong}</strong> wrong</span><span><strong>{session.skipped}</strong> skipped</span><span className="ml-auto font-semibold">{formatMarks(session.marks)} marks</span>
     </div>
-    {!question ? <div className="card space-y-3 p-8 text-center"><h2>{session.answered + session.skipped > 0 ? 'You have finished this set.' : 'No unsolved questions here.'}</h2><p className="mx-auto text-slate-600">{session.answered + session.skipped > 0 ? `You scored ${formatMarks(session.marks)} marks.` : 'Every question matching these filters is already solved, or none is published yet.'}</p><Link to="/pyqs" className="btn-primary">Choose another set</Link></div> : <>
-      <p className="text-sm text-slate-600">{question.paper.examination.name} · {question.paper.year} · {question.paper.paperName}{data?.scheme ? ` · ${formatMarks(data.scheme.marksPerQuestion)} right, ${formatMarks(-data.scheme.negativeMarks)} wrong, 0 skipped` : ' · No marking scheme set, scored 1 for right and 0 otherwise'}</p>
+    {!question ? <div className="card space-y-3 p-8 text-center"><h2>{session.answered + session.skipped > 0 ? 'You have finished this set.' : 'No unsolved questions here.'}</h2><p className="mx-auto text-muted">{session.answered + session.skipped > 0 ? `You scored ${formatMarks(session.marks)} marks.` : 'Every question matching these filters is already solved, or none is published yet.'}</p><Link to="/pyqs" className="btn-primary">Choose another set</Link></div> : <>
+      <p className="text-sm text-muted">{question.paper.examination.name} · {question.paper.year} · {question.paper.paperName}{data?.scheme ? ` · ${formatMarks(data.scheme.marksPerQuestion)} right, ${formatMarks(-data.scheme.negativeMarks)} wrong, 0 skipped` : ' · No marking scheme set, scored 1 for right and 0 otherwise'}</p>
       <PyqAnswer key={question.id} question={question} mode="PYQ" onAnswered={record} onSkip={() => { setSession((s) => ({ ...s, skipped: s.skipped + 1 })); advance(); }}>
         <button type="button" onClick={advance} className="btn-primary w-full sm:w-auto">Next question</button>
       </PyqAnswer>

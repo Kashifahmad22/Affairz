@@ -66,16 +66,16 @@ function PracticeSetup({ setup, setParams, onStart, starting, error }: { setup: 
   const count = Math.min(setup.count, matching ?? setup.count);
   const filtered = Boolean(setup.subjectId || setup.format || (past && (setup.year || setup.currentAffairs)) || (news && setup.month));
   return <section className="mx-auto max-w-3xl space-y-6">
-    <div><h1>Set up your practice</h1><p className="mt-2 text-slate-600">Each right answer is 1 point. Answers appear as soon as you choose.</p></div>
-    {progress.data && <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 p-4"><span className="flex items-center gap-2 font-semibold"><Flame lit={progress.data.streak.studiedToday || progress.data.streak.current > 0} size={22} />{progress.data.streak.current}-day streak</span><span className="text-sm text-slate-600">{progress.data.practice.attempted} practised · {progress.data.practice.points} points · {progress.data.practice.accuracy}% right</span><Link to="/profile" className="ml-auto text-sm font-medium text-pen underline">Full progress</Link></div>}
+    <div><h1>Set up your practice</h1><p className="mt-2 text-muted">Each right answer is 1 point. Answers appear as soon as you choose.</p></div>
+    {progress.data && <div className="card flex flex-wrap items-center gap-x-6 gap-y-2 p-4"><span className="flex items-center gap-2 font-semibold"><Flame lit={progress.data.streak.studiedToday || progress.data.streak.current > 0} size={22} />{progress.data.streak.current}-day streak</span><span className="text-sm text-muted">{progress.data.practice.attempted} practised · {progress.data.practice.points} points · {progress.data.practice.accuracy}% right</span><Link to="/profile" className="ml-auto text-sm font-medium text-pen underline">Full progress</Link></div>}
 
     <fieldset className="space-y-2"><legend className="text-lg font-semibold">What do you want to practise?</legend>
       <div className="grid gap-2 sm:grid-cols-3">{SOURCES.map((source) => <label key={source.value} className={`flex min-h-[44px] cursor-pointer flex-col rounded-2xl border p-4 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-pen ${setup.source === source.value ? 'border-pen bg-surface ring-2 ring-pen' : 'border-line bg-surface/60'}`}>
         <input type="radio" name="source" className="sr-only" checked={setup.source === source.value} onChange={() => set('source', source.value)} />
-        <span className="font-semibold">{source.name}</span><span className="mt-1 text-sm text-slate-600">{source.hint}</span></label>)}</div>
+        <span className="font-semibold">{source.name}</span><span className="mt-1 text-sm text-muted">{source.hint}</span></label>)}</div>
     </fieldset>
 
-    <fieldset className="space-y-3"><legend className="text-lg font-semibold">Narrow it down <span className="text-sm font-normal text-slate-600">(optional)</span></legend>
+    <fieldset className="space-y-3"><legend className="text-lg font-semibold">Narrow it down <span className="text-sm font-normal text-muted">(optional)</span></legend>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <select aria-label="Subject" value={setup.subjectId} onChange={(e) => set('subjectId', e.target.value)} className="field"><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>
         <select aria-label="Question style" value={setup.format} onChange={(e) => set('format', e.target.value)} className="field"><option value="">Any question style</option>{FORMATS.map((format) => <option key={format} value={format}>{labelFor(formatLabels, format)}</option>)}</select>
@@ -92,10 +92,10 @@ function PracticeSetup({ setup, setParams, onStart, starting, error }: { setup: 
 
     <div className="space-y-2">
       <button type="button" onClick={onStart} disabled={starting || matching === 0} className="btn-primary w-full disabled:opacity-50 sm:w-auto">{starting ? 'Getting your questions…' : matching === 0 ? 'No questions match' : `Start ${count || setup.count} questions`}</button>
-      <p className="text-sm text-slate-600" aria-live="polite">{matching === undefined ? ' ' : matching === 0 ? 'Nothing matches these choices. Try fewer filters.' : `${matching} question${matching === 1 ? '' : 's'} match${matching === 1 ? 'es' : ''}${setup.source === 'MIXED' && available.data ? ` (${available.data.pyq} past, ${available.data.ca} current affairs)` : ''}.`}</p>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
+      <p className="text-sm text-muted" aria-live="polite">{matching === undefined ? ' ' : matching === 0 ? 'Nothing matches these choices. Try fewer filters.' : `${matching} question${matching === 1 ? '' : 's'} match${matching === 1 ? 'es' : ''}${setup.source === 'MIXED' && available.data ? ` (${available.data.pyq} past, ${available.data.ca} current affairs)` : ''}.`}</p>
+      {error && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-bad">{error}</p>}
     </div>
-    <p className="text-sm text-slate-600">Want exam-style marking with negative marks? Use <Link to="/pyqs/solve" className="font-medium text-pen underline">Solve past papers</Link>.</p>
+    <p className="text-sm text-muted">Want exam-style marking with negative marks? Use <Link to="/pyqs/solve" className="font-medium text-pen underline">Solve past papers</Link>.</p>
   </section>;
 }
 
@@ -108,13 +108,13 @@ function Player({ questions, index, results, onResult, onNext, onExit }: { quest
   return <section className="mx-auto max-w-3xl space-y-5">
     <div className="flex items-start justify-between gap-3"><BackButton to="/practice" where="practice setup" onClick={onExit} /><SoundToggle /></div>
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-pen">Question {index + 1} of {questions.length}</span><span className="text-slate-600">{correct} right so far</span></div>
+      <div className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-pen">Question {index + 1} of {questions.length}</span><span className="text-muted">{correct} right so far</span></div>
       <div role="progressbar" aria-label="Progress through this set" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={results.length} className="h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-pen transition-[width]" style={{ width: `${(results.length / questions.length) * 100}%` }} /></div>
-      <p className="text-sm text-slate-600">{question.kind === 'PYQ' ? `Past question${question.paper?.year ? ` · ${question.paper.year}` : ''}` : 'Current affairs'}{question.subject ? ` · ${question.subject}` : ''} · {labelFor(formatLabels, question.format)}</p>
+      <p className="text-sm text-muted">{question.kind === 'PYQ' ? `Past question${question.paper?.year ? ` · ${question.paper.year}` : ''}` : 'Current affairs'}{question.subject ? ` · ${question.subject}` : ''} · {labelFor(formatLabels, question.format)}</p>
     </div>
     <PyqAnswer key={question.id} question={question} mode="PRACTICE" submit={question.kind === 'CA' ? (label) => submitCaAnswer(question.id, label) : undefined} onAnswered={record}
       onSkip={(reply) => { onResult({ question, outcome: 'skipped', points: 0, repeat: false, correctLabel: question.options.find((option) => option.id === reply.correctOptionId)?.label }); onNext(); }}>{next}</PyqAnswer>
-    <button type="button" onClick={onExit} className="min-h-[44px] text-sm text-slate-600 underline">End this set</button>
+    <button type="button" onClick={onExit} className="min-h-[44px] text-sm text-muted underline">End this set</button>
   </section>;
 }
 
@@ -126,15 +126,15 @@ function Summary({ results, setup, onAgain, onChange, busy }: { results: Session
     <BackButton to="/practice" where="practice setup" onClick={onChange} />
     <div className="card space-y-3 p-6 text-center"><p className="text-sm font-semibold text-pen">Set complete</p>
       <p className="font-display text-5xl font-bold">{totals.correct} / {totals.total}</p>
-      <p className="text-slate-600">{totals.accuracy}% of the questions you answered were right · {totals.points} point{totals.points === 1 ? '' : 's'}</p>
-      <div className="mx-auto grid max-w-sm grid-cols-3 gap-2 text-sm"><span className="rounded-xl bg-ok-soft p-2 text-ok"><strong className="block text-lg">{totals.correct}</strong>right</span><span className="rounded-xl bg-bad-soft p-2 text-bad"><strong className="block text-lg">{totals.wrong}</strong>wrong</span><span className="rounded-xl bg-slate-100 p-2 text-slate-700"><strong className="block text-lg">{totals.skipped}</strong>skipped</span></div>
-      {!signedIn && <p className="text-sm text-slate-600"><Link to="/signup?next=/practice" className="font-medium text-pen underline">Create an account</Link> to save your points and keep a daily streak.</p>}
+      <p className="text-muted">{totals.accuracy}% of the questions you answered were right · {totals.points} point{totals.points === 1 ? '' : 's'}</p>
+      <div className="mx-auto grid max-w-sm grid-cols-3 gap-2 text-sm"><span className="rounded-xl bg-ok-soft p-2 text-ok"><strong className="block text-lg">{totals.correct}</strong>right</span><span className="rounded-xl bg-bad-soft p-2 text-bad"><strong className="block text-lg">{totals.wrong}</strong>wrong</span><span className="rounded-xl bg-chip p-2 text-ink"><strong className="block text-lg">{totals.skipped}</strong>skipped</span></div>
+      {!signedIn && <p className="text-sm text-muted"><Link to="/signup?next=/practice" className="font-medium text-pen underline">Create an account</Link> to save your points and keep a daily streak.</p>}
     </div>
     <div className="flex flex-col gap-2 sm:flex-row"><button type="button" onClick={onAgain} disabled={busy} className="btn-primary">{busy ? 'Loading…' : `Practice ${setup.count} more`}</button><button type="button" onClick={onChange} className="btn-ghost">Change filters</button></div>
     {review.length > 0 && <section className="card p-5"><h2>Worth another look</h2><ul className="mt-3 divide-y divide-line">{review.map((result) => { const answer = result.question.options.find((option) => option.label === result.correctLabel); return <li key={result.question.id} className="space-y-1 py-3">
       <p className="line-clamp-3 whitespace-pre-line font-medium">{result.question.questionEn}</p>
       {answer && <p className="text-sm text-ok">Answer: {answer.label}. {answer.textEn}</p>}
-      {result.outcome === 'skipped' && <p className="text-sm text-slate-600">Skipped</p>}
+      {result.outcome === 'skipped' && <p className="text-sm text-muted">Skipped</p>}
       <p className="text-sm">{result.question.kind === 'PYQ' ? <Link to={`/pyqs/${result.question.id}`} className="text-pen underline">Open this question</Link> : result.question.article && <Link to={`/news/${result.question.article.id}`} className="text-pen underline">Read the article</Link>}</p></li>; })}</ul></section>}
   </section>;
 }
