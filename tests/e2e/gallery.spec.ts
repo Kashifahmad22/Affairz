@@ -72,6 +72,7 @@ test.describe('keyboard behaviour in a real browser', () => {
 
   test('every interactive control shows a visible focus ring when reached by keyboard', async ({ page }) => {
     await page.goto('/gallery.html');
+    await page.waitForLoadState('networkidle'); // a cold dev server can still be loading the page when the first Tab is pressed
     const bad: string[] = [];
     let stops = 0;
     for (let i = 0; i < 80; i++) {
