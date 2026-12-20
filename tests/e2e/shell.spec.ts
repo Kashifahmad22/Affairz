@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test, type Page } from '@playwright/test';
+import { PrismaClient } from '@prisma/client';
 
 /**
  * Real-browser checks of the student and admin shells at phone, tablet, laptop and desktop widths:
@@ -101,6 +102,7 @@ const SECTIONS = ['Overview', 'News CMS', 'PYQ editor', 'Subjects & topics', 'Ma
 test.describe('admin shell', () => {
   let adminToken = '';
   let studentToken = '';
+  const studentEmails: string[] = [];
   test.beforeAll(async () => {
     const email = envValue('ADMIN_EMAIL'); const password = envValue('ADMIN_PASSWORD');
     test.skip(!email || !password, 'Root .env does not define seeded admin credentials.');
@@ -109,9 +111,18 @@ test.describe('admin shell', () => {
     expect(login.ok()).toBeTruthy();
     adminToken = (await login.json()).data.token;
     const stamp = Date.now();
-    const student = await api.post('/api/v1/auth/register', { data: { email: `shell.${stamp}@example.org`, password: `Shell-Check-${stamp}`, name: 'Shell Check' } });
+    const studentEmail = `shell.${stamp}@example.org`;
+    studentEmails.push(studentEmail);
+    const student = await api.post('/api/v1/auth/register', { data: { email: studentEmail, password: `Shell-Check-${stamp}`, name: 'Shell Check' } });
     studentToken = (await student.json()).data.token;
     await api.dispose();
+  });
+  // Each run registers one throwaway student for the access-denied check. Remove it afterwards so repeated runs leave nothing behind.
+  // Only STUDENT accounts with an address this spec generated are touched, and the delete cascades to anything they own.
+  test.afterAll(async () => {
+    if (studentEmails.length === 0) return;
+    const db = new PrismaClient({ datasourceUrl: envValue('DATABASE_URL') });
+    try { await db.user.deleteMany({ where: { email: { in: studentEmails }, role: 'STUDENT' } }); } finally { await db.$disconnect(); }
   });
   const asAdmin = async (page: Page) => { await page.addInitScript((t) => localStorage.setItem('affairz_token', t), adminToken); await page.goto('/admin'); await expect(page.getByRole('heading', { name: 'Editorial control room', level: 1 })).toBeVisible(); };
 
@@ -178,6 +189,48 @@ test.describe('admin shell', () => {
     await toggle.click();
     await page.mouse.click(width(page) - 40, 300); // the scrim (clear of the scrollbar)
     await expect(page.getByRole('tablist')).toBeHidden();
+  });
+
+  test('drawer: the whole page behind it is inert and hidden from assistive technology, and comes back exactly on close', async ({ page }) => {
+    test.skip(width(page) >= 1024, 'No drawer at laptop width and above.');
+    await asAdmin(page);
+    const behind = ['a[href="#content"]', 'header:has(a[href="/"])', 'main#content > *', 'nav[aria-label="Main"]:not(header nav)'];
+    const state = () => page.evaluate((selectors) => selectors.map((sel) => [...document.querySelectorAll(sel)].map((el) => [!!el.closest('[inert]'), !!el.closest('[aria-hidden="true"]')])), behind);
+    const toggle = page.getByRole('button', { name: 'Sections', exact: true });
+    const marks = () => page.evaluate(() => [...document.querySelectorAll('[inert], [aria-hidden="true"]')].map((el) => el.tagName + '.' + String(el.getAttribute('class')).slice(0, 30)));
+    const before = await marks(); // decorative icons and the like were already hidden
+    expect((await state()).flat().every(([i, h]) => !i && !h)).toBe(true);
+    await toggle.click();
+    const open = await state();
+    // Skip link, student header, the admin page heading and panel, and the bottom tabs: all dead while the drawer is open.
+    for (const [index, entries] of open.entries()) {
+      const live = entries.filter(([i, h]) => !i || !h);
+      // main#content's children include the drawer wrapper itself, which has to stay live; everything else must not.
+      if (index === 2) expect(live.length).toBeLessThanOrEqual(1); else expect(live, behind[index]).toEqual([]);
+    }
+    // The accessibility tree holds the drawer and nothing else: no page heading, no header or bottom links.
+    await expect(page.getByRole('heading', { name: 'Editorial control room' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toHaveCount(0);
+    await expect(page.locator('header').getByRole('link')).toHaveCount(0);
+    await expect(page.getByRole('tab')).toHaveCount(SECTIONS.length);
+    // A pointer cannot reach the header either: the click lands on the scrim, which closes the drawer instead of following the link.
+    await page.mouse.click(width(page) - 40, 30);
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole('tablist')).toBeHidden();
+    await expect(toggle).toBeFocused();
+    // Restored exactly: nothing is left inert or hidden.
+    expect(await marks()).toEqual(before);
+    await expect(page.getByRole('heading', { name: 'Editorial control room' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toHaveCount(1);
+    // Tab from inside the open drawer never reaches the header, the bottom tabs or the page.
+    await toggle.click();
+    const outside: string[] = [];
+    for (let i = 0; i < 14; i++) { await page.keyboard.press('Tab'); outside.push(await page.evaluate(() => (document.activeElement?.closest('[id$="-sections"]') ? 'drawer' : `outside:${document.activeElement?.tagName}`))); }
+    expect(outside.filter((x) => x !== 'drawer')).toEqual([]);
+    for (let i = 0; i < 14; i++) { await page.keyboard.press('Shift+Tab'); outside.push(await page.evaluate(() => (document.activeElement?.closest('[id$="-sections"]') ? 'drawer' : `outside:${document.activeElement?.tagName}`))); }
+    expect(outside.filter((x) => x !== 'drawer')).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
   });
 
   for (const theme of ['light', 'dark'] as const) {

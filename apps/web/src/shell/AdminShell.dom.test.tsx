@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import * as React from 'react';
 import { useState } from 'react';
 import { AdminShell } from './AdminShell';
 
@@ -10,6 +11,17 @@ const sections = [{ key: 'overview', label: 'Overview' }, { key: 'news', label: 
 function Harness({ onSelect = () => undefined, notice }: { onSelect?: (key: string) => void; notice?: React.ReactNode }) {
   const [active, setActive] = useState('overview');
   return <AdminShell sections={sections} active={active} onSelect={(k) => { setActive(k); onSelect(k); }} title="Editorial control room" notice={notice}><p>Panel for {active}</p></AdminShell>;
+}
+
+/** A page like the real one: skip link, top bar, <main> holding the shell, bottom tabs, and one element that was already hidden. */
+function Frame({ children }: { children: React.ReactNode }) {
+  return <div>
+    <a data-testid="skip" href="#content">Skip to content</a>
+    <header data-testid="topbar"><a href="/">Home</a></header>
+    <main id="content"><p>Other page content</p>{children}</main>
+    <nav data-testid="bottom" aria-label="Main"><a href="/news">News</a></nav>
+    <div data-testid="pre-hidden" {...{ inert: "" }} aria-hidden="true">Already hidden</div>
+  </div>;
 }
 
 describe('AdminShell', () => {
@@ -77,13 +89,44 @@ describe('AdminShell', () => {
     expect(document.activeElement).toBe(button);
     expect(document.body.style.overflow).toBe('');
   });
-  it('makes the section content inert (the heading stays readable) while the drawer is open and restores it after', async () => {
-    const { container } = render(<Harness />);
-    const content = screen.getByRole('tabpanel').parentElement!;
+  it('makes everything outside the drawer inert and hidden from assistive technology, and restores it exactly on close', async () => {
+    render(<Frame><Harness /></Frame>);
+    const outside = ['skip', 'topbar', 'bottom'].map((id) => screen.getByTestId(id));
+    const heading = screen.getByRole('heading', { level: 1 });
+    const alreadyHidden = screen.getByTestId('pre-hidden');
+    const isDead = (el: Element) => Boolean(el.closest('[inert]')) && Boolean(el.closest('[aria-hidden="true"]'));
     await userEvent.click(screen.getByRole('button', { name: 'Sections' }));
-    expect(content.hasAttribute('inert')).toBe(true);
+    for (const el of outside) expect(isDead(el), el.getAttribute('data-testid')!).toBe(true);
+    expect(isDead(heading.closest('header')!), 'the page header inside the shell').toBe(true);
+    expect(isDead(screen.getByRole('tabpanel', { hidden: true })), 'the section content').toBe(true);
+    const drawer = screen.getByRole('tablist').parentElement!;
+    expect(drawer.hasAttribute('inert')).toBe(false);
+    expect(drawer.closest('[inert]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close sections' }).closest('[inert],[aria-hidden="true"]')).toBeNull();
+    // Assistive technology sees only the drawer: the page's links and headings are gone from the accessibility tree.
+    expect(screen.queryByRole('link', { name: 'Skip to content' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     await userEvent.keyboard('{Escape}');
-    expect(content.hasAttribute('inert')).toBe(false);
+    for (const el of outside) { expect(el.hasAttribute('inert')).toBe(false); expect(el.hasAttribute('aria-hidden')).toBe(false); }
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(alreadyHidden.hasAttribute('inert')).toBe(true);
+    expect(alreadyHidden.getAttribute('aria-hidden')).toBe('true'); // it was hidden before the drawer opened, and still is
+  });
+  it('keeps the scrim live so it can dismiss the drawer, and a click on it closes the drawer and returns focus', async () => {
+    const { container } = render(<Frame><Harness /></Frame>);
+    const button = screen.getByRole('button', { name: 'Sections' });
+    await userEvent.click(button);
+    const scrim = container.querySelector<HTMLButtonElement>('button[aria-hidden="true"][tabindex="-1"]')!;
+    expect(scrim.closest('[inert]')).toBeNull();
+    await userEvent.click(scrim);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+  });
+  it('does not leave anything inert when it unmounts with the drawer open', async () => {
+    const { unmount } = render(<Frame><Harness /></Frame>);
+    await userEvent.click(screen.getByRole('button', { name: 'Sections' }));
+    unmount();
+    expect(document.querySelector('[inert]:not([data-testid="pre-hidden"])')).toBeNull();
   });
   it('closes the drawer on choosing a section or on the close button, and returns focus to the opener', async () => {
     render(<Harness />);

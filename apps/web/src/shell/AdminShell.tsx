@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from '../ui/cx';
+import { inertOutside } from './inertOutside';
 
 export type AdminSection = { key: string; label: string };
 
@@ -31,7 +32,7 @@ export function AdminShell({ sections, active, onSelect, title, area = 'Admin', 
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLButtonElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const returnFocus = useRef(false);
   const current = sections.find((s) => s.key === active) ?? sections[0];
@@ -45,19 +46,17 @@ export function AdminShell({ sections, active, onSelect, title, area = 'Admin', 
     return () => query.removeEventListener('change', onChange);
   }, []);
 
-  // The page behind the drawer is inert while it is open. Focus goes back to the opener only after the inert is lifted, or the browser refuses it.
+  // Focus goes back to the opener only after the page behind is live again (the open-drawer effect below restores it in its cleanup), or the browser refuses it.
   useEffect(() => {
-    const node = content.current;
-    if (!node) return;
-    if (open) node.setAttribute('inert', ''); else node.removeAttribute('inert');
     if (!open && returnFocus.current) { returnFocus.current = false; toggle.current?.focus(); }
-    return () => node.removeAttribute('inert');
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // Everything outside the drawer and its scrim: skip link, top bar, the rest of <main>, bottom tabs. Inert plus aria-hidden, restored on close.
+    const restore = inertOutside([list.current, scrim.current].filter((el): el is HTMLDivElement | HTMLButtonElement => el !== null));
     tabRefs.current[current?.key ?? '']?.focus();
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') { event.stopPropagation(); closeDrawer(); return; }
@@ -70,7 +69,7 @@ export function AdminShell({ sections, active, onSelect, title, area = 'Admin', 
       else if (!event.shiftKey && document.activeElement === tail) { event.preventDefault(); head.focus(); }
     };
     document.addEventListener('keydown', onKeyDown, true);
-    return () => { document.removeEventListener('keydown', onKeyDown, true); document.body.style.overflow = overflow; };
+    return () => { document.removeEventListener('keydown', onKeyDown, true); document.body.style.overflow = overflow; restore(); };
   }, [open, current?.key]);
 
   const closeDrawer = () => { returnFocus.current = true; setOpen(false); };
@@ -86,7 +85,7 @@ export function AdminShell({ sections, active, onSelect, title, area = 'Admin', 
   };
 
   return <div className="lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-    {open && <button type="button" tabIndex={-1} aria-hidden="true" onClick={closeDrawer} className="fixed inset-0 z-40 bg-overlay/60 lg:hidden" />}
+    {open && <button ref={scrim} type="button" tabIndex={-1} aria-hidden="true" onClick={closeDrawer} className="fixed inset-0 z-40 bg-overlay/60 lg:hidden" />}
     <div ref={list} id={`${idPrefix}-sections`} data-open={open} className={cx(
       'fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-y-auto border-r border-line bg-surface p-4 shadow-lift duration-200 motion-reduce:transition-none',
       'lg:sticky lg:top-24 lg:z-auto lg:max-h-[calc(100dvh-7rem)] lg:w-auto lg:max-w-none lg:translate-x-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:visible',
@@ -116,7 +115,7 @@ export function AdminShell({ sections, active, onSelect, title, area = 'Admin', 
           <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>Sections
         </button>
       </header>
-      <div ref={content} className="space-y-6">
+      <div className="space-y-6">
       {notice}
       {current && <div role="tabpanel" id={`${idPrefix}-panel-${current.key}`} aria-labelledby={`${idPrefix}-tab-${current.key}`} tabIndex={0}>{children}</div>}
       </div>
