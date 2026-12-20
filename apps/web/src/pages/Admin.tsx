@@ -39,7 +39,7 @@ export function AdminDenied({ kind, onRetry }: { kind: 'anonymous' | 'student' |
   }[kind];
   return <section aria-labelledby="admin-denied-title" className="mx-auto max-w-xl space-y-4 card p-6 text-center">
     <h1 id="admin-denied-title" className="text-3xl">{copy.title}</h1>
-    <p role="alert" className="mx-auto text-slate-600">{copy.body}</p>
+    <p role="alert" className="mx-auto text-muted">{copy.body}</p>
     <div className="flex flex-wrap justify-center gap-3">
       {kind === 'anonymous' && <Link to="/login?next=%2Fadmin" className="btn-primary">Sign in</Link>}
       {kind === 'error' && <button type="button" onClick={onRetry} className="btn-primary">Try again</button>}
@@ -82,7 +82,7 @@ function AdminDesk() {
 const emptyCatalog = { subject: '', subjectHi: '', topic: '', subjectId: '', examId: '' };
 type CatalogState = typeof emptyCatalog;
 
-function Overview({ counts }: { counts?: Counts }) { return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Articles', counts?.articles], ['Drafts', counts?.draftArticles], ['Review', counts?.reviewArticles], ['Published', counts?.publishedArticles], ['PYQs', counts?.pyqs], ['PYQ review', counts?.reviewPyqs], ['PYQs live', counts?.publishedPyqs]].map(([label, value]) => <div className="card p-4" key={String(label)}><p className="text-sm text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-pen">{value ?? '—'}</p></div>)}</div> }
+function Overview({ counts }: { counts?: Counts }) { return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Articles', counts?.articles], ['Drafts', counts?.draftArticles], ['Review', counts?.reviewArticles], ['Published', counts?.publishedArticles], ['PYQs', counts?.pyqs], ['PYQ review', counts?.reviewPyqs], ['PYQs live', counts?.publishedPyqs]].map(([label, value]) => <div className="card p-4" key={String(label)}><p className="text-sm text-faint">{label}</p><p className="mt-1 text-2xl font-bold text-pen">{value ?? '—'}</p></div>)}</div> }
 function Catalog({ value, setValue, subjects, exams, onSubject, onTopic, busy }: { value: CatalogState; setValue: React.Dispatch<React.SetStateAction<CatalogState>>; subjects: Subject[]; exams: Examination[]; onSubject: () => void; onTopic: () => void; busy: boolean }) {
   const [errors, setErrors] = React.useState<{ subject?: string; subjectId?: string; topic?: string }>({});
   const submitSubject = (event: React.FormEvent) => { event.preventDefault(); if (!value.subject.trim()) { setErrors({ subject: 'Enter the subject name in English.' }); return; } setErrors({}); onSubject(); };
@@ -93,7 +93,7 @@ function Catalog({ value, setValue, subjects, exams, onSubject, onTopic, busy }:
       <Field label="Subject name (Hindi)" hint="Optional."><input value={value.subjectHi} lang="hi" onChange={(e) => setValue({ ...value, subjectHi: e.target.value })} className={fieldClass} /></Field>
       <Field label="Examination" hint="The exam this subject is part of."><select value={value.examId} onChange={(e) => setValue({ ...value, examId: e.target.value })} className={fieldClass}><option value="">No examination</option>{exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.code}</option>)}</select></Field>
       <button type="submit" disabled={busy} className="btn-primary">Create subject</button>
-      <ul className="space-y-2">{subjects.map((subject) => <li className="rounded-xl border border-line p-3" key={subject.id}>{subject.nameEn} <span className="text-sm text-slate-600">({subject.topics.length} topics)</span></li>)}</ul>
+      <ul className="space-y-2">{subjects.map((subject) => <li className="rounded-xl border border-line p-3" key={subject.id}>{subject.nameEn} <span className="text-sm text-muted">({subject.topics.length} topics)</span></li>)}</ul>
     </form>
     <form onSubmit={submitTopic} noValidate className="space-y-3 card p-6"><h2 className="text-2xl">Topics</h2>
       <Field label="Parent subject" error={errors.subjectId}><select required value={value.subjectId} onChange={(e) => setValue({ ...value, subjectId: e.target.value })} className={fieldClass}><option value="">Choose a subject</option>{subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select></Field>

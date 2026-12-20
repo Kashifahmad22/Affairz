@@ -14,7 +14,7 @@ const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(
 const publicationLabel: Record<string, string> = { DRAFT: 'Draft', PUBLISHED: 'Published', ARCHIVED: 'Archived (hidden from students)' };
 
 function CheckList({ legend, hint, error, children }: { legend: string; hint?: string; error?: string; children: React.ReactNode }) {
-  return <fieldset className="rounded-xl border p-3"><legend className="px-1 text-sm font-semibold text-ink">{legend}</legend>{hint && <p className="mb-2 text-sm text-slate-600">{hint}</p>}<div className="flex flex-wrap gap-x-4">{children}</div>{error && <p role="alert" className="mt-1 text-sm text-bad">{error}</p>}</fieldset>;
+  return <fieldset className="rounded-xl border p-3"><legend className="px-1 text-sm font-semibold text-ink">{legend}</legend>{hint && <p className="mb-2 text-sm text-muted">{hint}</p>}<div className="flex flex-wrap gap-x-4">{children}</div>{error && <p role="alert" className="mt-1 text-sm text-bad">{error}</p>}</fieldset>;
 }
 const Check = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) => <label className="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" checked={checked} onChange={onChange} className="h-5 w-5" />{label}</label>;
 
@@ -65,8 +65,8 @@ export function AdminNewsDesk({ exams, onMessage }: { exams: Exam[]; onMessage: 
           <Field label="Original article link" hint="Optional. Starts with https://" error={errors.originalUrl}><input type="url" inputMode="url" value={form.originalUrl} onChange={update('originalUrl')} className={fieldClass} /></Field>
           <Field label="Source link" hint="Optional. Starts with https://" error={errors.sourceUrl}><input type="url" inputMode="url" value={form.sourceUrl} onChange={update('sourceUrl')} className={fieldClass} /></Field>
         </div>
-        <CheckList legend="Examinations" hint="Which exams this article is useful for.">{exams.map((exam) => <Check key={exam.id} label={exam.code} checked={form.examinationIds.includes(exam.id)} onChange={() => setForm({ ...form, examinationIds: toggle(form.examinationIds, exam.id) })} />)}{!exams.length && <p className="text-sm text-slate-600">No examinations available.</p>}</CheckList>
-        <CheckList legend="Subjects" hint="Choose the subjects first. Their topics then appear below.">{subjectList.map((subject) => <Check key={subject.id} label={subject.nameEn} checked={form.subjectIds.includes(subject.id)} onChange={() => toggleSubject(subject.id)} />)}{subjects.isError && <p role="alert" className="text-sm text-bad">Could not load subjects.</p>}{subjects.isSuccess && !subjectList.length && <p className="text-sm text-slate-600">No subjects yet.</p>}</CheckList>
+        <CheckList legend="Examinations" hint="Which exams this article is useful for.">{exams.map((exam) => <Check key={exam.id} label={exam.code} checked={form.examinationIds.includes(exam.id)} onChange={() => setForm({ ...form, examinationIds: toggle(form.examinationIds, exam.id) })} />)}{!exams.length && <p className="text-sm text-muted">No examinations available.</p>}</CheckList>
+        <CheckList legend="Subjects" hint="Choose the subjects first. Their topics then appear below.">{subjectList.map((subject) => <Check key={subject.id} label={subject.nameEn} checked={form.subjectIds.includes(subject.id)} onChange={() => toggleSubject(subject.id)} />)}{subjects.isError && <p role="alert" className="text-sm text-bad">Could not load subjects.</p>}{subjects.isSuccess && !subjectList.length && <p className="text-sm text-muted">No subjects yet.</p>}</CheckList>
         <CheckList legend="Topics" hint={chosenSubjects.length ? undefined : 'Select a subject to choose its topics.'} error={errors.topicIds}>{chosenSubjects.flatMap((subject) => subject.topics.map((topic) => <Check key={topic.id} label={`${topic.nameEn} (${subject.nameEn})`} checked={form.topicIds.includes(topic.id)} onChange={() => setForm({ ...form, topicIds: toggle(form.topicIds, topic.id) })} />))}</CheckList>
         <Field label="Private source text" hint="Never shown to students unless the source is licensed for full text."><textarea value={form.sourceText} onChange={update('sourceText')} rows={4} className={fieldClass} /></Field>
         <div className="flex flex-wrap gap-2"><button type="submit" disabled={save.isPending} className="btn-primary">{save.isPending ? 'Saving…' : 'Save article'}</button>{editingId && <button type="button" onClick={reset} className="btn-ghost">Cancel</button>}</div>
@@ -74,15 +74,15 @@ export function AdminNewsDesk({ exams, onMessage }: { exams: Exam[]; onMessage: 
       <section><h2 className="mb-3 text-2xl">Articles</h2>
         {articles.isError && <p role="alert" className="mb-3 text-sm text-bad">Could not load articles.</p>}
         <div className="space-y-3">{articles.data?.data.map((item) => <div className="card p-5" key={item.id}><h3 className="text-lg">{item.headlineEn}</h3>
-          <p className="text-sm text-slate-600">{item.status} · {publicationLabel[item.publicationStatus] ?? item.publicationStatus}</p>
-          {!!(item.subjects?.length || item.topics?.length || item.examinations?.length) && <p className="mt-1 text-sm text-slate-600">{[...(item.examinations ?? []).map((row) => row.examination.code), ...(item.subjects ?? []).map((row) => row.subject.nameEn), ...(item.topics ?? []).map((row) => row.topic.nameEn)].join(' · ')}</p>}
+          <p className="text-sm text-muted">{item.status} · {publicationLabel[item.publicationStatus] ?? item.publicationStatus}</p>
+          {!!(item.subjects?.length || item.topics?.length || item.examinations?.length) && <p className="mt-1 text-sm text-muted">{[...(item.examinations ?? []).map((row) => row.examination.code), ...(item.subjects ?? []).map((row) => row.subject.nameEn), ...(item.topics ?? []).map((row) => row.topic.nameEn)].join(' · ')}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => load(item)} className="btn-ghost min-h-[40px] px-4 text-sm">Edit / preview</button>
             {item.status !== 'VERIFIED' && <button type="button" disabled={action.isPending} onClick={() => action.mutate({ id: item.id, type: 'verify' })} className="btn-ghost min-h-[40px] px-4 text-sm">Verify</button>}
             {item.publicationStatus !== 'PUBLISHED' && <button type="button" disabled={action.isPending} onClick={() => action.mutate({ id: item.id, type: 'publish' })} className="btn-ghost min-h-[40px] border-pen px-4 text-sm text-pen">{item.publicationStatus === 'ARCHIVED' ? 'Publish again' : 'Publish'}</button>}
-            {item.publicationStatus === 'PUBLISHED' && <button type="button" disabled={archive.isPending} onClick={() => { if (window.confirm(archiveConfirmText(item.headlineEn))) archive.mutate(item.id); }} className="btn-ghost min-h-[40px] border-red-200 px-4 text-sm text-red-700">Archive</button>}
+            {item.publicationStatus === 'PUBLISHED' && <button type="button" disabled={archive.isPending} onClick={() => { if (window.confirm(archiveConfirmText(item.headlineEn))) archive.mutate(item.id); }} className="btn-ghost min-h-[40px] border-bad/30 px-4 text-sm text-bad">Archive</button>}
           </div></div>)}
-          {articles.data && !articles.data.data.length && <p className="text-sm text-slate-600">No articles match.</p>}</div>
+          {articles.data && !articles.data.data.length && <p className="text-sm text-muted">No articles match.</p>}</div>
       </section>
     </div>
   </div>;

@@ -13,16 +13,6 @@ const LEGACY = /\b(?:[a-z0-9-]+:)*(?:text|bg|border|ring|divide|from|to|via|fill
 
 /** Files still holding legacy colours, with how many. Only ever lower these numbers, then delete the row. */
 const ALLOWED: Record<string, number> = {
-  'pages/Admin.tsx': 3,
-  'pages/AdminNewsDesk.tsx': 8,
-  'pages/AdminPyqDesk.tsx': 3,
-  'pages/MappingDesk.tsx': 4,
-  'pages/admin/EvaluationDesk.tsx': 8,
-  'pages/admin/QuestionDraftsDesk.tsx': 10,
-  'pages/admin/ReviewItem.tsx': 24,
-  'pages/admin/ReviewQueue.tsx': 10,
-  'pages/admin/SourcesDesk.tsx': 1,
-  'pages/admin/StudentsDesk.tsx': 18,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
