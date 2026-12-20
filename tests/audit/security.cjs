@@ -152,13 +152,16 @@ const FORBIDDEN_KEYS = ['correctOptionId', 'correctLabel', 'sourceText', 'struct
   const refl = await req('GET', '/admin/news/not-a-uuid', { token: A });
   check('S47', 'Errors do not leak SQL, file paths or stack traces', !/prisma|\/home\/|node_modules|SELECT |at \S+ \(/i.test(refl.text) && !/prisma|node_modules/i.test(JSON.stringify(badImport.json)), refl.text.slice(0, 100));
 
-  // --- Rate limit last (it is per IP and resets only when the API restarts)
+  // --- Rate limit last (per client IP; skip with AUDIT_SKIP_RATELIMIT=1 when the route bypasses the edge, e.g. a Shell on localhost)
+  if (process.env.AUDIT_SKIP_RATELIMIT) console.log('SKIP S48/S49/S49b rate-limit group (AUDIT_SKIP_RATELIMIT set)');
+  else {
   let limited = 0; for (let i = 0; i < 30; i++) { const r = await req('POST', '/auth/login', { body: { email: 'rl.target@example.org', password: 'wrongwrongwrong' } }); if (r.status === 429) { limited = r.status; break; } }
   check('S48', 'Repeated failed logins for one account are rate-limited (429 after about 10 failures)', limited === 429);
   const meLimited = await req('GET', '/auth/me', { token: S });
   check('S49', 'Remediated F6: /auth/me is not throttled after the login limiter trips', meLimited.status === 200, `/auth/me after the limit = ${meLimited.status}`);
   const otherLogin = await req('POST', '/auth/login', { body: { email: cred('student').email, password: cred('student').password } });
   check('S49b', 'Remediated F6: a different account on the same IP can still sign in while one account is locked', otherLogin.status === 200, `student login = ${otherLogin.status}`);
+  }
 
   fs.mkdirSync(path.resolve(__dirname, '../../audit-output'), { recursive: true });
   fs.writeFileSync(path.resolve(__dirname, '../../audit-output/security.json'), JSON.stringify(results, null, 1));
