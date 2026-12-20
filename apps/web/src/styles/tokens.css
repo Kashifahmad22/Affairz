@@ -1,11 +1,9 @@
 /*
  * Affairz design tokens: the single source of truth for colour.
  *
- * Three layers (docs/DESIGN_SYSTEM.md):
+ * Two layers (docs/DESIGN_SYSTEM.md):
  *   1. Primitives (--p-*)  raw colour steps, the same in every theme. Never used in components.
  *   2. Semantic (--c-*)    what a thing is for (text, surface, accent, success). Components and Tailwind use these only.
- *   3. Legacy aliases      the old remapped "slate / red / amber / green / emerald" names; kept so existing pages
- *                          render unchanged until they are migrated (Phase A6), then deleted.
  *
  * Values are space-separated RGB triplets so Tailwind can add opacity: rgb(var(--c-ink) / .5).
  * Light is the default and does not depend on the device setting. Dark is an explicit choice (data-theme="dark", Profile).
@@ -89,11 +87,6 @@
   /* Other theme-dependent values */
   --shadow: 15 21 48; --sel: .25; --scroll: 203 213 225;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-  /* Legacy aliases (Phase A6 removes these) */
-  --c-slate-50: 248 250 252; --c-slate-100: 241 245 249; --c-slate-300: 203 213 225; --c-slate-400: 148 163 184; --c-slate-500: var(--c-faint); --c-slate-600: var(--c-muted); --c-slate-700: 51 65 85;
-  --c-red-50: 254 242 242; --c-red-100: 254 226 226; --c-red-200: 254 202 202; --c-red-700: 185 28 28;
-  --c-amber-50: 255 251 235; --c-amber-100: 254 243 199; --c-amber-300: 252 211 77; --c-amber-800: 146 64 14; --c-amber-900: 120 53 15;
-  --c-green-50: 240 253 244; --c-green-600: 22 163 74; --c-green-800: 22 101 52; --c-emerald-50: 236 253 245; --c-emerald-800: 6 95 70;
 }
 
 /* ---------- Dark (explicit opt-in from Profile; never chosen from the device setting) ---------- */
@@ -125,9 +118,4 @@
   --c-heat-0: 30 38 70; --c-heat-1: 44 60 128; --c-heat-2: 66 88 184; --c-heat-3: 108 130 240; --c-heat-4: 170 184 255;
   --shadow: 0 0 0; --sel: .45; --scroll: 108 120 168;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23cbd2ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-  /* Legacy aliases */
-  --c-slate-50: 27 34 62; --c-slate-100: 36 45 82; --c-slate-300: 88 99 140; --c-slate-400: 128 139 176; --c-slate-500: var(--c-faint); --c-slate-600: var(--c-muted); --c-slate-700: 208 214 233;
-  --c-red-50: 62 24 32; --c-red-100: 84 30 38; --c-red-200: 128 48 56; --c-red-700: 255 178 178;
-  --c-amber-50: 58 44 12; --c-amber-100: 72 54 14; --c-amber-300: 150 112 32; --c-amber-800: 252 211 77; --c-amber-900: 253 230 138;
-  --c-green-50: 14 52 40; --c-green-600: 74 222 128; --c-green-800: 134 239 172; --c-emerald-50: 14 52 40; --c-emerald-800: 110 231 183;
 }

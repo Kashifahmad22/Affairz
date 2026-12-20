@@ -34,12 +34,6 @@ const PAIRS: { fg: string; bg: string; min: number; what: string }[] = [
   { fg: 'c-pen', bg: 'c-surface', min: 3, what: 'focus ring on surface' },
   { fg: 'c-pen', bg: 'c-paper', min: 3, what: 'focus ring on paper' },
   { fg: 'c-pen', bg: 'c-raised', min: 3, what: 'focus ring on raised' },
-  // Legacy names still used by existing pages (removed in A6)
-  { fg: 'c-slate-600', bg: 'c-surface', min: 4.5, what: 'legacy slate-600 on surface' },
-  { fg: 'c-slate-500', bg: 'c-paper', min: 4.5, what: 'legacy slate-500 on paper' },
-  { fg: 'c-red-700', bg: 'c-red-50', min: 4.5, what: 'legacy error text on its fill' },
-  { fg: 'c-amber-800', bg: 'c-amber-50', min: 4.5, what: 'legacy warning text on its fill' },
-  { fg: 'c-green-800', bg: 'c-green-50', min: 4.5, what: 'legacy success text on its fill' },
 ];
 
 describe.each(['light', 'dark'] as const)('colour tokens, %s theme', (theme) => {
@@ -56,8 +50,8 @@ describe('token structure', () => {
   const light = Object.keys(themeTokens('light')).filter((k) => k.startsWith('c-')).sort();
   const dark = Object.keys(themeTokens('dark')).filter((k) => k.startsWith('c-')).sort();
   it('defines every semantic colour in both themes', () => { expect(dark).toEqual(light); });
-  it('keeps the colour names existing pages and Tailwind rely on', () => {
-    for (const name of ['c-ink', 'c-paper', 'c-pen', 'c-mark', 'c-line', 'c-ok', 'c-bad', 'c-surface', 'c-raised', 'c-edge', 'c-hero', 'c-on-accent', 'c-on-ink', 'c-slate-500', 'c-red-700', 'c-heat-4']) expect(light).toContain(name);
+  it('keeps the colour names the pages and Tailwind rely on', () => {
+    for (const name of ['c-ink', 'c-paper', 'c-pen', 'c-mark', 'c-line', 'c-ok', 'c-bad', 'c-surface', 'c-raised', 'c-edge', 'c-hero', 'c-on-accent', 'c-on-ink', 'c-muted', 'c-faint', 'c-chip', 'c-warn', 'c-heat-4']) expect(light).toContain(name);
   });
   it('changes the theme-specific values (guards against dark being a copy of light)', () => {
     expect(themeTokens('dark')['c-paper']).not.toEqual(themeTokens('light')['c-paper']);

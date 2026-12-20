@@ -17,10 +17,10 @@ Exam stationery identity kept: ink, paper, pen blue for action, highlighter yell
 | DOM component tests | `*.dom.test.tsx` (happy-dom + Testing Library) |
 | Real-browser gallery checks (axe, focus, overflow, themes) | `tests/e2e/gallery.spec.ts` |
 
-## Colour tokens: three layers
+## Colour tokens: two layers
 1. **Primitives** `--p-*`: raw steps, identical in both themes. Never used in components.
 2. **Semantic** `--c-*`: what a colour is for. This is the only layer components and Tailwind use. Names kept from the earlier system (`ink`, `paper`, `pen`, `mark`, `line`, `edge`, `ok`, `bad`, `surface`, `raised`) plus new ones: `muted`, `faint`, `pen-hover`, `warn`/`warn-soft`, `chip`, `overlay`, `on-hero`, `on-mark`.
-3. **Legacy aliases**: the old re-mapped Tailwind names (`slate-*`, `red-*`, `amber-*`, `green-*`, `emerald-*`). Kept only so existing pages render unchanged; they are removed in Phase A6.
+The old Tailwind names (`slate-*`, `red-*`, `amber-*`, `green-*`, `emerald-*`) were retired in A6 and no longer exist; `legacyColours.test.ts` fails if one is used, because it would render unstyled. Use the semantic names: `muted`, `faint`, `ink`, `chip`, `line`, `edge`, `ok`, `bad`, `warn` and the `-soft` fills.
 
 Rules: no hard-coded colours in components; a token is added to both themes or neither (a test checks this); a new text/background pair that carries meaning is added to `tokens.test.ts` with its WCAG minimum (4.5:1 text, 3:1 control borders, focus rings, icons).
 

@@ -1,6 +1,6 @@
 # A6 implementation plan: retire the legacy colour aliases
 
-Status: **proposal, awaiting your review. No A6 code has been written.** Branch `claude/admiring-wozniak-19rjx7`, after A5 follow-up `cdfd416`.
+Status: **approved and implemented** (decision 1: `ink`; decision 2: small shifts accepted). Commits A6.1 to A6.5 on the branch. Branch `claude/admiring-wozniak-19rjx7`, after A5 follow-up `cdfd416`.
 
 ## 1. What A6 is and is not
 A6 replaces every use of the old Tailwind colour names (`slate`, `red`, `amber`, `green`, `emerald`) with the semantic tokens from A2, then deletes the old names. After it, a colour in the app means something (`muted`, `bad-soft`, `ok`) and one edit in `tokens.css` restyles both themes.
@@ -8,7 +8,7 @@ A6 replaces every use of the old Tailwind colour names (`slate`, `red`, `amber`,
 Not in A6: layout, spacing, typography, copy, component structure, routes, roles, API, schema, auth, tracking, Render or production. No page is redesigned. A6 should look almost identical to today; every place where it is not identical is listed in section 3 and needs your approval.
 
 ## 2. What exists today (measured, not estimated)
-- **306 class uses in 34 files** across 22 distinct classes. One `hover:` variant. No `dark:` classes, no dynamically built colour names (so nothing is hidden from a text search).
+- **272 class and variable uses in 34 files** (first estimate of 306 was a miscount) across 22 distinct classes. One `hover:` variant. No `dark:` classes, no dynamically built colour names (so nothing is hidden from a text search).
 - Heaviest files: `Study.tsx` 33, `admin/ReviewItem.tsx` 24, `admin/StudentsDesk.tsx` 18, `NewsBrowser.tsx` 18, `Profile.tsx` 16, `Practice.tsx` 16, `Patterns.tsx` 15, `NewsDetail.tsx` 14. Admin desks hold about a third of the total.
 - Outside class names: two CSS uses in `index.css` (input placeholder, skeleton gradient), four `bg-[rgb(var(--c-chip))]` arbitrary values and one `accent-[rgb(var(--c-pen))]` that already mean `bg-chip` and `accent-pen`, and one hard-coded `text-[#0f1530]` in `Dashboard.tsx` that is exactly `on-mark`.
 - The aliases live in two places that A6 deletes: the `--c-slate-*` / `--c-red-*` / `--c-amber-*` / `--c-green-*` / `--c-emerald-*` lines in both themes of `tokens.css`, and the five colour groups in `tailwind.config.js`.

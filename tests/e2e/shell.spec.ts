@@ -55,6 +55,7 @@ test.describe('student shell', () => {
 
   test('the skip link is the first Tab stop and moves focus to the content', async ({ page }) => {
     await page.goto('/pyqs');
+    await page.waitForLoadState('networkidle'); // a cold dev server can reload the page once after its first dependency scan; start from a settled page
     await page.keyboard.press('Tab');
     const skip = page.getByRole('link', { name: 'Skip to content' });
     await expect(skip).toBeFocused();
