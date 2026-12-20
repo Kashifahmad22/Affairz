@@ -50,6 +50,7 @@ export type SessionQuestion = {
   paper?: { year?: number; paperName?: string; answerKeyKind?: string };
   article?: { id: string; headlineEn: string; publishedAt: string };
 };
+export type SessionData = { available: { pyq: number; ca: number }; questions: SessionQuestion[] };
 export type SessionResult = { question: SessionQuestion; outcome: Reply['outcome']; points: number; repeat: boolean; correctLabel: string | undefined };
 
 /** Sends one current-affairs answer. Signed-in answers are saved (and count toward the streak); others are only checked. */
