@@ -29,8 +29,8 @@ export type StudentShellProps = {
 
 const topLink = ({ isActive }: { isActive: boolean }) => cx(
   'relative px-3 py-2 text-[15px] font-medium transition-colors after:absolute after:inset-x-3 after:-bottom-[13px] after:h-[3px] after:rounded-full',
-  isActive ? 'text-pen after:bg-pen' : 'text-slate-600 after:bg-transparent hover:text-ink');
-const tabLink = ({ isActive }: { isActive: boolean }) => cx('flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium leading-tight', isActive ? 'text-pen' : 'text-slate-500');
+  isActive ? 'text-pen after:bg-pen' : 'text-muted after:bg-transparent hover:text-ink');
+const tabLink = ({ isActive }: { isActive: boolean }) => cx('flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium leading-tight', isActive ? 'text-pen' : 'text-faint');
 
 /**
  * The student frame: skip link, sticky top bar (brand, top menu from tablet width up, actions), the content column and the phone bottom tabs.

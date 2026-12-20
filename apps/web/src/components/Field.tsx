@@ -23,11 +23,11 @@ export function Field({ label, hint, error, inline = false, className = '', chil
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [children.props['aria-describedby'], hintId, errorId].filter(Boolean).join(' ') || undefined;
   const control = React.cloneElement(children, { id, 'aria-describedby': describedBy, ...(error ? { 'aria-invalid': true } : {}) });
-  const text = <span className="text-sm font-semibold text-ink">{label}{children.props.required && <span className="font-normal text-slate-600"> (required)</span>}</span>;
-  if (inline) return <div className={className}><label htmlFor={id} className="flex min-h-[44px] items-center gap-2">{control}{text}</label>{hint && <p id={hintId} className="text-sm text-slate-600">{hint}</p>}{error && <p id={errorId} role="alert" className="mt-1 text-sm text-bad">{error}</p>}</div>;
+  const text = <span className="text-sm font-semibold text-ink">{label}{children.props.required && <span className="font-normal text-muted"> (required)</span>}</span>;
+  if (inline) return <div className={className}><label htmlFor={id} className="flex min-h-[44px] items-center gap-2">{control}{text}</label>{hint && <p id={hintId} className="text-sm text-muted">{hint}</p>}{error && <p id={errorId} role="alert" className="mt-1 text-sm text-bad">{error}</p>}</div>;
   return <div className={className}>
     <label htmlFor={id} className="mb-1.5 block">{text}</label>
-    {hint && <p id={hintId} className="mb-1.5 text-sm text-slate-600">{hint}</p>}
+    {hint && <p id={hintId} className="mb-1.5 text-sm text-muted">{hint}</p>}
     {control}
     {error && <p id={errorId} role="alert" className="mt-1 text-sm text-bad">{error}</p>}
   </div>;

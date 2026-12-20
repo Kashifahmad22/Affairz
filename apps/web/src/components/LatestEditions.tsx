@@ -11,7 +11,7 @@ export function LatestEditions() {
       {editions.data.map((edition) => <Link key={`${edition.paper}-${edition.date}`} to={`/news?source=${edition.paper}&month=${edition.date.slice(0, 7)}&date=${edition.date}`} className="card-link flex min-h-[44px] w-[15rem] flex-col justify-center p-4">
         <span className="text-xs font-semibold text-pen">{weekdayShort(edition.date)} · {dayMonthYear(edition.date)}</span>
         <span className="mt-1 font-display text-lg font-bold leading-tight">{edition.paperName}</span>
-        {edition.editionLabel && <span className="text-xs text-slate-600">{edition.editionLabel}</span>}
+        {edition.editionLabel && <span className="text-xs text-muted">{edition.editionLabel}</span>}
       </Link>)}
     </div>
   </section>;

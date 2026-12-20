@@ -52,12 +52,12 @@ export function PyqAnswer({ question, mode = 'PRACTICE', submit, onAnswered, onS
     <div className="space-y-2" role="group" aria-label="Answer options">
       {question.options.map((option) => <OptionButton key={option.id} label={option.label} text={oneLine(option.textEn)} state={stateOf(option.id)} disabled={Boolean(result) || check.isPending || skip.isPending} onClick={() => { primeSound(); check.mutate(option.id); }} />)}
     </div>
-    {check.isError || skip.isError ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">Could not save your answer. Select an option to try again.</p> : null}
+    {check.isError || skip.isError ? <p role="alert" className="rounded-xl bg-bad-soft p-4 text-bad">Could not save your answer. Select an option to try again.</p> : null}
     {!result && onSkip && <button type="button" disabled={check.isPending || skip.isPending} onClick={() => skip.mutate()} className="btn-ghost w-full sm:w-auto">Skip this question</button>}
     {result && <div role="status" className="card space-y-2 p-5">
-      <p className="font-semibold">{!result.correctOptionId ? 'No answer key is published for this question yet.' : result.isCorrect ? 'Correct.' : `Not quite. The correct answer is ${correctLabel}.`}{score && <span className={`ml-2 rounded-full px-2.5 py-0.5 text-sm ${result.points > 0 ? 'bg-ok-soft text-ok' : result.points < 0 ? 'bg-bad-soft text-bad' : 'bg-paper text-slate-700'}`}>{score}</span>}</p>
-      {!isSignedIn() && <p className="text-sm text-slate-600"><Link to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="font-medium text-pen underline">Sign in</Link> or <Link to="/signup" className="font-medium text-pen underline">create an account</Link> to save your score and streak.</p>}
-      {result.explanationEn && <p className="whitespace-pre-line text-slate-700">{formatQuestion(result.explanationEn)}</p>}
+      <p className="font-semibold">{!result.correctOptionId ? 'No answer key is published for this question yet.' : result.isCorrect ? 'Correct.' : `Not quite. The correct answer is ${correctLabel}.`}{score && <span className={`ml-2 rounded-full px-2.5 py-0.5 text-sm ${result.points > 0 ? 'bg-ok-soft text-ok' : result.points < 0 ? 'bg-bad-soft text-bad' : 'bg-paper text-ink'}`}>{score}</span>}</p>
+      {!isSignedIn() && <p className="text-sm text-muted"><Link to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="font-medium text-pen underline">Sign in</Link> or <Link to="/signup" className="font-medium text-pen underline">create an account</Link> to save your score and streak.</p>}
+      {result.explanationEn && <p className="whitespace-pre-line text-ink">{formatQuestion(result.explanationEn)}</p>}
       <AnswerKeyNote kind={question.paper?.answerKeyKind} />
     </div>}
     {result && children}

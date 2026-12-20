@@ -29,7 +29,7 @@
   .btn { @apply inline-flex min-h-[44px] items-center justify-center rounded-full px-5 font-semibold transition duration-150 ease-out active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50; }
   .btn-primary { @apply btn bg-pen text-on-accent hover:bg-ink hover:text-on-ink; }
   .btn-ghost { @apply btn border border-edge bg-surface text-ink hover:border-pen hover:bg-raised hover:shadow-card; }
-  .chip { @apply inline-flex items-center rounded-full bg-[rgb(var(--c-chip))] px-3 py-1 text-sm text-ink; }
+  .chip { @apply inline-flex items-center rounded-full bg-chip px-3 py-1 text-sm text-ink; }
   .pad-safe-b { padding-bottom: env(safe-area-inset-bottom); }
 }
 
@@ -44,7 +44,7 @@
   .field.field-full { width: 100%; }
   textarea.field { padding-block: .5rem; min-height: 5rem; }
   select.field:disabled { opacity: .55; cursor: not-allowed; }
-  input.field::placeholder, textarea.field::placeholder { color: rgb(var(--c-slate-500)); }
+  input.field::placeholder, textarea.field::placeholder { color: rgb(var(--c-faint)); }
   input[type='file'] { max-width: 100%; font-size: 0.875rem; }
   input[type='file']::file-selector-button { margin-right: 0.75rem; min-height: 40px; cursor: pointer; border: 1px solid rgb(var(--c-line)); border-radius: 9999px; background: rgb(var(--c-surface)); padding: 0 1rem; font: inherit; font-weight: 600; color: rgb(var(--c-ink)); }
   input[type='file']::file-selector-button:hover { border-color: rgb(var(--c-pen)); }
@@ -64,7 +64,7 @@
   .animate-dialog { animation: dialog-in 200ms cubic-bezier(.22, 1, .36, 1) both; }
   .animate-pop { animation: pop 260ms cubic-bezier(.34, 1.56, .64, 1) both; }
   .animate-shake { animation: shake 320ms ease-out both; }
-  .skeleton { background: linear-gradient(100deg, rgb(var(--c-slate-100)) 40%, rgb(var(--c-slate-50)) 50%, rgb(var(--c-slate-100)) 60%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 12px; }
+  .skeleton { background: linear-gradient(100deg, rgb(var(--c-chip)) 40%, rgb(var(--c-surface)) 50%, rgb(var(--c-chip)) 60%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 12px; }
   /* A row that scrolls sideways on phones instead of wrapping onto many lines. */
   .rail { display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; mask-image: linear-gradient(90deg, transparent 0, #000 1rem, #000 calc(100% - 1.5rem), transparent 100%); }
   .rail::-webkit-scrollbar { display: none; }

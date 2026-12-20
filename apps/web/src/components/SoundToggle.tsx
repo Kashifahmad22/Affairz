@@ -5,5 +5,5 @@ const speaker = (on: boolean) => <svg aria-hidden="true" viewBox="0 0 24 24" wid
 /** Turns the correct-answer chime on or off. Remembered on this device. */
 export function SoundToggle({ showLabel = true }: { showLabel?: boolean }) {
   const [on, toggle] = useSoundEnabled();
-  return <button type="button" onClick={toggle} aria-pressed={on} aria-label="Sound for correct answers" title={on ? 'Sound on' : 'Sound off'} className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors ${on ? 'border-pen bg-pen-soft text-pen' : 'border-line bg-surface text-slate-600 hover:border-pen'}`}>{speaker(on)}{showLabel && <span>{on ? 'Sound on' : 'Sound off'}</span>}</button>;
+  return <button type="button" onClick={toggle} aria-pressed={on} aria-label="Sound for correct answers" title={on ? 'Sound on' : 'Sound off'} className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors ${on ? 'border-pen bg-pen-soft text-pen' : 'border-line bg-surface text-muted hover:border-pen'}`}>{speaker(on)}{showLabel && <span>{on ? 'Sound on' : 'Sound off'}</span>}</button>;
 }
