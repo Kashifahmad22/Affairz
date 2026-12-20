@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { AdminShell } from '../shell/AdminShell';
 import { useMe, useSignedIn } from '../lib/session';
 import { Field, fieldClass } from '../components/Field';
 import { ApiError, apiRequest } from '../lib/api';
@@ -57,28 +58,15 @@ export function AdminGate({ access, shell, onRetry }: { access: AdminAccess; she
 export function Admin() {
   const signedIn = useSignedIn();
   const me = useMe();
-  return <AdminGate access={resolveAdminAccess(signedIn, me)} shell={() => <AdminShell />} onRetry={() => { void me.refetch(); }} />;
+  return <AdminGate access={resolveAdminAccess(signedIn, me)} shell={() => <AdminDesk />} onRetry={() => { void me.refetch(); }} />;
 }
 
 type TabKey = 'overview' | 'news' | 'pyq' | 'catalog' | 'mapping' | 'sources' | 'review' | 'evaluation' | 'students' | 'drafts';
-const tabs: readonly (readonly [TabKey, string])[] = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation'], ['drafts', 'Question drafts'], ['students', 'Students']];
+const sectionList: readonly (readonly [TabKey, string])[] = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation'], ['drafts', 'Question drafts'], ['students', 'Students']];
 
-/** WAI-ARIA tabs: arrow keys, Home and End move between tabs; only the active tab is in the tab order. */
-export function AdminTabs({ value, onChange }: { value: TabKey; onChange: (key: TabKey) => void }) {
-  const refs = React.useRef<Record<string, HTMLButtonElement | null>>({});
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    const index = tabs.findIndex(([key]) => key === value);
-    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
-    if (next < 0) return;
-    event.preventDefault();
-    const key = tabs[next][0];
-    onChange(key);
-    refs.current[key]?.focus();
-  };
-  return <div aria-label="Admin sections" role="tablist" onKeyDown={onKeyDown} className="rail">{tabs.map(([key, label]) => <button type="button" role="tab" id={`admin-tab-${key}`} aria-selected={value === key} aria-controls={`admin-panel-${key}`} tabIndex={value === key ? 0 : -1} ref={(node) => { refs.current[key] = node; }} onClick={() => onChange(key)} className={`min-h-[44px] rounded-full border px-4 text-sm font-medium ${value === key ? 'border-ink bg-ink text-on-ink' : 'border-line bg-surface text-slate-700'}`} key={key}>{label}</button>)}</div>;
-}
+const sections = sectionList.map(([key, label]) => ({ key, label }));
 
-function AdminShell() {
+function AdminDesk() {
   const [tab, setTab] = React.useState<TabKey>('overview');
   const [message, setMessage] = React.useState('');
   const [catalog, setCatalog] = React.useState(emptyCatalog);
@@ -88,7 +76,7 @@ function AdminShell() {
   const subjects = useQuery({ queryKey: ['subjects'], queryFn: () => apiRequest<Subject[]>('/catalog/subjects') });
   const saveSubject = useMutation({ mutationFn: () => apiRequest('/admin/subjects', { method: 'POST', body: JSON.stringify({ nameEn: catalog.subject.trim(), nameHi: catalog.subjectHi.trim() || undefined, examinationIds: catalog.examId ? [catalog.examId] : [] }) }), onSuccess: () => { setMessage('Subject saved.'); subjects.refetch(); setCatalog({ ...catalog, subject: '', subjectHi: '' }); }, onError: (error) => setMessage(error.message) });
   const saveTopic = useMutation({ mutationFn: () => apiRequest('/admin/topics', { method: 'POST', body: JSON.stringify({ subjectId: catalog.subjectId, nameEn: catalog.topic.trim() }) }), onSuccess: () => { setMessage('Topic saved.'); subjects.refetch(); setCatalog({ ...catalog, topic: '' }); }, onError: (error) => setMessage(error.message) });
-  return <section className="space-y-7"><header><p className="text-sm font-semibold text-pen">Admin / Content desk</p><h1 className="mt-2">Editorial control room</h1></header><AdminTabs value={tab} onChange={setTab} />{message && <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p>}<div role="tabpanel" id={`admin-panel-${tab}`} aria-labelledby={`admin-tab-${tab}`} tabIndex={0}>{tab === 'overview' && <Overview counts={counts.data?.data} />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} busy={saveSubject.isPending || saveTopic.isPending} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'students' && <StudentsDesk />}{tab === 'drafts' && <QuestionDraftsDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</div></section>;
+  return <AdminShell sections={sections} active={tab} onSelect={(key) => setTab(key as TabKey)} title="Editorial control room" notice={message ? <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p> : null}>{tab === 'overview' && <Overview counts={counts.data?.data} />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} busy={saveSubject.isPending || saveTopic.isPending} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'students' && <StudentsDesk />}{tab === 'drafts' && <QuestionDraftsDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</AdminShell>;
 }
 
 const emptyCatalog = { subject: '', subjectHi: '', topic: '', subjectId: '', examId: '' };

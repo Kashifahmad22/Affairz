@@ -37,6 +37,15 @@ All fonts are self-hosted (SIL OFL 1.1, licence texts beside the files in `src/a
 
 **Layout shift.** `fonts.css` defines metric-matched fallbacks (`Source Sans 3 Fallback`, `Bricolage Grotesque Fallback`): local Arial / Liberation Sans / Arimo scaled with `size-adjust` and given the real font's `ascent-override`, `descent-override` and `line-gap-override`, in a regular, a medium and a bold face. `size-adjust` was measured in Chromium on real sentences. The build also injects `<link rel="preload" as="font" crossorigin>` for the two Latin files (`apps/web/vite/fontPreload.ts`, unit-tested, build only), so first paint rarely uses the fallback at all. To change a font, update the `size-adjust` figures with the same measurement and the `fonts.test.ts` checks will tell you if a face or fallback is missing.
 
+## Shells (A5)
+Two reusable frames in `apps/web/src/shell/`. Neither changes a route, a label, a role or an API call.
+
+**`StudentShell`** is the frame `Layout` always had, split from its data: skip link, sticky top bar (brand, top menu from 768px, an `actions` slot), the content column, and the phone bottom tabs. `Layout` now only supplies the destinations (`studentDestinations`, pinned by a test: Home, Current Affairs, PYQs, Practice, Study, plus Patterns in the top menu only) and the streak and profile actions. `width="wide"` gives dense screens a 88rem column; `Layout` uses it on `/admin`. Bottom tabs are named by the text they show ("News"), which fixes a WCAG 2.5.3 label-in-name failure axe found; the top menu still says "Current Affairs".
+
+**`AdminShell`** is the navigation and layout foundation for the admin area. Props: `sections`, `active`, `onSelect`, `title`, optional `area`, `notice`, `idPrefix`, and the active section's screen as children. It is a WAI-ARIA vertical tablist with one tabpanel, so the existing desks stay mounted unchanged and the URL stays `/admin`. From 1024px the section list is a sticky sidebar. Below that it is a drawer opened by a Sections button: focus moves in, Tab is trapped, Esc, the scrim, the close button or choosing a section close it, focus returns to the button, and the section content is inert meanwhile. Up/Down/Home/End move between sections. Breadcrumb (Admin / section) and the `h1` sit above the panel. `Admin.tsx` now passes its ten existing tabs to it, in the same order and with the same names; the desks themselves were not touched.
+
+Not done on purpose (Phase C): grouped sidebar, top bar with environment badge and search, dense table pattern, route-per-section.
+
 ## Shape
 Radius: controls 8px (`rounded-control`), cards 14px (`rounded-card`, unchanged), chips and switches fully round. Cards are border-first with no shadow; shadow only on floating layers. Existing pages still use 12px fields and pill buttons until A6.
 

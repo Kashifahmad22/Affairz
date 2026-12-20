@@ -1,8 +1,8 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { useEffect, useState } from 'react';
-import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom';
+import { NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import { translations, type Language } from '../i18n';
 import { Flame } from './Flame';
+import { StudentShell, type ShellDestination } from '../shell/StudentShell';
 import { useProgress } from '../lib/progress';
 import { useMe, useSignedIn } from '../lib/session';
 
@@ -15,7 +15,21 @@ const icons = {
   study: icon(<><rect x="3" y="6" width="14" height="14" rx="2" /><path d="M7 6V4a1 1 0 0 1 1-1h11a2 2 0 0 1 2 2v11a1 1 0 0 1-1 1h-2" /></>),
 };
 
-export function Layout({ language, onLanguageChange, children }: PropsWithChildren<{ language: Language; onLanguageChange: (l: Language) => void }>) {
+/** The student destinations in order. Labels come from the English strings; URLs are fixed. Exported so a test can pin them. */
+export function studentDestinations(t: (typeof translations)[Language]): { main: ShellDestination[]; more: ShellDestination[] } {
+  return {
+    main: [
+      { to: '/', label: t.home, icon: icons.home, end: true },
+      { to: '/news', label: t.currentAffairs, short: t.news, icon: icons.news },
+      { to: '/pyqs', label: t.pyqs, icon: icons.pyqs },
+      { to: '/practice', label: t.practice, icon: icons.practice },
+      { to: '/study', label: t.study, icon: icons.study },
+    ],
+    more: [{ to: '/patterns', label: t.patterns }],
+  };
+}
+
+export function Layout({ language, children }: PropsWithChildren<{ language: Language; onLanguageChange: (l: Language) => void }>) {
   const t = translations[language];
   const progress = useProgress();
   const me = useMe();
@@ -23,41 +37,12 @@ export function Layout({ language, onLanguageChange, children }: PropsWithChildr
   const streak = progress.data?.streak;
   const { pathname } = useLocation();
   const [params] = useSearchParams();
-  const page = params.get('page');
-  const [scrolled, setScrolled] = useState(false);
-  // A new screen (or the next page of a list) starts at the top, like an app.
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); }, [pathname, page]);
-  useEffect(() => { const onScroll = () => setScrolled(window.scrollY > 4); onScroll(); window.addEventListener('scroll', onScroll, { passive: true }); return () => window.removeEventListener('scroll', onScroll); }, []);
-  /** Main destinations, shown as bottom tabs on phones and as the top menu from tablet width up. */
-  const main = [
-    { to: '/', label: t.home, short: t.home, icon: icons.home },
-    { to: '/news', label: t.currentAffairs, short: t.news, icon: icons.news },
-    { to: '/pyqs', label: t.pyqs, short: t.pyqs, icon: icons.pyqs },
-    { to: '/practice', label: t.practice, short: t.practice, icon: icons.practice },
-    { to: '/study', label: t.study, short: t.study, icon: icons.study },
-  ];
-  const deskLink = ({ isActive }: { isActive: boolean }) => `relative px-3 py-2 text-[15px] font-medium transition-colors after:absolute after:inset-x-3 after:-bottom-[13px] after:h-[3px] after:rounded-full ${isActive ? 'text-pen after:bg-pen' : 'text-slate-600 after:bg-transparent hover:text-ink'}`;
-  const tabLink = ({ isActive }: { isActive: boolean }) => `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium leading-tight ${isActive ? 'text-pen' : 'text-slate-500'}`;
-  return <div className="min-h-[100dvh]">
-    <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">Skip to content</a>
-    <header className={`sticky top-0 z-30 border-b bg-surface/85 backdrop-blur-md backdrop-saturate-150 transition-shadow duration-200 ${scrolled ? 'border-line shadow-lift' : 'border-transparent'}`}>
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:h-16 md:px-6 lg:gap-6">
-        <Link to="/" className="font-display text-2xl font-bold tracking-tight text-ink">affairz<span className="text-pen">.</span></Link>
-        <nav aria-label="Main" className="ml-1 hidden items-center gap-1 md:flex lg:ml-4">
-          {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} className={deskLink}>{item.label}</NavLink>)}
-          <NavLink to="/patterns" className={deskLink}>{t.patterns}</NavLink>
-        </nav>
-        <div className="ml-auto flex items-center gap-2">
-          {signedIn && <NavLink to="/profile" aria-label={`Streak: ${streak?.current ?? 0} days`} className="flex min-h-[44px] items-center gap-1 rounded-full border border-line px-3 text-sm font-semibold"><Flame lit={Boolean(streak?.studiedToday)} />{streak?.current ?? 0}</NavLink>}
-          {signedIn ? <NavLink to="/profile" aria-label={me.data ? `${t.profile}: ${me.data.name}` : t.profile} className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-on-ink' : 'bg-pen text-on-accent'}`}>{(me.data?.name ?? '?').trim().charAt(0).toUpperCase()}</NavLink> : <NavLink to="/login" className="btn-primary min-h-[44px] px-4 text-sm">Sign in</NavLink>}
-        </div>
-      </div>
-    </header>
-    <main id="content" key={pathname} className="animate-page mx-auto max-w-6xl px-4 py-6 pb-28 md:px-6 md:py-10 md:pb-16">{children}</main>
-    <nav aria-label="Main" className="pad-safe-b fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 backdrop-blur-md md:hidden">
-      <div className="mx-auto flex max-w-xl">
-        {main.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} aria-label={item.label} className={tabLink}>{({ isActive }) => <><span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${isActive ? 'bg-pen-soft' : ''}`}>{item.icon}</span><span>{item.short}</span></>}</NavLink>)}
-      </div>
-    </nav>
-  </div>;
+  const { main, more } = studentDestinations(t);
+  const actions = <>
+    {signedIn && <NavLink to="/profile" aria-label={`Streak: ${streak?.current ?? 0} days`} className="flex min-h-[44px] items-center gap-1 rounded-full border border-line px-3 text-sm font-semibold"><Flame lit={Boolean(streak?.studiedToday)} />{streak?.current ?? 0}</NavLink>}
+    {signedIn
+      ? <NavLink to="/profile" aria-label={me.data ? `${t.profile}: ${me.data.name}` : t.profile} className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full text-sm font-bold ${isActive ? 'bg-ink text-on-ink' : 'bg-pen text-on-accent'}`}>{(me.data?.name ?? '?').trim().charAt(0).toUpperCase()}</NavLink>
+      : <NavLink to="/login" className="btn-primary min-h-[44px] px-4 text-sm">Sign in</NavLink>}
+  </>;
+  return <StudentShell destinations={main} moreDestinations={more} actions={actions} scrollKey={params.get('page') ?? ''} width={pathname.startsWith('/admin') ? 'wide' : 'page'}>{children}</StudentShell>;
 }

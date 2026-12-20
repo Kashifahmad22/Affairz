@@ -6,7 +6,7 @@ test.describe('Affairz responsive smoke journey', () => {
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
     await page.goto('/');
     await expect(page.getByText('Build the context behind every question.')).toBeVisible();
-    await expect(page.locator('nav[aria-label="Main"]:visible').getByRole('link', { name: 'Current Affairs', exact: true })).toBeVisible();
+    await expect(page.locator('nav[aria-label="Main"]:visible').getByRole('link', { name: /^(Current Affairs|News)$/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: `test-results/${testInfo.project.name}-dashboard.png`, fullPage: true });
     expect(errors).toEqual([]);
