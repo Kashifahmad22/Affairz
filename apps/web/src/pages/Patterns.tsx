@@ -7,7 +7,7 @@ const entries = (counts: Record<string, number>) => Object.entries(counts).sort(
 
 function Bar({ label, hint, count, total, to }: { label: string; hint?: string; count: number; total: number; to?: string }) {
   const percent = share(count, total);
-  const body = <div className="py-2"><div className="flex items-baseline justify-between gap-3"><span className="font-medium">{label}</span><span className="text-sm text-slate-500">{count} · {percent}%</span></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-mark text-ink" style={{ width: `${Math.max(percent, 2)}%` }} /></div>{hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}</div>;
+  const body = <div className="py-2"><div className="flex items-baseline justify-between gap-3"><span className="font-medium">{label}</span><span className="text-sm text-slate-500">{count} · {percent}%</span></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-mark text-on-mark" style={{ width: `${Math.max(percent, 2)}%` }} /></div>{hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}</div>;
   return to ? <Link to={to} className="block rounded-lg px-2 hover:bg-slate-50">{body}</Link> : <div className="px-2">{body}</div>;
 }
 

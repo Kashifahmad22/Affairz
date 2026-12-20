@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Affairz connects verified current affairs with previous-year UPPCS questions and practice." />
     <meta name="theme-color" content="#2338c8" />
-    <meta name="color-scheme" content="light dark" />
-    <script>try{if(matchMedia('(prefers-color-scheme: dark)').matches)document.querySelector('meta[name=theme-color]').setAttribute('content','#0b0e1c')}catch(e){}</script>
+    <meta name="color-scheme" content="light" />
+    <script>try{if(localStorage.getItem('affairz_theme')==='dark'){document.documentElement.setAttribute('data-theme','dark');document.querySelector('meta[name=theme-color]').setAttribute('content','#0b0e1c');document.querySelector('meta[name=color-scheme]').setAttribute('content','dark')}}catch(e){}</script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

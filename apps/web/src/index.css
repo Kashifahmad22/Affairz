@@ -1,47 +1,5 @@
+@import './styles/tokens.css';
 @tailwind base; @tailwind components; @tailwind utilities;
-
-/* Theme: follows the device (prefers-color-scheme) unless the student picked one; see lib/theme.ts. */
-:root {
-  --c-ink: 15 21 48; --c-paper: 243 244 249; --c-pen: 35 56 200; --c-mark: 255 217 61; --c-line: 220 223 236; --c-ok: 14 138 95; --c-bad: 201 58 46;
-  --c-surface: 255 255 255; --c-hero: 15 21 48; --c-on-accent: 255 255 255; --c-on-ink: 255 255 255;
-  --c-slate-50: 248 250 252; --c-slate-100: 241 245 249; --c-slate-300: 203 213 225; --c-slate-400: 148 163 184; --c-slate-500: 100 116 139; --c-slate-600: 71 85 105; --c-slate-700: 51 65 85;
-  --c-red-50: 254 242 242; --c-red-100: 254 226 226; --c-red-200: 254 202 202; --c-red-700: 185 28 28;
-  --c-amber-50: 255 251 235; --c-amber-100: 254 243 199; --c-amber-300: 252 211 77; --c-amber-800: 146 64 14; --c-amber-900: 120 53 15;
-  --c-green-50: 240 253 244; --c-green-600: 22 163 74; --c-green-800: 22 101 52; --c-emerald-50: 236 253 245; --c-emerald-800: 6 95 70;
-  --shadow: 15 21 48;
-  --c-raised: 255 255 255; --c-edge: 220 223 236; --c-mark-soft: 255 240 177; --c-ok-soft: 231 243 239; --c-bad-soft: 250 235 234; --c-pen-soft: 233 235 249; --c-chip: 243 244 249; --sel: .25; --scroll: 203 213 225;
-  --c-heat-0: 243 244 249; --c-heat-1: 200 205 241; --c-heat-2: 145 155 228; --c-heat-3: 90 106 214; --c-heat-4: 35 56 200;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-  --c-ink: 232 236 250; --c-paper: 10 13 25; --c-pen: 143 161 255; --c-mark: 255 217 61; --c-line: 52 61 100; --c-edge: 108 120 168; --c-ok: 61 214 160; --c-bad: 255 122 122;
-  --c-surface: 21 27 51; --c-raised: 32 40 74; --c-hero: 30 42 112; --c-on-accent: 10 13 25; --c-on-ink: 10 13 25;
-  --c-slate-50: 27 34 62; --c-slate-100: 36 45 82; --c-slate-300: 88 99 140; --c-slate-400: 128 139 176; --c-slate-500: 164 174 206; --c-slate-600: 186 195 220; --c-slate-700: 208 214 233;
-  --c-red-50: 62 24 32; --c-red-100: 84 30 38; --c-red-200: 128 48 56; --c-red-700: 255 178 178;
-  --c-amber-50: 58 44 12; --c-amber-100: 72 54 14; --c-amber-300: 150 112 32; --c-amber-800: 252 211 77; --c-amber-900: 253 230 138;
-  --c-green-50: 14 52 40; --c-green-600: 74 222 128; --c-green-800: 134 239 172; --c-emerald-50: 14 52 40; --c-emerald-800: 110 231 183;
-  --shadow: 0 0 0;
-  --c-mark-soft: 78 65 18; --c-ok-soft: 14 58 46; --c-bad-soft: 76 30 40; --c-pen-soft: 40 52 112; --c-chip: 36 45 82; --sel: .45; --scroll: 108 120 168;
-  --c-heat-0: 30 38 70; --c-heat-1: 44 60 128; --c-heat-2: 66 88 184; --c-heat-3: 108 130 240; --c-heat-4: 170 184 255;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23cbd2ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-  color-scheme: dark;
-  }
-}
-:root[data-theme='dark'] {
-  --c-ink: 232 236 250; --c-paper: 10 13 25; --c-pen: 143 161 255; --c-mark: 255 217 61; --c-line: 52 61 100; --c-edge: 108 120 168; --c-ok: 61 214 160; --c-bad: 255 122 122;
-  --c-surface: 21 27 51; --c-raised: 32 40 74; --c-hero: 30 42 112; --c-on-accent: 10 13 25; --c-on-ink: 10 13 25;
-  --c-slate-50: 27 34 62; --c-slate-100: 36 45 82; --c-slate-300: 88 99 140; --c-slate-400: 128 139 176; --c-slate-500: 164 174 206; --c-slate-600: 186 195 220; --c-slate-700: 208 214 233;
-  --c-red-50: 62 24 32; --c-red-100: 84 30 38; --c-red-200: 128 48 56; --c-red-700: 255 178 178;
-  --c-amber-50: 58 44 12; --c-amber-100: 72 54 14; --c-amber-300: 150 112 32; --c-amber-800: 252 211 77; --c-amber-900: 253 230 138;
-  --c-green-50: 14 52 40; --c-green-600: 74 222 128; --c-green-800: 134 239 172; --c-emerald-50: 14 52 40; --c-emerald-800: 110 231 183;
-  --shadow: 0 0 0;
-  --c-mark-soft: 78 65 18; --c-ok-soft: 14 58 46; --c-bad-soft: 76 30 40; --c-pen-soft: 40 52 112; --c-chip: 36 45 82; --sel: .45; --scroll: 108 120 168;
-  --c-heat-0: 30 38 70; --c-heat-1: 44 60 128; --c-heat-2: 66 88 184; --c-heat-3: 108 130 240; --c-heat-4: 170 184 255;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23cbd2ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-  color-scheme: dark;
-}
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; scroll-behavior: smooth; scrollbar-gutter: stable; overscroll-behavior-y: none; }
