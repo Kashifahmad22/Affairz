@@ -1,6 +1,6 @@
 # Affairz design language
 
-Provisional (set 17 Dec 2026, no earlier design system existed). Change tokens in `apps/web/tailwind.config.js` and `apps/web/src/index.css`; do not hard-code colours in pages.
+Provisional (set 17 Dec 2026). Colour, theme, fonts and shared components are now documented in `docs/DESIGN_SYSTEM.md` (Phase A); tokens live in `apps/web/src/styles/tokens.css`. Do not hard-code colours in pages.
 
 ## Idea
 Exam stationery. Aspirants live in answer sheets, so options are drawn as answer-sheet bubbles and the active state is a filled bubble. The interface stays quiet (paper, ink, hairlines); the colour comes from the pen blue action and the highlighter yellow mark.
@@ -29,13 +29,13 @@ Shape: cards 14px radius, hairline border, no shadow. Controls 12px. Buttons and
 
 ## Rules
 - Visible keyboard focus, skip link, reduced motion respected, safe-area padding under the tab bar.
-- Light and dark follow the device (CSS variables in `index.css`; no manual switch).
+- Light is the default for everyone and ignores the device setting. Dark is an explicit opt-in on the Profile page (tokens in `src/styles/tokens.css`; see `docs/DESIGN_SYSTEM.md`).
 - Motion is short and purposeful: a 240ms fade-up on each new screen, press feedback on buttons and cards, a pop on correct/wrong bubbles, shimmer skeletons while loading. Everything stops under reduced-motion.
 - Cards: flat, hairline border only. Only cards that link (`.card-link`) get a shadow and lift 2px on hover. No eyebrow labels above page titles. The home page is uneven on purpose: one large Practice card beside two small ones.
 - Scrolling: each new screen starts at the top, the header gains a shadow once the page scrolls, and long rows of buttons (admin sections) scroll sideways on phones (`.rail`) instead of wrapping.
 
 ## Dark mode
-Follows the device; no switch. Three-step elevation: page `paper` (10 13 25), `surface` (21 27 51) for cards and fields, `raised` (32 40 74) for hover, chips and skeleton highlights. Hairlines use `line`; anything that must be seen as a control (field and ghost-button borders) uses `edge`, which is 3.9:1 on surface (light mode: same value as `line`, so light is unchanged). Tints that were `colour/10` are now solid tokens (`pen-soft`, `ok-soft`, `bad-soft`, `mark-soft`) so green, red and highlighter read clearly on dark (text on them is 5.5:1 or better). The activity heatmap uses `heat-0..4` tokens. Selection and scrollbar colours are tokens (`--sel`, `--scroll`). Pen blue lightens to 143 161 255 (7:1 on surface); the highlighter yellow is unchanged.
+Explicit opt-in from Profile (never follows the device). Three-step elevation: page `paper` (10 13 25), `surface` (21 27 51) for cards and fields, `raised` (32 40 74) for hover, chips and skeleton highlights. Hairlines use `line`; anything that must be seen as a control (field and ghost-button borders) uses `edge`, which is 3.9:1 on surface (light mode: same value as `line`, so light is unchanged). Tints that were `colour/10` are now solid tokens (`pen-soft`, `ok-soft`, `bad-soft`, `mark-soft`) so green, red and highlighter read clearly on dark (text on them is 5.5:1 or better). The activity heatmap uses `heat-0..4` tokens. Selection and scrollbar colours are tokens (`--sel`, `--scroll`). Pen blue lightens to 143 161 255 (7:1 on surface); the highlighter yellow is unchanged.
 
 Filter dropdowns: every native `select.field` uses `appearance: none`, the surface background, `edge` border, ink text, 44px height, a chevron from the `--select-arrow` variable (a different SVG per scheme), a pen focus ring, and explicit background and colour on `option`/`optgroup`. `color-scheme` is set per theme so the opened list is dark in dark mode. Admin selects use the same `field` class.
 

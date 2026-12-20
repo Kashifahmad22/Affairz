@@ -1,0 +1,71 @@
+# Affairz design system (Phase A foundation)
+
+Status: Phase A1-A4 implemented on `claude/admiring-wozniak-19rjx7`. Not yet applied to existing pages (that is A5/A6 and Phase B, awaiting approval). Product plan: `docs/PRODUCT_EVOLUTION_PLAN.md`. The older page-level notes in `DESIGN.md` (repo root) still describe the screens; where they disagree with this file about colour, theme or fonts, this file wins.
+
+## Principles
+Exam stationery identity kept: ink, paper, pen blue for action, highlighter yellow for importance, answer-sheet bubbles. Light is the default. Status is never colour alone. Every interactive element is at least 44px on touch layouts and reachable and operable by keyboard.
+
+## Where things live
+| What | Where |
+|---|---|
+| Colour tokens (single source of truth) | `apps/web/src/styles/tokens.css` |
+| Contrast test over those tokens, both themes | `apps/web/src/styles/tokens.test.ts` (reads the CSS file) |
+| Self-hosted fonts and licences | `apps/web/src/styles/fonts.css`, `apps/web/src/assets/fonts/` |
+| Theme logic (light default, dark opt-in) | `apps/web/src/lib/theme.ts` |
+| Primitives | `apps/web/src/ui/` (import from `../ui`) |
+| Dev-only gallery | `apps/web/gallery.html` -> `src/ui/gallery/` (`/gallery.html` under `pnpm --filter @affairz/web dev`) |
+| DOM component tests | `*.dom.test.tsx` (happy-dom + Testing Library) |
+| Real-browser gallery checks (axe, focus, overflow, themes) | `tests/e2e/gallery.spec.ts` |
+
+## Colour tokens: three layers
+1. **Primitives** `--p-*`: raw steps, identical in both themes. Never used in components.
+2. **Semantic** `--c-*`: what a colour is for. This is the only layer components and Tailwind use. Names kept from the earlier system (`ink`, `paper`, `pen`, `mark`, `line`, `edge`, `ok`, `bad`, `surface`, `raised`) plus new ones: `muted`, `faint`, `pen-hover`, `warn`/`warn-soft`, `chip`, `overlay`, `on-hero`, `on-mark`.
+3. **Legacy aliases**: the old re-mapped Tailwind names (`slate-*`, `red-*`, `amber-*`, `green-*`, `emerald-*`). Kept only so existing pages render unchanged; they are removed in Phase A6.
+
+Rules: no hard-coded colours in components; a token is added to both themes or neither (a test checks this); a new text/background pair that carries meaning is added to `tokens.test.ts` with its WCAG minimum (4.5:1 text, 3:1 control borders, focus rings, icons).
+
+### Border roles
+`line` is decorative (card edges, dividers). `edge` is the border of anything you can operate (inputs, secondary buttons, switch track) and must reach 3:1 against its background (WCAG 1.4.11).
+
+## Theme policy
+Light for everyone, regardless of the device's light/dark setting. Dark is chosen explicitly on the Profile page and stored on that device (`localStorage` key `affairz_theme`, value `dark`; light removes the key). The retired value `system` is read as light. `index.html` applies a stored dark choice before first paint.
+
+## Typography
+Headings: Bricolage Grotesque (variable, optical size follows the rendered size). Text: Hind, **provisional** pending your decision between Hind, Inter and Source Sans 3 (gallery "Body font specimen"). All fonts are self-hosted (SIL OFL 1.1, licence texts beside the files); nothing is requested from Google. Latin and Latin-Extended ship for the English UI (this covers the rupee sign); Devanagari (Hind 400 and 700) loads only when a page shows Hindi, which today means admin fields. Whichever body font is chosen keeps Hind as the Devanagari fallback.
+
+## Shape
+Radius: controls 8px (`rounded-control`), cards 14px (`rounded-card`, unchanged), chips and switches fully round. Cards are border-first with no shadow; shadow only on floating layers. Existing pages still use 12px fields and pill buttons until A6.
+
+## Primitives (`src/ui`)
+| Component | Notes |
+|---|---|
+| `Button`, `buttonClasses` | primary / secondary / quiet / danger; sm 36 (dense desktop only), md 44, lg 48; `loading` disables, sets `aria-busy`, keeps width; `type="button"` by default; `buttonClasses` styles a Link or anchor the same way |
+| `FormField` | joins label, hint, error and the control: `for`/`id`, `aria-describedby`, `aria-invalid`, error announced (`role="alert"`) |
+| `Input`, `Textarea`, `Select` | 44px, 16px text (no iOS zoom), 3:1 border, native select with theme-aware chevron |
+| `Checkbox` | native input, 44px hit area, optional description |
+| `Switch` | `role="switch"`, immediate effect; Space and Enter; state in `aria-checked` and thumb position |
+| `Badge`, `Alert`, `EmptyState`, `Card` | status uses icon plus words; danger alerts interrupt, others are polite |
+| `Tabs` | WAI-ARIA, automatic activation, arrows / Home / End, roving tabindex, Tab enters the panel |
+| `Dialog` | modal in a portal: focus moves in and is trapped, Esc closes, page behind inert and scroll-locked, focus returns to the opener; `alertdialog` for questions that need an answer |
+
+Not built yet (deliberately, quality over count): Table, Toast, Tooltip, Menu/Popover, SegmentedControl, Pagination, Breadcrumb, PageHeader, StatCard, Stepper. They arrive with the screens that need them (A5/Phase C).
+
+## Using it
+```tsx
+import { Button, FormField, Input } from '../ui';
+<FormField label="Email" hint="We never share it" error={error} required>
+  {(control) => <Input type="email" {...control} />}
+</FormField>
+<Button loading={saving} onClick={save}>Save</Button>
+```
+Existing `components/Field.tsx`, `.btn`, `.field` and `.card` classes keep working and are migrated page by page later.
+
+## Phase A findings fixed in the tokens (measured, light theme)
+| Pair | Before | After |
+|---|---|---|
+| Control border on white (`edge`) | 1.33:1 | 3.95:1 (3.60:1 on paper) |
+| Success text (`ok`) on white / on its soft fill | 4.36 / 3.83 | 5.35 / 4.70 |
+| Danger text (`bad`) on its soft fill | 4.39 | 4.98 |
+| Hint text (`faint`, was slate-500) on paper | 4.33 | 4.84 (5.31 on white) |
+| Dark theme: text on the highlighter | 1.17 | 13.0 (new `on-mark`, used in Patterns) |
+These make some existing outlines (fields, ghost buttons) visibly darker in light mode and success/danger text slightly deeper. That is intentional.
