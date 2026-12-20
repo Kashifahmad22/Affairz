@@ -8,7 +8,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
   const auto = useId();
   const inputId = id ?? auto;
   const descId = description ? `${inputId}-desc` : undefined;
-  return <div className={cx('flex min-h-11 items-start gap-3 py-2', className)}>
+  return <div className={cx('flex min-h-11 items-start gap-3 py-2', rest.disabled && 'opacity-60', className)}>
     <input ref={ref} id={inputId} type="checkbox" aria-describedby={descId} className="mt-0.5 h-5 w-5 flex-none cursor-pointer rounded accent-[rgb(var(--c-pen))] disabled:cursor-not-allowed" {...rest} />
     <div className="min-w-0">
       <label htmlFor={inputId} className="cursor-pointer text-[15px] font-medium text-ink">{label}</label>
