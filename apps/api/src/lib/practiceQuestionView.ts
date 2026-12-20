@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { practicePyqSelect } from './publicProjections';
+import { practicePyqSelect, publishedPyqWhere } from './publicProjections';
 
 /**
  * The one place that decides which fields of a practice question a student receives. Both the practice session route and any later route
@@ -10,6 +10,9 @@ export type CaOption = { label: string; textEn: string };
 
 /** What to read for a current-affairs practice question. Never includes `correctLabel`, `explanationEn` or `aiDrafted`. */
 export const caPracticeSelect = { id: true, format: true, questionEn: true, options: true, currentAffair: { select: { id: true, headlineEn: true, publishedAt: true, subjects: { take: 1, select: { subject: { select: { nameEn: true } } } } } } } as const satisfies Prisma.NewsPracticeQuestionSelect;
+
+/** Which past questions are practisable by students: published, objective, Prelims. Shared by the practice routes. */
+export const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' }, paper: { stage: 'PRELIMS' } } as const;
 
 export type PyqPracticeRow = Prisma.PYQQuestionGetPayload<{ select: typeof practicePyqSelect }>;
 export type CaPracticeRow = Prisma.NewsPracticeQuestionGetPayload<{ select: typeof caPracticeSelect }>;
