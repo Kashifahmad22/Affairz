@@ -33,21 +33,22 @@ test.describe('Today home page', () => {
     const stamp = Date.now();
     const email = `today.${stamp}@example.org`; emails.push(email);
     weakToken = (await (await api.post('/api/v1/auth/register', { data: { email, password: `Today-Check-${stamp}`, name: 'Today Check' } })).json()).data.token;
-    // Answer the biggest subject's magazine questions wrongly, on purpose, so that subject is the student's weakest.
+    // Answer the sampled magazine questions wrongly, on purpose. The subject a question is SHOWN under in a practice set is not always the one its
+    // answer is COUNTED under (an article with several subjects counts toward its alphabetically first, D3), so the student's weakest subject is
+    // read back from the progress response, by the same rule Today uses, instead of being predicted from the practice set.
     const questions = (await (await api.get('/api/v1/practice/session?source=CA&count=50')).json()).data.questions as { id: string; subject: string | null; options: { label: string }[] }[];
-    const bySubject = new Map<string, typeof questions>();
-    for (const q of questions) if (q.subject) bySubject.set(q.subject, [...(bySubject.get(q.subject) ?? []), q]);
-    const [subject, list] = [...bySubject.entries()].sort((a, b) => b[1].length - a[1].length)[0] ?? ['', []];
-    test.skip(list.length < 5, 'The dev database has no subject with five practice questions.');
-    for (const q of list.slice(0, 6)) {
+    for (const q of questions.filter((item) => item.subject)) {
       const key = (await (await api.post('/api/v1/practice/ca-check', { data: { questionId: q.id, label: 'A' } })).json()).data.correctOptionId as string;
       const wrong = q.options.find((o) => o.label !== key)!.label;
       await api.post('/api/v1/practice/ca-attempts', { data: { questionId: q.id, label: wrong }, headers: { Authorization: `Bearer ${weakToken}` } });
     }
-    weakSubject = subject;
     const progress = (await (await api.get('/api/v1/practice/progress?tzOffset=330', { headers: { Authorization: `Bearer ${weakToken}` } })).json()).data;
-    const row = progress.bySubject.find((r: { subject: string }) => r.subject === subject);
-    weakCounts = { correct: row.correct, scored: row.correct + row.wrong };
+    const scored = (r: { correct: number; wrong: number }) => r.correct + r.wrong;
+    const weak = (progress.bySubject as { subject: string; correct: number; wrong: number }[])
+      .filter((r) => r.subject !== 'Unclassified' && scored(r) >= 5 && r.correct * 100 < 60 * scored(r))
+      .sort((x, y) => x.correct * scored(y) - y.correct * scored(x) || scored(y) - scored(x) || x.subject.localeCompare(y.subject))[0];
+    test.skip(!weak, 'The dev database has no subject with five counted practice answers.');
+    weakSubject = weak!.subject; weakCounts = { correct: weak!.correct, scored: scored(weak!) };
     await api.dispose();
   });
   test.afterAll(async () => {
