@@ -26,7 +26,7 @@ router.get('/students/:id/audit', async (req, res, next) => {
     const id = z.string().uuid().parse(req.params.id);
     const user = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true, createdAt: true } });
     if (!user) return res.status(404).json({ success: false, error: { message: 'Student not found' } });
-    const rows = await loadAttemptRows(id);
+    const { rows } = await loadAttemptRows(id);
     res.json({ success: true, data: { user, ...auditAttempts(rows) } });
   } catch (error) { next(error); }
 });

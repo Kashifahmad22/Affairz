@@ -11,6 +11,7 @@ import { buildProgress } from './modules/practice/progress';
  * and shows what the old fixed read cap does to a larger one (it drops the OLDEST answers, so a later retry starts to look like the
  * first answer). `reference` reads every row with the same joins, so it is the answer the loader must give.
  */
+
 const suffix = `hist-${Date.now()}`;
 const password = 'history-pass-123';
 const api = (path: string) => `/api/v1${path}`;
@@ -61,27 +62,43 @@ describe('attempt history loading', () => {
   });
   const progress = async () => (await request(app).get(api('/practice/progress?tzOffset=0')).set({ Authorization: `Bearer ${token}` })).body.data;
 
-  it('returns every row of a small history, newest first, as past-question and current-affairs rows', async () => {
-    const rows = await loadAttemptRows(userId);
+  it('returns every row of a small history, newest first with the id as tie-break, as past-question and current-affairs rows', async () => {
+    const { rows, truncated } = await loadAttemptRows(userId);
     const { pyq, news } = await reference(userId);
-    expect(rows).toHaveLength(pyq.length + news.length); expect(rows).toHaveLength(32);
-    const sorted = (list: { id: string }[]) => list.map((r) => r.id).sort();
-    expect(sorted(rows.slice(0, pyq.length))).toEqual(sorted(pyq)); expect(sorted(rows.slice(pyq.length))).toEqual(sorted(news));
-    for (const part of [rows.slice(0, pyq.length), rows.slice(pyq.length)]) part.slice(1).forEach((row, i) => expect(row.createdAt.getTime()).toBeLessThanOrEqual(part[i].createdAt.getTime()));
+    expect(truncated).toBe(false); expect(rows).toHaveLength(32);
+    expect(rows.slice(0, pyq.length).map((r) => r.id)).toEqual(pyq.map((r) => r.id));
+    expect(rows.slice(pyq.length).map((r) => r.id)).toEqual(news.map((r) => r.id));
+    expect(rows.slice(0, pyq.length)).toEqual(pyq);
     expect(rows.slice(pyq.length).every((r) => r.pyqQuestion.id.startsWith('ca:') && r.pyqQuestion.subject?.nameEn === `History ${suffix}`)).toBe(true);
   });
-  it('counts each question once, on its first answer, in the Progress figures', async () => {
+  it('counts each question once, on its first answer, in the Progress figures, with no truncated field', async () => {
     const body = await progress();
     // 3 past questions (first answer wrong) and 2 current-affairs questions (first answer wrong)
     expect(body.totals).toMatchObject({ attempted: 5, correct: 0, wrong: 5 }); expect(body.repeats).toBe(27);
     expect(body.bySubject.find((s: { subject: string }) => s.subject === `History ${suffix}`)).toMatchObject({ attempted: 5, wrong: 5 });
     expect(body).not.toHaveProperty('truncated');
   });
-  it('drops the oldest answers when the read cap is lower than the history, so a retry starts to look like the first answer', async () => {
-    const full = buildProgress(await loadAttemptRows(userId), 0);
-    const capped = buildProgress(await loadAttemptRows(userId, { cap: 12 }), 0);
-    expect(full.totals.correct).toBe(0);
-    expect(capped.totals.correct).toBeGreaterThan(0);        // the wrong first answers were dropped: later right answers now count
+  it('gives the same rows and figures whatever the batch size, including batches that end between rows with the same time', async () => {
+    const whole = await loadAttemptRows(userId); const figures = JSON.stringify(buildProgress(whole.rows, 0, new Date('2040-01-01T00:00:00Z')));
+    for (const batchSize of [1, 2, 3, 4, 5, 7, 9, 22, 23, 24, 100]) {
+      const paged = await loadAttemptRows(userId, { batchSize });
+      expect(paged.truncated, `batch ${batchSize}`).toBe(false);
+      expect(paged.rows.map((r) => r.id), `batch ${batchSize}`).toEqual(whole.rows.map((r) => r.id));
+      expect(JSON.stringify(buildProgress(paged.rows, 0, new Date('2040-01-01T00:00:00Z'))), `batch ${batchSize}`).toBe(figures);
+    }
+  });
+  it('reads a history of exactly the ceiling completely, and reports truncated only when an older answer exists', async () => {
+    expect((await loadAttemptRows(userId, { maxRows: 23, batchSize: 5 })).truncated).toBe(false);     // 23 past answers fit exactly; 9 current-affairs answers are under it
+    const over = await loadAttemptRows(userId, { maxRows: 22, batchSize: 5 });
+    expect(over.truncated).toBe(true); expect(over.rows).toHaveLength(22 + 9);
+    expect((await loadAttemptRows(userId, { maxRows: 9 })).truncated).toBe(true);
+  });
+  it('never returns figures from a cut-off history without saying so: at a lowered ceiling the figures differ and truncated is set', async () => {
+    const full = buildProgress((await loadAttemptRows(userId)).rows, 0);
+    const cut = await loadAttemptRows(userId, { maxRows: 12 });
+    const capped = buildProgress(cut.rows, 0);
+    expect(cut.truncated).toBe(true);
+    expect(capped.totals.correct).toBeGreaterThan(full.totals.correct);      // the wrong first answers were cut: later right answers now count as first
     expect(capped.repeats).toBeLessThan(full.repeats);
   });
 });

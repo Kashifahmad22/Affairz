@@ -114,7 +114,7 @@ router.get('/stats', requireAuth, async (req: AuthRequest, res, next) => {
 router.get('/progress', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const offset = Math.min(Math.max(Math.round(Number(req.query.tzOffset)), -840), 840);
-    const rows = await loadAttemptRows(req.user!.id);
+    const { rows } = await loadAttemptRows(req.user!.id);
     res.json({ success: true, data: buildProgress(rows, Number.isFinite(offset) ? offset : 330) });
   } catch (error) { next(error); }
 });
