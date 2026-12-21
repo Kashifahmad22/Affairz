@@ -74,7 +74,7 @@ test.describe('Progress Insights', () => {
   test('a student with saved answers sees exactly the figures the server recorded, reached from the keyboard', async ({ page }) => {
     const token = await newStudent();
     const api = await request.newContext({ baseURL: API, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
-    const questions = ((await (await api.get('/api/v1/practice/session?source=CA&count=50')).json()).data.questions as { id: string; options: { label: string }[] }[]).slice(0, 10);
+    const questions = ((await (await api.get('/api/v1/practice/session?source=CA&count=50')).json()).data.questions as { id: string; subject: string | null; options: { label: string }[] }[]).slice(0, 10);
     test.skip(questions.length < 4, 'The dev database has too few published current-affairs questions.');
     const answer = (q: { id: string }, label: string) => api.post('/api/v1/practice/ca-attempts', { data: { questionId: q.id, label } });
     const rightLabel = async (q: { id: string; options: { label: string }[] }) => (await (await api.post('/api/v1/practice/ca-check', { data: { questionId: q.id, label: q.options[0]!.label } })).json()).data.correctOptionId as string;
@@ -84,6 +84,9 @@ test.describe('Progress Insights', () => {
     await answer(questions[0]!, await wrongLabel(questions[0]!));   // a retry: saved, but not counted again
     const server = (await (await api.get('/api/v1/practice/progress?tzOffset=0')).json()).data as Progress;
     expect(server.repeats).toBe(1);
+    // B6.3: the subject each question was shown under is the subject its answer is counted under.
+    const shown = new Map<string, number>(); for (const q of questions) if (q.subject) shown.set(q.subject, (shown.get(q.subject) ?? 0) + 1);
+    for (const [subject, count] of shown) expect(server.bySubject.find((row) => row.subject === subject)?.attempted, `answers counted under "${subject}"`).toBe(count);
     const scored = server.totals.correct + server.totals.wrong;
 
     const w = watch(page);
