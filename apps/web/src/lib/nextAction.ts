@@ -31,16 +31,20 @@ export function weakestSubject(rows: SubjectTally[]): SubjectTally | undefined {
  * 1. a weak subject, 2. the latest daily edition, 3. a first practice set (signed in, nothing answered yet), 4. how current affairs is asked.
  * Nothing here is learned or scored by a model.
  */
+/** The practice set for one subject: its id is used only when exactly one subject has that name, otherwise a mixed set. */
+export function practiceSubjectPath(subjects: { id: string; nameEn: string }[] | undefined, subject: string): string {
+  const matches = subjects?.filter((s) => s.nameEn === subject) ?? [];
+  const base = `/practice?source=MIXED&count=${SET_SIZE}`;
+  return matches.length === 1 ? `${base}&subjectId=${matches[0]!.id}` : base;
+}
+
 export function chooseNextAction({ signedIn, progress, subjects, latestEdition }: NextActionInput): NextAction {
   const weak = signedIn && progress ? weakestSubject(progress.bySubject) : undefined;
   if (weak) {
-    const matches = subjects?.filter((subject) => subject.nameEn === weak.subject) ?? [];
-    const subjectId = matches.length === 1 ? matches[0]!.id : undefined;
-    const base = `/practice?source=MIXED&count=${SET_SIZE}`;
     return {
       rule: 'weak-subject', title: `Practise ${weak.subject}`,
       reason: `You answered ${weak.correct} of ${scored(weak)} ${weak.subject} questions correctly. A short set will help.`,
-      button: `Practise ${SET_SIZE} questions`, to: subjectId ? `${base}&subjectId=${subjectId}` : base,
+      button: `Practise ${SET_SIZE} questions`, to: practiceSubjectPath(subjects, weak.subject),
     };
   }
   if (latestEdition) {

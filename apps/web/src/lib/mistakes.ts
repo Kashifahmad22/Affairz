@@ -44,3 +44,6 @@ export function markCleared(key: string, now: Date = new Date()): boolean {
 /** A cleared question stays hidden until the student saves a newer attempt (in Practice or Solve), which brings it back if it is still a mistake. */
 export const isCleared = (cleared: Cleared, item: MistakeItem): boolean => { const at = cleared[mistakeKey(item)]; return !!at && Date.parse(at) > Date.parse(item.lastAttemptAt); };
 export const visibleMistakes = (items: MistakeItem[], cleared: Cleared): MistakeItem[] => items.filter((item) => !isCleared(cleared, item));
+
+/** How many open mistakes to show: with one page the exact figure is known (less what was cleared on this device); with more pages only the server total is. */
+export const openMistakeCount = (page: MistakePage, cleared: Cleared): number => (page.nextCursor ? page.total : visibleMistakes(page.items, cleared).length);

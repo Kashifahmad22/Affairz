@@ -5,7 +5,7 @@ import { getJson } from '../../lib/api';
 import { useSignedIn } from '../../lib/session';
 import { useBookmarks } from '../../lib/useBookmarks';
 import { loadSavedFacts } from '../../lib/savedFacts';
-import { loadCleared, mistakesQuery, visibleMistakes, type MistakePage } from '../../lib/mistakes';
+import { loadCleared, mistakesQuery, openMistakeCount, type MistakePage } from '../../lib/mistakes';
 
 const noFilters = { kind: '', outcome: '', subjectId: '' } as const;
 const tile = 'card flex min-h-[44px] flex-col justify-center p-4 hover:border-pen';
@@ -22,8 +22,7 @@ export function RevisionOverview({ tab }: { tab: string }) {
   const facts = useMemo(() => (tab ? loadSavedFacts().length : 0), [tab]);
   const open = useMemo(() => {
     if (!mistakes.data) return null;
-    // One page holds them all: apply what was cleared on this device. With more pages the exact figure is unknown, so the server total is shown.
-    return mistakes.data.nextCursor ? mistakes.data.total : visibleMistakes(mistakes.data.items, loadCleared()).length;
+    return openMistakeCount(mistakes.data, loadCleared());
   }, [mistakes.data, tab]);
   if (!signedIn) return null;
   const savedCount = bookmarks.query.isSuccess ? bookmarks.news.length + bookmarks.pyqs.length : null;
