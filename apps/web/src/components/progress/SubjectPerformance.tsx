@@ -16,7 +16,7 @@ export function SubjectPerformance({ bySubject }: { bySubject: Progress['bySubje
       return <li key={row.subject}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span className="font-medium">{row.subject}</span>
-          <span className="text-sm">{percent === null ? 'No scored answers yet' : `${correct} of ${scored} scored answers right (${percent}%)`}</span>
+          <span className="text-sm">{percent === null ? 'No scored answers yet' : `${correct} of ${scored} scored ${scored === 1 ? 'answer' : 'answers'} right (${percent}%)`}</span>
         </div>
         {row.status === 'judged' && percent !== null && <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-chip"><div className="h-full bg-pen" style={{ width: `${percent}%` }} /></div>}
         {row.status === 'too-few' && row.subject !== 'Unclassified' && percent !== null && <p className="mt-1 text-sm text-muted">Too few answers to judge ({scored} scored so far, {MIN_SCORED_ANSWERS} needed).</p>}

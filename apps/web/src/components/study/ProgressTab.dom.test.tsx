@@ -63,6 +63,10 @@ describe('My progress tab (account insights)', () => {
     expect(rows[2]).toContain('Too few answers to judge (3 scored so far, 5 needed)'); expect(rows[2]).not.toContain('Needs practice');
     expect(rows[3]).not.toContain('Needs practice'); expect(rows[3]).not.toContain('Too few');
   });
+  it('uses the singular for one scored answer in a subject', async () => {
+    localStorage.setItem('affairz_token', 't'); fake.routes['/practice/progress'] = progress({ bySubject: [{ subject: 'Law', ...t(1, 0, 1) }] }); open();
+    expect(await screen.findByText('0 of 1 scored answer right (0%)')).toBeTruthy();
+  });
   it('shows active days over 7 and 30 days and the streak with its definition', async () => {
     localStorage.setItem('affairz_token', 't'); fake.routes['/practice/progress'] = progress(); open();
     const section = (await screen.findByRole('heading', { name: 'Consistency' })).closest('section')!;
