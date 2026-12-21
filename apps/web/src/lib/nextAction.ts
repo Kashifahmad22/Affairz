@@ -19,7 +19,7 @@ export type NextAction = { rule: 'weak-subject' | 'latest-edition' | 'first-set'
 
 const scored = (row: SubjectTally) => row.correct + row.wrong;
 /** Strictly below the threshold, worked out from the counts, so a rounded 60% is never mistaken for 59%. */
-const isWeak = (row: SubjectTally) => scored(row) >= MIN_SCORED_ANSWERS && row.correct * 100 < WEAK_BELOW_PERCENT * scored(row);
+export const isWeak = (row: SubjectTally) => scored(row) >= MIN_SCORED_ANSWERS && row.correct * 100 < WEAK_BELOW_PERCENT * scored(row);
 
 /** The weakest subject: lowest share right, then the one with more answers, then alphabetical so the result never flickers. "Unclassified" cannot be practised by subject. */
 export function weakestSubject(rows: SubjectTally[]): SubjectTally | undefined {
