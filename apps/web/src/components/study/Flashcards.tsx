@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SkeletonList } from '../Skeleton';
 import { buildCards, loadMarks, orderDeck, recordStudyDay, saveMarks, type Card, type Mark } from '../../lib/study';
@@ -15,6 +15,8 @@ export function Flashcards({ subjectId, month }: { subjectId: string; month: str
   const [hideKnown, setHideKnown] = useState(false);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  useEffect(() => { if (!announce) return; const t = window.setTimeout(() => setAnnounce(''), 1500); return () => window.clearTimeout(t); }, [announce]);
   const cards = useMemo<(Card | SavedCard)[]>(() => (savedMode ? savedFactCards(saved, query.data) : buildCards(query.data ?? [])), [savedMode, saved, query.data]);
   const [deck, setDeck] = useState<typeof cards>([]);
   const [deckKey, setDeckKey] = useState('');
@@ -36,7 +38,8 @@ export function Flashcards({ subjectId, month }: { subjectId: string; month: str
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted"><span>{known} of {cards.length} cards known</span><label className="flex min-h-[44px] items-center gap-2"><input className="h-5 w-5" type="checkbox" checked={hideKnown} onChange={(e) => setHideKnown(e.target.checked)} /> Hide cards I know</label></div>
     {!card ? <div className="card p-8 text-center"><p className="text-xl">Deck finished.</p><p className="mt-2 text-muted">{deck.length} cards reviewed this round.</p><button onClick={() => { setDeckKey(''); }} className="btn-primary mt-4">Start again</button></div> : <>
       <p className="text-sm text-faint">Card {index + 1} of {deck.length} · {card.subject}</p>
-      <button onClick={() => setFlipped((f) => !f)} aria-label="Flip card" className="card block min-h-[16rem] w-full p-6 text-left transition-colors hover:border-pen md:min-h-[18rem] md:p-10"><p className="text-sm font-semibold text-pen">{flipped ? 'Fact' : 'What do you remember about…'}</p><p className={`mt-4 whitespace-pre-wrap ${flipped ? 'text-xl' : 'text-2xl font-medium'}`}>{flipped ? card.back : card.front}</p>{!flipped && <p className="mt-6 text-sm text-muted">Tap to reveal</p>}</button>
+      <button onClick={() => { setAnnounce(flipped ? 'Question shown.' : 'Fact shown.'); setFlipped((f) => !f); }} className="card block min-h-[16rem] w-full p-6 text-left transition-colors hover:border-pen md:min-h-[18rem] md:p-10"><p className="text-sm font-semibold text-pen">{flipped ? 'Fact' : 'What do you remember about…'}</p><p className={`mt-4 whitespace-pre-wrap ${flipped ? 'text-xl' : 'text-2xl font-medium'}`}>{flipped ? card.back : card.front}</p>{!flipped && <p className="mt-6 text-sm text-muted">Tap to reveal</p>}</button>
+      <p role="status" className="sr-only">{announce}</p>
       {flipped ? <div className="flex gap-3"><button onClick={() => mark('again')} className="btn-ghost flex-1">Practise again</button><button onClick={() => mark('known')} className="btn-primary flex-1">I know this</button></div> : null}
       {'changed' in card && card.changed && <p role="note" className="rounded-2xl bg-pen-soft p-3 text-sm">This is the fact as you saved it. The article's fact has changed since, so open the article to see the latest.</p>}
       {savedMode && 'index' in card && <><button type="button" onClick={() => { const result = removeSavedFact({ articleId: card.articleId, index: card.index }); setRemoveFailed(result === 'blocked'); setSaved(loadSavedFacts()); }} className="btn-ghost min-h-[44px]">Remove from saved facts</button>{removeFailed && <p role="alert" className="text-sm text-bad">Saving is unavailable in this browser.</p>}</>}

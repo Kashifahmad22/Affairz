@@ -110,8 +110,7 @@ test.describe('Revision', () => {
       await page.goto('/study'); await page.getByRole('button', { name: /^Saved facts \(1\)/ }).click();
       await expect(page.getByText('Card 1 of 1', { exact: false })).toBeVisible();
       expect(await noSideScroll(page)).toBe(true);
-      // Known, older finding on the Flashcards card (not part of B4): its "Flip card" label does not contain the visible text. Everything else must be clean.
-      expect(await axeViolations(page, ['label-content-name-mismatch'])).toEqual([]);
+      expect(await axeViolations(page)).toEqual([]);
       await page.getByRole('button', { name: 'Remove from saved facts' }).click();
       await expect(page.getByText(/No saved facts yet/)).toBeVisible();
     }

@@ -13,6 +13,9 @@ const stored = (text: string, index = 0) => ({ articleId: 'art1', index, headlin
 const open = () => renderPage(<Study />, '/study');
 const showSaved = async () => { fireEvent.click(await screen.findByRole('button', { name: /Saved facts \(/ })); };
 
+// The card button is named by its visible text: the question side, or "Fact" once flipped.
+const FLIP = /^(What do you remember about|Fact)/;
+
 describe('Flashcards: Saved facts scope', () => {
   beforeEach(() => { fake.reset(); localStorage.clear(); fake.routes = { '/news/study': articles, '/catalog/subjects': [], '/news/months': [] }; });
 
@@ -26,7 +29,7 @@ describe('Flashcards: Saved facts scope', () => {
   it('builds the deck from saved facts only, showing the saved text and noting that the article changed', async () => {
     localStorage.setItem('affairz_saved_facts', JSON.stringify([stored('Cost is 10,000 crore')])); open(); await showSaved();
     expect(await screen.findByText('Card 1 of 1 · Polity')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Flip card' }));
+    fireEvent.click(screen.getByRole('button', { name: FLIP }));
     expect(screen.getByText('Cost is 10,000 crore')).toBeTruthy(); expect(screen.queryByText('Cost is 12,000 crore')).toBeNull();
     expect((await screen.findByRole('note')).textContent).toContain('has changed since');
     expect(screen.getByRole('link', { name: 'Open the full article' }).getAttribute('href')).toBe('/news/art1');
@@ -39,7 +42,7 @@ describe('Flashcards: Saved facts scope', () => {
   });
   it('uses the same known / again marks as the all-facts deck', async () => {
     localStorage.setItem('affairz_saved_facts', JSON.stringify([stored('Cost is 12,000 crore')])); open(); await showSaved();
-    fireEvent.click(await screen.findByRole('button', { name: 'Flip card' })); fireEvent.click(screen.getByRole('button', { name: 'I know this' }));
+    fireEvent.click(await screen.findByRole('button', { name: FLIP })); fireEvent.click(screen.getByRole('button', { name: 'I know this' }));
     expect(JSON.parse(localStorage.getItem('affairz_card_marks')!)).toEqual({ 'art1:0': 'known' });
   });
   it('removes a fact from the deck and from storage', async () => {

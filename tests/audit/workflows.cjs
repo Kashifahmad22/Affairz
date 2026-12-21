@@ -124,7 +124,7 @@ const tab = (name) => page.locator('[aria-label="Admin sections"]').getByText(na
     if (!body.includes(`Workflow article ${stamp}`)) throw new Error('saved article missing from profile'); return `profile text length ${body.length}`;
   });
   await step(11, 'Practice progress page (/study → My progress) loads', async () => { await page.goto(`${WEB}/study`); await page.getByText('My progress', { exact: true }).click(); await page.waitForTimeout(900); await shot('student-progress'); });
-  await step(11, 'Flashcards flip and quiz tabs work on the Study page', async () => { await page.getByText('Flashcards', { exact: true }).click(); await page.getByRole('button', { name: 'Flip card' }).click(); await page.getByText('Quiz', { exact: true }).click(); await page.waitForTimeout(600); await shot('student-study'); });
+  await step(11, 'Flashcards flip and quiz tabs work on the Study page', async () => { await page.getByText('Flashcards', { exact: true }).click(); await page.getByRole('button', { name: /What do you remember about|^Fact/ }).click(); await page.getByText('Quiz', { exact: true }).click(); await page.waitForTimeout(600); await shot('student-study'); });
 
   // ---------- J12 edit and archive
   page = admin;

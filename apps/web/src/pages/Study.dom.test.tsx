@@ -22,6 +22,9 @@ const marks = () => JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<stri
 const open = (path = '/study') => renderPage(<Study />, path);
 const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 
+// The card button is named by its visible text: the question side, or "Fact" once flipped.
+const FLIP = /^(What do you remember about|Fact)/;
+
 describe('Study (characterisation)', () => {
   beforeEach(() => {
     fake.reset(); localStorage.clear();
@@ -84,14 +87,14 @@ describe('Study (characterisation)', () => {
       open();
       expect(await screen.findByText('0 of 3 cards known')).toBeTruthy();
       expect(screen.getByText('Card 1 of 3 · Polity')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Flip card' }).textContent).toContain('Rail corridor approved (1 of 2)');
+      expect(screen.getByRole('button', { name: FLIP }).textContent).toContain('Rail corridor approved (1 of 2)');
     });
 
     it('flips to the fact, then records known, remembers it on this device, counts the study day and moves on', async () => {
       open();
       await screen.findByText('Card 1 of 3 · Polity');
-      fireEvent.click(screen.getByRole('button', { name: 'Flip card' }));
-      expect(screen.getByRole('button', { name: 'Flip card' }).textContent).toContain('Cost is 10,000 crore');
+      fireEvent.click(screen.getByRole('button', { name: FLIP }));
+      expect(screen.getByRole('button', { name: FLIP }).textContent).toContain('Cost is 10,000 crore');
       fireEvent.click(screen.getByRole('button', { name: 'I know this' }));
       expect(marks()).toEqual({ 'art1:0': 'known' });
       expect(localStorage.getItem('affairz_study_days')).toMatch(/\d{4}-\d{2}-\d{2}/);
@@ -103,7 +106,7 @@ describe('Study (characterisation)', () => {
       open();
       await screen.findByText('Card 1 of 3 · Polity');
       expect(screen.queryByRole('button', { name: 'I know this' })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Flip card' }));
+      fireEvent.click(screen.getByRole('button', { name: FLIP }));
       fireEvent.click(screen.getByRole('button', { name: 'Practise again' }));
       expect(marks()).toEqual({ 'art1:0': 'again' });
     });
@@ -113,7 +116,7 @@ describe('Study (characterisation)', () => {
       open();
       expect(await screen.findByText('1 of 3 cards known')).toBeTruthy();
       expect(screen.getByText('Card 1 of 3 · Polity')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Flip card' }).textContent).toContain('Rail corridor approved (2 of 2)');
+      expect(screen.getByRole('button', { name: FLIP }).textContent).toContain('Rail corridor approved (2 of 2)');
       expect(screen.getByRole('link', { name: 'Open the full article' }).getAttribute('href')).toBe('/news/art1');
       fireEvent.click(screen.getByLabelText('Hide cards I know'));
       await screen.findByText('Card 1 of 2 · Polity');
@@ -129,7 +132,7 @@ describe('Study (characterisation)', () => {
       open();
       for (let i = 0; i < 3; i += 1) {
         await screen.findByText(`Card ${i + 1} of 3`, { exact: false });
-        fireEvent.click(screen.getByRole('button', { name: 'Flip card' }));
+        fireEvent.click(screen.getByRole('button', { name: FLIP }));
         fireEvent.click(screen.getByRole('button', { name: 'I know this' }));
       }
       expect(await screen.findByText('Deck finished.')).toBeTruthy();
@@ -226,7 +229,7 @@ describe('Study (characterisation)', () => {
       expect(await screen.findByText('0-day streak')).toBeTruthy();
       expect(screen.getByText(/Study a card or quiz question to start one\./)).toBeTruthy();
       await screen.findByText('Card 1 of 3 · Polity');
-      fireEvent.click(screen.getByRole('button', { name: 'Flip card' }));
+      fireEvent.click(screen.getByRole('button', { name: FLIP }));
       fireEvent.click(screen.getByRole('button', { name: 'I know this' }));
       expect(await screen.findByText('1-day streak')).toBeTruthy();
       expect(screen.getByText(/You have studied today\./)).toBeTruthy();
