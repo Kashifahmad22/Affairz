@@ -31,6 +31,9 @@ export default defineConfig({
     { name: 'progress-mobile', testMatch: '**/progress.spec.ts', use: { viewport: { width: 375, height: 812 } } },
     { name: 'progress-tablet', testMatch: '**/progress.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
     { name: 'progress-desktop', testMatch: '**/progress.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'login-mobile', testMatch: '**/login.spec.ts', use: { viewport: { width: 375, height: 812 } } },
+    { name: 'login-tablet', testMatch: '**/login.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
+    { name: 'login-desktop', testMatch: '**/login.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'authenticated', testMatch: '**/authenticated.spec.ts', use: { viewport: { width: 1440, height: 1000 } } },
   ],
   webServer: [

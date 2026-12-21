@@ -1,3 +1,4 @@
+import axe from 'axe-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen, waitFor } from '@testing-library/react';
@@ -95,5 +96,62 @@ describe('Login page (behaviour pinned before the tab keyboard work)', () => {
     await user.click(submitButton());
     expect((await screen.findByRole('alert')).textContent).toContain('No fake route');
     expect(localStorage.getItem('affairz_token')).toBeNull(); expect(url()).toBe('/login');
+  });
+});
+
+describe('Login tabs: keyboard and ARIA', () => {
+  beforeEach(() => { fake.reset(); localStorage.clear(); });
+
+  it('makes only the selected tab a Tab stop and gives both tabs ids', () => {
+    open('/login');
+    expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('tabindex')])).toEqual([['Sign in', '0'], ['Create account', '-1']]);
+    for (const t of screen.getAllByRole('tab')) expect(t.id).toBeTruthy();
+  });
+  it('makes Create account the Tab stop when the page opens on it', () => {
+    open('/signup');
+    expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('tabindex')])).toEqual([['Sign in', '-1'], ['Create account', '0']]);
+  });
+  it('has one tabpanel around the form, labelled by the selected tab, which both tabs control', async () => {
+    const user = userEvent.setup(); open('/login');
+    const panels = screen.getAllByRole('tabpanel'); expect(panels).toHaveLength(1);
+    expect(panels[0].getAttribute('aria-labelledby')).toBe(tab('Sign in').id);
+    expect(panels[0].contains(screen.getByLabelText('Email'))).toBe(true); expect(panels[0].contains(screen.getByRole('heading', { level: 1 }))).toBe(false);
+    for (const name of ['Sign in', 'Create account']) expect(tab(name).getAttribute('aria-controls')).toBe(panels[0].id);
+    await user.click(tab('Create account'));
+    expect(screen.getByRole('tabpanel').id).toBe(panels[0].id); expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(tab('Create account').id);
+    expect(tab('Create account').getAttribute('tabindex')).toBe('0'); expect(tab('Sign in').getAttribute('tabindex')).toBe('-1');
+  });
+  it('moves focus with Left, Right, Home and End, wrapping, without selecting or changing the address', async () => {
+    const user = userEvent.setup(); open('/login');
+    tab('Sign in').focus();
+    await user.keyboard('{ArrowRight}'); expect(document.activeElement).toBe(tab('Create account'));
+    await user.keyboard('{ArrowRight}'); expect(document.activeElement).toBe(tab('Sign in'));
+    await user.keyboard('{ArrowLeft}'); expect(document.activeElement).toBe(tab('Create account'));
+    await user.keyboard('{Home}'); expect(document.activeElement).toBe(tab('Sign in'));
+    await user.keyboard('{End}'); expect(document.activeElement).toBe(tab('Create account'));
+    expect(tab('Sign in').getAttribute('aria-selected')).toBe('true'); expect(screen.queryByLabelText('Your name')).toBeNull(); expect(url()).toBe('/login');
+  });
+  it('selects the focused tab only on Enter or Space', async () => {
+    const user = userEvent.setup(); open('/login');
+    tab('Sign in').focus(); await user.keyboard('{ArrowRight}');
+    expect(tab('Create account').getAttribute('aria-selected')).toBe('false');
+    await user.keyboard('{Enter}');
+    expect(tab('Create account').getAttribute('aria-selected')).toBe('true'); expect(screen.getByLabelText('Your name')).toBeTruthy();
+    await user.keyboard('{ArrowLeft}{ }');
+    expect(tab('Sign in').getAttribute('aria-selected')).toBe('true'); expect(screen.queryByLabelText('Your name')).toBeNull();
+  });
+  it('keeps typed values when a tab is chosen from the keyboard', async () => {
+    const user = userEvent.setup(); open('/login');
+    await user.type(screen.getByLabelText('Email'), 'a@b.co'); tab('Sign in').focus();
+    await user.keyboard('{ArrowRight}{Enter}');
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('a@b.co');
+  });
+  it('has no axe violations in either mode', async () => {
+    const user = userEvent.setup(); const { container } = open('/login');
+    for (let i = 0; i < 2; i += 1) {
+      const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
+      expect(result.violations.map((v) => v.id)).toEqual([]);
+      if (i === 0) await user.click(tab('Create account'));
+    }
   });
 });
