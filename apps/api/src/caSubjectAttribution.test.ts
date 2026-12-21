@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { prisma } from './lib/prisma';
 import { app } from './server';
-import { primarySubject } from './modules/practice/attemptRows';
+import { primarySubject } from './lib/subjectAttribution';
 
 /**
  * D3 (B5): a current-affairs answer for an article tagged with several subjects counts toward ONE subject, chosen by a
