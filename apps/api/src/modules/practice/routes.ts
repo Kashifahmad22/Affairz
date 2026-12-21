@@ -114,8 +114,9 @@ router.get('/stats', requireAuth, async (req: AuthRequest, res, next) => {
 router.get('/progress', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const offset = Math.min(Math.max(Math.round(Number(req.query.tzOffset)), -840), 840);
-    const { rows } = await loadAttemptRows(req.user!.id);
-    res.json({ success: true, data: buildProgress(rows, Number.isFinite(offset) ? offset : 330) });
+    const { rows, truncated } = await loadAttemptRows(req.user!.id);
+    // `truncated` appears only when the safety ceiling was reached, so every other response is exactly what it was.
+    res.json({ success: true, data: { ...buildProgress(rows, Number.isFinite(offset) ? offset : 330), ...(truncated ? { truncated: true } : {}) } });
   } catch (error) { next(error); }
 });
 

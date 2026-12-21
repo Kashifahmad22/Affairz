@@ -1,9 +1,9 @@
 import bcrypt from 'bcryptjs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { prisma } from './lib/prisma';
 import { app } from './server';
-import { loadAttemptRows } from './modules/practice/attemptRows';
+import { loadAttemptRows as realLoad } from './modules/practice/attemptRows';
 import { buildProgress } from './modules/practice/progress';
 
 /**
@@ -11,6 +11,13 @@ import { buildProgress } from './modules/practice/progress';
  * and shows what the old fixed read cap does to a larger one (it drops the OLDEST answers, so a later retry starts to look like the
  * first answer). `reference` reads every row with the same joins, so it is the answer the loader must give.
  */
+/** Lets one test lower the ceiling the HTTP route uses, to show what a student sees when it is reached. */
+const route = vi.hoisted(() => ({ maxRows: undefined as number | undefined }));
+vi.mock('./modules/practice/attemptRows', async (importActual) => {
+  const actual = await importActual<typeof import('./modules/practice/attemptRows')>();
+  return { ...actual, loadAttemptRows: (userId: string, options = {}) => actual.loadAttemptRows(userId, { ...options, ...(route.maxRows === undefined ? {} : { maxRows: route.maxRows }) }) };
+});
+const loadAttemptRows = realLoad;
 
 const suffix = `hist-${Date.now()}`;
 const password = 'history-pass-123';
@@ -100,5 +107,14 @@ describe('attempt history loading', () => {
     expect(cut.truncated).toBe(true);
     expect(capped.totals.correct).toBeGreaterThan(full.totals.correct);      // the wrong first answers were cut: later right answers now count as first
     expect(capped.repeats).toBeLessThan(full.repeats);
+  });
+  it('adds truncated: true to the Progress response only when the ceiling is reached, leaving every other field as it was', async () => {
+    const normal = await progress();
+    route.maxRows = 12;
+    try {
+      const cut = await progress();
+      expect(cut.truncated).toBe(true); expect(Object.keys(cut).filter((k) => k !== 'truncated').sort()).toEqual(Object.keys(normal).sort());
+    } finally { route.maxRows = undefined; }
+    expect(await progress()).toEqual(normal);
   });
 });

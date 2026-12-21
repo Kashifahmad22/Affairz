@@ -84,4 +84,14 @@ describe('My progress tab (account insights)', () => {
     for (const bar of screen.getByRole('heading', { name: 'Subjects' }).closest('section')!.querySelectorAll('.bg-chip')) expect(bar.getAttribute('aria-hidden')).toBe('true');
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations.map((v) => v.id)).toEqual([]);
   });
+  it('shows a note only when the server says the history was cut short, and the note passes axe', async () => {
+    localStorage.setItem('affairz_token', 't'); fake.routes['/practice/progress'] = progress(); const first = open();
+    await screen.findByRole('heading', { name: 'Your answers (saved to your account)' });
+    expect(screen.queryByTestId('progress-truncated')).toBeNull(); first.unmount();
+    fake.routes['/practice/progress'] = progress({ truncated: true }); const { container } = open();
+    const note = await screen.findByTestId('progress-truncated');
+    expect(note.textContent).toBe('Your answer history is longer than we can read in full, so these figures use only your newest answers and may differ from your full history.');
+    expect(account().textContent).toContain('answers saved');
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations.map((v) => v.id)).toEqual([]);
+  });
 });
