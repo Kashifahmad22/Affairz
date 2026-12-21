@@ -212,7 +212,7 @@ describe('Study (characterisation)', () => {
       open('/study?tab=progress');
       expect(await screen.findByText(/Revise first: Polity\./)).toBeTruthy();
       expect(screen.getByText(/Progress is saved on this device/)).toBeTruthy();
-      const rows = screen.getAllByRole('heading', { level: 2 }).map((h) => h.closest('div.card')!.textContent);
+      const rows = screen.getAllByRole('heading', { level: 2 }).filter((h) => h.closest('div.card')).map((h) => h.closest('div.card')!.textContent);
       expect(rows[0]).toContain('Polity'); expect(rows[0]).toContain('1 known · 1 to practise · 0 new');
       expect(rows[1]).toContain('Economy'); expect(rows[1]).toContain('0 known · 0 to practise · 1 new');
     });
@@ -241,7 +241,7 @@ describe('Study (characterisation)', () => {
       open();
       expect(await screen.findByText('4-day streak')).toBeTruthy();
       expect(screen.getByText(/best 9/)).toBeTruthy();
-      expect(screen.getByText(/Study today to keep it going\./)).toBeTruthy();
+      expect(screen.getByText(/Save an answer today to keep it going\./)).toBeTruthy();
     });
   });
 });

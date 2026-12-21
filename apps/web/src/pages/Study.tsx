@@ -6,7 +6,7 @@ import { monthLabel, useMonths } from '../lib/months';
 import { Flashcards } from '../components/study/Flashcards';
 import { Quiz } from '../components/study/Quiz';
 import { Notes } from '../components/study/Notes';
-import { Progress } from '../components/study/Progress';
+import { ProgressTab } from '../components/study/ProgressTab';
 import { Streak } from '../components/study/Streak';
 import { MistakesTab } from '../components/study/MistakesTab';
 import { SavedTab } from '../components/study/SavedTab';
@@ -35,6 +35,6 @@ export function Study() {
       <div className="grid grid-cols-2 gap-2 md:flex">{tab !== 'progress' && tab !== 'saved' && <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>}
       {tab !== 'mistakes' && tab !== 'saved' && <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{(months.data ?? []).map((m) => <option key={m.month} value={m.month}>{monthLabel(m.month)}</option>)}</select>}</div>
     </div>
-    <div role="tabpanel" id={STUDY_PANEL_ID} aria-labelledby={studyTabId(tab)}>{tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : tab === 'mistakes' ? <MistakesTab subjectId={subjectId} /> : tab === 'saved' ? <SavedTab /> : <Progress month={month} />}</div>
+    <div role="tabpanel" id={STUDY_PANEL_ID} aria-labelledby={studyTabId(tab)}>{tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : tab === 'mistakes' ? <MistakesTab subjectId={subjectId} /> : tab === 'saved' ? <SavedTab /> : <ProgressTab month={month} />}</div>
   </section>;
 }
