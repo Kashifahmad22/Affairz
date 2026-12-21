@@ -36,7 +36,7 @@ describe('NewsDetail', () => {
     expect(screen.getByText('The full brief body.')).toBeTruthy();
     expect(screen.getByText(/Verified editorial brief · The Hindu · /)).toBeTruthy();
     const facts = screen.getByRole('heading', { name: 'Key facts' }).closest('section')!;
-    expect(within(facts).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Cost is ₹10,000 crore', 'Runs through three districts']);
+    expect(within(facts).getAllByRole('listitem').map((item) => item.querySelector('span')!.textContent)).toEqual(['Cost is ₹10,000 crore', 'Runs through three districts']);
     expect(screen.getByRole('link', { name: 'Read the original at The Hindu' }).getAttribute('href')).toBe('https://www.thehindu.com/a');
     expect(screen.getByText('Source:')).toBeTruthy();
   });
@@ -113,6 +113,26 @@ describe('NewsDetail', () => {
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByRole('link', { name: /Read the original/ })).toBeNull();
     expect(document.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  describe('key facts for revision', () => {
+    const factsList = async () => (await screen.findByRole('heading', { name: 'Key facts' })).closest('section')!;
+    it('adds a fact to revision and removes it again, announcing each and keeping it after a reload', async () => {
+      localStorage.removeItem('affairz_saved_facts'); page();
+      const button = await within(await factsList()).findByRole('button', { name: /Add to revision: Cost is/ });
+      expect(button.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(button);
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(JSON.parse(localStorage.getItem('affairz_saved_facts')!)[0]).toMatchObject({ articleId: 'art1', index: 0, text: 'Cost is ₹10,000 crore', headline: article.headlineEn });
+      await waitFor(() => expect(screen.getAllByRole('status').map((n) => n.textContent).join()).toContain('Added to revision'));
+      fireEvent.click(button);
+      expect(button.getAttribute('aria-pressed')).toBe('false'); expect(localStorage.getItem('affairz_saved_facts')).toBe('[]');
+    });
+    it('shows a message instead of failing silently when storage is blocked', async () => {
+      page(); const button = await within(await factsList()).findByRole('button', { name: /Add to revision: Cost is/ });
+      vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('blocked'); } });
+      try { fireEvent.click(button); expect(await screen.findByText('Saving is unavailable in this browser.')).toBeTruthy(); expect(button.getAttribute('aria-pressed')).toBe('false'); } finally { vi.unstubAllGlobals(); }
+    });
   });
 
   it('saves the article through the bookmarks endpoint', async () => {

@@ -2,7 +2,7 @@ export type StudyArticle = { id: string; headlineEn: string; summaryEn: string; 
 export type Card = { id: string; articleId: string; front: string; back: string; subject: string };
 export type Mark = 'known' | 'again';
 
-const facts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((fact): fact is string => typeof fact === 'string' && fact.trim().length > 0) : []);
+export const facts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((fact): fact is string => typeof fact === 'string' && fact.trim().length > 0) : []);
 
 /** One card per key fact (headline on the front, fact on the back). An article without facts gives one card from its summary. */
 export function buildCards(articles: StudyArticle[]): Card[] {
