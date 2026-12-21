@@ -1,5 +1,6 @@
 import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { optionalAuth, requireAuth, type AuthRequest } from '../../middleware/auth';
@@ -30,6 +31,8 @@ const reply = (outcome: Outcome, mode: Mode, scheme: ReturnType<typeof schemeOf>
   isCorrect: outcome === 'correct', outcome, mode, points: pointsFor(mode, outcome, scheme), correctOptionId: question.correctOptionId, explanationEn: question.explanationEn, explanationHi: question.explanationHi,
   scheme: scheme && mode === 'PYQ' ? { marksPerQuestion: scheme.marksPerQuestion, negativeMarks: scheme.negativeMarks } : null,
 });
+/** One fixed order for the list (newest paper, then question number, then id as the tie-break) so pages never repeat or skip a question. Same order as /next. */
+const practiceListOrder = [{ paper: { year: 'desc' } }, { questionNumber: 'asc' }, { id: 'asc' }] as const satisfies Prisma.PYQQuestionOrderByWithRelationInput[];
 const withPaper = { options: { select: { id: true } }, paper: { select: { marksPerQuestion: true, negativeMarks: true } } } as const;
 
 router.get('/questions', async (req, res, next) => {
@@ -37,7 +40,7 @@ router.get('/questions', async (req, res, next) => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 10, 1), 50);
     const [data, total] = await Promise.all([
-      prisma.pYQQuestion.findMany({ where: practiceWhere, skip: (page - 1) * pageSize, take: pageSize, select: practicePyqSelect }),
+      prisma.pYQQuestion.findMany({ where: practiceWhere, orderBy: practiceListOrder, skip: (page - 1) * pageSize, take: pageSize, select: practicePyqSelect }),
       prisma.pYQQuestion.count({ where: practiceWhere }),
     ]);
     res.json({ success: true, data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
