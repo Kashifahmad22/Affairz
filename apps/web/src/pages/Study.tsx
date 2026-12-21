@@ -10,6 +10,7 @@ import { Progress } from '../components/study/Progress';
 import { Streak } from '../components/study/Streak';
 import { MistakesTab } from '../components/study/MistakesTab';
 import { SavedTab } from '../components/study/SavedTab';
+import { StudyTabList, STUDY_PANEL_ID, studyTabId } from '../components/study/StudyTabList';
 import { RevisionOverview } from '../components/study/RevisionOverview';
 
 type Subject = { id: string; nameEn: string };
@@ -30,10 +31,10 @@ export function Study() {
     <Streak />
     <RevisionOverview tab={tab} />
     <div className="space-y-3 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0">
-      <div role="tablist" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:overflow-visible md:p-0">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => set('tab', key)} className={`min-h-[44px] flex-none rounded-full border px-4 text-sm font-medium ${tab === key ? 'border-pen bg-pen text-on-accent' : 'border-line bg-surface text-ink'}`}>{label}</button>)}</div>
+      <StudyTabList tabs={tabs} selected={tab} onSelect={(key) => set('tab', key)} />
       <div className="grid grid-cols-2 gap-2 md:flex">{tab !== 'progress' && tab !== 'saved' && <select aria-label="Subject" value={subjectId} onChange={(e) => set('subjectId', e.target.value)} className={select}><option value="">All subjects</option>{subjects.data?.map((subject) => <option key={subject.id} value={subject.id}>{subject.nameEn}</option>)}</select>}
       {tab !== 'mistakes' && tab !== 'saved' && <select aria-label="Month" value={month} onChange={(e) => set('month', e.target.value)} className={select}><option value="">Any month</option>{(months.data ?? []).map((m) => <option key={m.month} value={m.month}>{monthLabel(m.month)}</option>)}</select>}</div>
     </div>
-    {tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : tab === 'mistakes' ? <MistakesTab subjectId={subjectId} /> : tab === 'saved' ? <SavedTab /> : <Progress month={month} />}
+    <div role="tabpanel" id={STUDY_PANEL_ID} aria-labelledby={studyTabId(tab)}>{tab === 'flashcards' ? <Flashcards subjectId={subjectId} month={month} /> : tab === 'quiz' ? <Quiz subjectId={subjectId} month={month} /> : tab === 'notes' ? <Notes subjectId={subjectId} month={month} /> : tab === 'mistakes' ? <MistakesTab subjectId={subjectId} /> : tab === 'saved' ? <SavedTab /> : <Progress month={month} />}</div>
   </section>;
 }
