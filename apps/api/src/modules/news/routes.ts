@@ -5,6 +5,7 @@ import { prisma } from '../../lib/prisma';
 import { monthRange } from '../../lib/monthRange';
 import { dayRange, sourceScope } from '../../lib/newsScope';
 import { paperByKey, paperByName, editionBriefSchema, studentBrief } from '../editions/brief';
+import { withOrderedSubjects } from '../../lib/subjectAttribution';
 import { publicNewsSelect, publicPyqSelect, publishedNewsWhere, publishedPyqWhere, withLicensedText } from '../../lib/publicProjections';
 
 const router = uuidParams(Router(), 404);
@@ -37,7 +38,7 @@ router.get('/', async (req, res, next) => {
       prisma.currentAffair.findMany({ where, orderBy: [{ publishedAt: 'desc' }, { headlineEn: 'asc' }], skip: (page - 1) * pageSize, take: pageSize, select: { ...publicNewsSelect, _count: { select: { practiceQuestions: { where: { published: true } } } } } }),
       prisma.currentAffair.count({ where }),
     ]);
-    res.json({ success: true, data: items, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
+    res.json({ success: true, data: items.map(withOrderedSubjects), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
   } catch (error) { next(error); }
 });
 
@@ -53,7 +54,7 @@ router.get('/study', async (req, res, next) => {
       orderBy: [{ publishedAt: 'desc' }, { headlineEn: 'asc' }], take: limit,
       select: { id: true, headlineEn: true, summaryEn: true, importantFacts: true, caType: true, publishedAt: true, sourceName: true, subjects: { select: { subject: { select: { id: true, nameEn: true } } } } },
     });
-    res.json({ success: true, data: items });
+    res.json({ success: true, data: items.map(withOrderedSubjects) });
   } catch (error) { next(error); }
 });
 
@@ -165,7 +166,7 @@ router.get('/:id', async (req, res, next) => {
     });
     if (!item) return res.status(404).json({ success: false, error: { message: 'Current affair not found' } });
     const { sourceText, ...article } = item;
-    res.json({ success: true, data: withLicensedText(article, sourceText) });
+    res.json({ success: true, data: withLicensedText(withOrderedSubjects(article), sourceText) });
   } catch (error) { next(error); }
 });
 

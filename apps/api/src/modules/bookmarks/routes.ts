@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { requireAuth, type AuthRequest } from '../../middleware/auth';
+import { withOrderedSubjects } from '../../lib/subjectAttribution';
 import { publicNewsSelect, publicPyqSelect, publishedNewsWhere, publishedPyqWhere } from '../../lib/publicProjections';
 
 const router = uuidParams(Router());
@@ -17,7 +18,7 @@ router.get('/', requireAuth, async (req: AuthRequest, res, next) => {
       prisma.currentAffairBookmark.findMany({ where: { userId, currentAffair: publishedNewsWhere }, orderBy: { createdAt: 'desc' }, include: { currentAffair: { select: publicNewsSelect } } }),
       prisma.userBookmark.findMany({ where: { userId, pyqQuestion: publishedPyqWhere }, orderBy: { createdAt: 'desc' }, include: { pyqQuestion: { select: publicPyqSelect } } }),
     ]);
-    res.json({ success: true, data: { news, pyqs } });
+    res.json({ success: true, data: { news: news.map((row) => ({ ...row, currentAffair: withOrderedSubjects(row.currentAffair) })), pyqs } });
   } catch (error) { next(error); }
 });
 

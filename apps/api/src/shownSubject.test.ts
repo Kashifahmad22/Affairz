@@ -79,4 +79,28 @@ describe('subject shown for current-affairs questions and articles', () => {
     const r = await request(app).get(api(`/practice/session?source=CA&count=50&month=${MONTH}&subjectId=${alphaId}`));
     expect((r.body.data.questions as Shown[]).map((q) => q.id).sort()).toEqual([questionOf.single, questionOf.multi].sort());
   });
+
+  it('shows a multi-subject article’s counted subject in a practice set and in mistakes, whatever order the tags were stored', async () => {
+    for (let i = 0; i < 3; i += 1) for (const read of [sessionSubjects, mistakeSubjects]) expect((await read())[questionOf.multi]).toBe(`Alpha ${suffix}`);
+  });
+  it('shows the subject the answer is counted under in the Progress tab', async () => {
+    const shown = await mistakeSubjects();
+    const progress = await request(app).get(api('/practice/progress?tzOffset=0')).set(auth());
+    const counted = Object.fromEntries((progress.body.data.bySubject as { subject: string; attempted: number }[]).map((row) => [row.subject, row.attempted]));
+    expect(shown[questionOf.single]).toBe(`Alpha ${suffix}`); expect(shown[questionOf.multi]).toBe(`Alpha ${suffix}`);
+    expect(counted[`Alpha ${suffix}`]).toBe(2); expect(counted[`Zulu ${suffix}`]).toBeUndefined(); expect(counted[`mike ${suffix}`]).toBeUndefined();
+  });
+  it('lists an article’s subjects in the rule’s order in the news list, study, detail and saved articles', async () => {
+    const expected = [`Alpha ${suffix}`, `mike ${suffix}`, `Zulu ${suffix}`];
+    const study = await request(app).get(api(`/news/study?month=${MONTH}`));
+    expect(names((study.body.data as { id: string; subjects: { subject: { nameEn: string } }[] }[]).find((item) => item.id === articleOf.multi)!.subjects)).toEqual(expected);
+    const list = await request(app).get(api(`/news?month=${MONTH}&pageSize=50`));
+    expect(names((list.body.data as { id: string; subjects: { subject: { nameEn: string } }[] }[]).find((item) => item.id === articleOf.multi)!.subjects)).toEqual(expected);
+    expect(names((await request(app).get(api(`/news/${articleOf.multi}`))).body.data.subjects)).toEqual(expected);
+    await request(app).post(api('/bookmarks')).set(auth()).send({ type: 'news', id: articleOf.multi });
+    const saved = await request(app).get(api('/bookmarks')).set(auth());
+    const row = (saved.body.data.news as { currentAffairId: string; currentAffair: { subjects: { subject: { nameEn: string } }[] } }[]).find((item) => item.currentAffairId === articleOf.multi)!;
+    expect(names(row.currentAffair.subjects)).toEqual(expected);
+    await prisma.currentAffairBookmark.deleteMany({ where: { userId } });
+  });
 });
