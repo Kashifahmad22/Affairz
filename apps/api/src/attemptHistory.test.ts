@@ -43,13 +43,13 @@ describe('attempt history loading', () => {
     ids.subject = (await prisma.subject.create({ data: { nameEn: `History ${suffix}` } })).id;
     ids.paper = (await prisma.pYQPaper.create({ data: { examinationId: examination.id, year: 2086, paperName: `History paper ${suffix}`, stage: 'PRELIMS' } })).id;
     for (const n of [1, 2, 3]) {
-      const q = await prisma.pYQQuestion.create({ data: { paperId: ids.paper, questionNumber: n, subjectId: ids.subject, questionEn: `History Q${n} ${suffix}`, format: 'SINGLE_CORRECT', verificationStatus: 'VERIFIED', publicationStatus: 'PUBLISHED', options: { create: [{ label: 'A', textEn: 'A' }, { label: 'B', textEn: 'B' }] } }, include: { options: { orderBy: { label: 'asc' } } } });
+      const q = await prisma.pYQQuestion.create({ data: { paperId: ids.paper, questionNumber: n, subjectId: ids.subject, questionEn: `History Q${n} ${suffix}`, format: 'SINGLE_CORRECT', verificationStatus: 'DRAFT', publicationStatus: 'DRAFT', options: { create: [{ label: 'A', textEn: 'A' }, { label: 'B', textEn: 'B' }] } }, include: { options: { orderBy: { label: 'asc' } } } });  // drafts: the loader does not need them published, and drafts stay out of the shared practice pool other suites read
       await prisma.pYQQuestion.update({ where: { id: q.id }, data: { correctOptionId: q.options[0].id } });
       pyqQuestions.push({ id: q.id, options: q.options.map((o) => o.id) });
     }
-    const article = await prisma.currentAffair.create({ data: { headlineEn: `History ${suffix}`, summaryEn: 'S', contentEn: 'C', sourceName: 'src', publishedAt: day(0), status: 'VERIFIED', publicationStatus: 'PUBLISHED' } });
+    const article = await prisma.currentAffair.create({ data: { headlineEn: `History ${suffix}`, summaryEn: 'S', contentEn: 'C', sourceName: 'src', publishedAt: day(0), status: 'DRAFT', publicationStatus: 'DRAFT' } });
     ids.article = article.id; await prisma.currentAffairSubject.create({ data: { currentAffairId: article.id, subjectId: ids.subject } });
-    for (const n of [1, 2]) newsQuestions.push((await prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, format: 'SINGLE_CORRECT', questionEn: `History N${n} ${suffix}`, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'A', explanationEn: 'e', published: true } })).id);
+    for (const n of [1, 2]) newsQuestions.push((await prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, format: 'SINGLE_CORRECT', questionEn: `History N${n} ${suffix}`, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'A', explanationEn: 'e', published: false } })).id);
     // 23 past-question answers: three questions each tried many times, WRONG first and RIGHT later, in groups that share a timestamp
     // (so a page boundary can fall between rows with the same time). Only the first answer to a question counts.
     const pyqRows = Array.from({ length: 23 }, (_, i) => {
