@@ -7,6 +7,7 @@ import { renderPage } from '../../test/renderPage';
 import type { Overview as OverviewData } from './overviewModel';
 
 vi.mock('../../lib/api', async (importActual) => { const actual = await importActual<typeof import('../../lib/api')>(); return { ...actual, ...(await import('../../test/fakeApi')).makeFakeApi(actual.ApiError) }; });
+vi.mock('./LearningInsights', () => ({ LearningInsights: () => null })); // covered by its own test
 const { Overview } = await import('./Overview');
 
 const status = (n: number) => ({ total: n + 4, draft: 1, inReview: 2, published: n, archived: 1 });

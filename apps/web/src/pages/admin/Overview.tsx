@@ -4,6 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
 import { DailyBars } from './DailyBars';
+import { LearningInsights } from './LearningInsights';
 import { Big, Lines, Tile, statusRows, titleCase } from './OverviewTiles';
 import { WINDOWS, ageText, dayOfInstant, istTime, shortDay, type Overview as OverviewData, type WindowDays } from './overviewModel';
 
@@ -26,6 +27,7 @@ export function Overview() {
     {query.isError && <Alert tone="danger" title="Could not load the overview"><Button variant="secondary" onClick={() => void query.refetch()}>Try again</Button></Alert>}
     {!d && !query.isError && <p role="status">Loading the overview…</p>}
     {d && <Figures d={d} />}
+    <LearningInsights days={days} />
   </div>;
 }
 
