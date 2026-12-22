@@ -26,6 +26,10 @@ export async function openMockedAdmin(page: Page, extra: (url: string) => unknow
     if (custom !== undefined) return route.fulfill(ok(custom));
     if (url.includes('/auth/me')) return route.fulfill(ok({ id: 'u', email: 'admin@example.test', name: 'Admin', role: 'ADMIN' }));
     if (url.includes('/admin/insights/overview')) return route.fulfill(ok(syntheticOverview(Number(new URL(url).searchParams.get('window')) || 30)));
+    if (url.includes('/admin/insights/learning')) return route.fulfill(ok(syntheticLearning(Number(new URL(url).searchParams.get('window')) || 30)));
+    if (/\/admin\/students\/[^/]+\/audit/.test(url)) return route.fulfill(ok(syntheticAudit()));
+    if (/\/admin\/users\/[^/]+\/summary/.test(url)) return route.fulfill(ok(syntheticSummary()));
+    if (url.includes('/admin/users')) return route.fulfill(ok(syntheticUsers(new URL(url).searchParams.get('cursor') ? 7 : 50, new URL(url).searchParams.get('cursor') ? 50 : 0), { total: 57, limit: 50, nextCursor: new URL(url).searchParams.get('cursor') ? null : 'page-2' }));
     if (url.includes('/catalog/examinations')) return route.fulfill(ok([{ id: 'e', code: 'UPPCS', name: 'UPPCS' }]));
     return route.fulfill(ok([]));
   });
@@ -53,3 +57,38 @@ export function syntheticOverview(window: number) {
     notCollected: [{ key: 'reads', label: 'Article reads and read completion', needs: 'Usage events (Phase D, needs your privacy decisions).' }, { key: 'errors', label: 'Error and slow-request rates', needs: 'A request or error log, which the app does not keep.' }],
   };
 }
+
+/** A synthetic Learning answer (no real data): one shown subject, one withheld, and every cohort state. */
+export function syntheticLearning(window: number) {
+  return {
+    asOf: '2026-12-22T10:30:00.000Z', today: '2026-12-22', timeZone: 'Asia/Kolkata', weekStartsOn: 'Monday', windowDays: window, minGroup: 5,
+    modeSplit: { pyqSolve: 40, pyqPractice: 120, currentAffairsPractice: 75 },
+    distribution: { studentsAnswering: 31, buckets: [{ key: 'b1', label: '1 to 4 questions', withheld: false, students: 18 }, { key: 'b2', label: '5 to 19 questions', withheld: false, students: 9 }, { key: 'b3', label: '20 to 49 questions', withheld: true, students: null }, { key: 'b4', label: '50 or more questions', withheld: true, students: null }] },
+    subjectAccuracy: [{ subject: 'Synthetic subject A', withheld: false, students: 22, scored: 140, correct: 98, wrong: 42, accuracyPercent: 70 }, { subject: 'Synthetic subject B', withheld: true, students: null, scored: null, correct: null, wrong: null, accuracyPercent: null }],
+    cohorts: [{ weekStart: '2026-12-07', status: 'ok', signedUp: 12, answeredLater: 5 }, { weekStart: '2026-12-14', status: 'withheld', signedUp: null, answeredLater: null }, { weekStart: '2026-12-21', status: 'too_recent', signedUp: 8, answeredLater: null }],
+    definitions: { modeSplit: 'Synthetic definition.', distribution: 'Synthetic definition.', subjectAccuracy: 'Synthetic definition.', cohorts: 'Synthetic definition: came back and answered, not app retention.' },
+  };
+}
+
+export const syntheticUsers = (count: number, offset = 0) => Array.from({ length: count }, (_, k) => k + offset).map((i) => ({
+  id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, name: `Synthetic student ${i}`, email: 's***@example.test', emailMasked: true, role: 'STUDENT',
+  createdAt: '2026-12-01T05:00:00.000Z', answers: { pyq: i, currentAffairs: 1 }, bookmarks: { pyq: 0, articles: 0 }, lastAnsweredAt: i % 3 ? '2026-12-20T05:00:00.000Z' : null,
+}));
+
+export const syntheticSummary = () => {
+  const tally = { attempted: 30, correct: 20, wrong: 8, skipped: 2, unscored: 0, points: 12.5, accuracy: 71 };
+  return {
+    user: { id: 'x', name: 'Synthetic student 0', email: 'synthetic@example.test', role: 'STUDENT', createdAt: '2026-12-01T05:00:00.000Z' },
+    answers: { pyq: 25, currentAffairs: 10 }, bookmarks: { pyq: 3, articles: 2 }, lastAnsweredAt: '2026-12-20T05:00:00.000Z',
+    progress: { totals: tally, repeats: 5, pyq: tally, practice: { ...tally, attempted: 0, points: 0 }, streak: { current: 2, best: 6, studiedToday: false }, today: '2026-12-22', bySubject: [] }, truncated: false,
+  };
+};
+
+export const syntheticAudit = () => {
+  const tally = { attempted: 30, correct: 20, wrong: 8, skipped: 2, unscored: 0, points: 12.5, accuracy: 71 };
+  return {
+    user: { id: 'x', name: 'Synthetic student 0', email: 'synthetic@example.test', role: 'STUDENT', createdAt: '2026-12-01T05:00:00.000Z', answers: 35 },
+    summary: { answers: 35, counted: 30, repeats: 5, pyq: tally, practice: { ...tally, attempted: 0, points: 0 } }, oldProfileShowed: { pyqMarks: 0, practicePoints: 0 },
+    byPaper: [], consistent: true, attempts: [],
+  };
+};
