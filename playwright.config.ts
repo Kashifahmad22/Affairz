@@ -43,6 +43,9 @@ export default defineConfig({
     { name: 'learning-mobile', testMatch: '**/adminLearning.spec.ts', use: { viewport: { width: 390, height: 844 } } },
     { name: 'learning-tablet', testMatch: '**/adminLearning.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
     { name: 'learning-desktop', testMatch: '**/adminLearning.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'audit-mobile', testMatch: '**/adminAudit.spec.ts', use: { viewport: { width: 390, height: 844 } } },
+    { name: 'audit-tablet', testMatch: '**/adminAudit.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
+    { name: 'audit-desktop', testMatch: '**/adminAudit.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'authenticated', testMatch: '**/authenticated.spec.ts', use: { viewport: { width: 1440, height: 1000 } } },
   ],
   webServer: [

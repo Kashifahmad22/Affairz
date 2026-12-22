@@ -25,6 +25,8 @@ export async function openMockedAdmin(page: Page, extra: (url: string) => unknow
     if (custom === FAIL) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false,"error":{"message":"boom"}}' });
     if (custom !== undefined) return route.fulfill(ok(custom));
     if (url.includes('/auth/me')) return route.fulfill(ok({ id: 'u', email: 'admin@example.test', name: 'Admin', role: 'ADMIN' }));
+    if (url.includes('/admin/audit-log')) { const cursor = new URL(url).searchParams.get('cursor'); return route.fulfill(ok(syntheticAuditLog(cursor ? 7 : 50, cursor ? 50 : 0), { limit: 50, nextCursor: cursor ? null : 'next-page' })); }
+    if (url.includes('/admin/system')) return route.fulfill(ok(syntheticSystem()));
     if (url.includes('/admin/insights/overview')) return route.fulfill(ok(syntheticOverview(Number(new URL(url).searchParams.get('window')) || 30)));
     if (url.includes('/admin/insights/learning')) return route.fulfill(ok(syntheticLearning(Number(new URL(url).searchParams.get('window')) || 30)));
     if (/\/admin\/students\/[^/]+\/audit/.test(url)) return route.fulfill(ok(syntheticAudit()));
@@ -92,3 +94,21 @@ export const syntheticAudit = () => {
     byPaper: [], consistent: true, attempts: [],
   };
 };
+
+const ACTIONS = ['news.update', 'news.publish', 'pyq.create', 'import.batch.approve', 'student.view', 'source.update'];
+/** Synthetic audit log rows (no real people or content): `offset` continues the numbering for a second page. */
+export const syntheticAuditLog = (count: number, offset = 0) => Array.from({ length: count }, (_, i) => {
+  const n = offset + i; const action = ACTIONS[n % ACTIONS.length]!;
+  return {
+    id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`, action, entityType: action.split('.')[0] === 'student' ? 'user' : action.split('.')[0], entityId: `0b4e9d0e-1f5f-4a50-8f0d-${String(n).padStart(12, '0')}`,
+    at: new Date(Date.UTC(2026, 11, 22, 9, 0) - n * 3_600_000).toISOString(), actor: { id: 'a', name: `Synthetic editor ${n % 3}` },
+    metadata: action === 'student.view' ? { view: 'summary' } : action.endsWith('.update') ? { fields: ['summaryEn', 'headlineEn'] } : action === 'import.batch.approve' ? { approved: 12, skipped: 1 } : null,
+  };
+});
+
+/** A synthetic System answer. */
+export const syntheticSystem = () => ({
+  asOf: '2026-12-22T10:30:00.000Z', database: { ok: true, roundTripMs: 6 }, migrations: { applied: 15, latest: '20261222100000_audit_log' }, version: '0123456',
+  lastImport: { at: '2026-12-21T05:00:00.000Z', kind: 'ARTICLE', items: 15 }, lastEdition: { editionDate: '2026-12-21', source: 'Synthetic paper', publicationStatus: 'PUBLISHED' },
+  lastAdminChange: { at: '2026-12-22T08:00:00.000Z', action: 'news.publish' },
+});
