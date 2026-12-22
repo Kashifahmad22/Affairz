@@ -149,7 +149,7 @@ test.describe('admin shell', () => {
     for (const label of SECTIONS) {
       if (!wide) await page.getByRole('button', { name: 'Sections', exact: true }).click();
       await page.getByRole('tab', { name: label, exact: true }).click();
-      await expect(page).toHaveURL(/\/admin$/);
+      await expect(page).toHaveURL(/\/admin(\?section=[a-z]+)?$/);
       await expect(page.getByRole('tab', { name: label, exact: true })).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByText(label, { exact: true })).toHaveAttribute('aria-current', 'page');
       await expect(page.getByRole('tabpanel')).toBeVisible();
@@ -216,7 +216,7 @@ test.describe('admin shell', () => {
     await expect(page.getByRole('tab')).toHaveCount(SECTIONS.length);
     // A pointer cannot reach the header either: the click lands on the scrim, which closes the drawer instead of following the link.
     await page.mouse.click(width(page) - 40, 30);
-    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page).toHaveURL(/\/admin(\?section=[a-z]+)?$/);
     await expect(page.getByRole('tablist')).toBeHidden();
     await expect(toggle).toBeFocused();
     // Restored exactly: nothing is left inert or hidden.
