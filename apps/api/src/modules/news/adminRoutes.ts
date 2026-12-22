@@ -4,12 +4,16 @@ import { z } from 'zod';
 import { httpUrl } from '../../lib/httpUrl';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import type { AuthRequest } from '../../middleware/auth';
+import { audited, recordAudit } from '../audit/record';
+import { fieldNames } from '../audit/metadata';
 import { practiceQuestionSchema } from '../imports/format';
 import { questionMixesLanguages } from '../../lib/language';
 import { incompleteQuestionReason } from '../../lib/questionShape';
 import { assertClassification, effectiveClassification, sendClassificationError } from './classification';
 
 const router = uuidParams(Router());
+const actorOf = (req: unknown) => (req as AuthRequest).user!;
 const id = z.string().uuid();
 const articleSchema = z.object({
   headlineEn: z.string().min(1).max(300), headlineHi: z.string().max(300).optional().nullable(),
@@ -67,6 +71,8 @@ router.post('/question-drafts', async (req, res, next) => {
         added++;
       }
     }
+    // The upload is many separate inserts, so its audit row is written after them (not in one transaction with them).
+    await prisma.$transaction((tx) => recordAudit(tx, { actorId: actorOf(req).id, action: 'news.questions.draft', entityType: 'news', metadata: { added, duplicates, unmatchedCount: unmatched.length } }));
     res.status(201).json({ success: true, data: { added, duplicates, unmatched: unmatched.slice(0, 20), unmatchedCount: unmatched.length } });
   } catch (error) { next(error); }
 });
@@ -96,7 +102,11 @@ router.get('/question-audit', async (_req, res, next) => {
 router.post('/practice-questions/bulk-delete', async (req, res, next) => {
   try {
     const { ids } = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).parse(req.body);
-    const result = await prisma.newsPracticeQuestion.deleteMany({ where: { id: { in: ids } } });
+    const result = await prisma.$transaction(async (tx) => {
+      const done = await tx.newsPracticeQuestion.deleteMany({ where: { id: { in: ids } } });
+      if (done.count > 0) await recordAudit(tx, { actorId: actorOf(req).id, action: 'news.questions.delete', entityType: 'news-question', metadata: { count: done.count, ids } });
+      return done;
+    });
     res.json({ success: true, data: { deleted: result.count } });
   } catch (error) { next(error); }
 });
@@ -104,16 +114,33 @@ router.post('/practice-questions/bulk-delete', async (req, res, next) => {
 const draftSelection = z.union([z.object({ all: z.literal(true) }), z.object({ ids: z.array(z.string().uuid()).min(1).max(200) })]);
 const draftWhere = (selection: z.infer<typeof draftSelection>) => ({ published: false, ...('ids' in selection ? { id: { in: selection.ids } } : {}) });
 
+/** What to record about a draft selection: the ids asked for, or that every draft was selected. */
+const selectionMeta = (selection: z.infer<typeof draftSelection>) => ('ids' in selection ? { ids: selection.ids } : { all: true });
+
 router.post('/question-drafts/publish', async (req, res, next) => {
-  try { const result = await prisma.newsPracticeQuestion.updateMany({ where: draftWhere(draftSelection.parse(req.body)), data: { published: true } }); res.json({ success: true, data: { published: result.count } }); } catch (error) { next(error); }
+  try {
+    const selection = draftSelection.parse(req.body);
+    const result = await prisma.$transaction(async (tx) => {
+      const done = await tx.newsPracticeQuestion.updateMany({ where: draftWhere(selection), data: { published: true } });
+      if (done.count > 0) await recordAudit(tx, { actorId: actorOf(req).id, action: 'news.questions.publish', entityType: 'news-question', metadata: { count: done.count, ...selectionMeta(selection) } });
+      return done;
+    });
+    res.json({ success: true, data: { published: result.count } }); } catch (error) { next(error); }
 });
 
 router.post('/question-drafts/discard', async (req, res, next) => {
-  try { const result = await prisma.newsPracticeQuestion.deleteMany({ where: draftWhere(draftSelection.parse(req.body)) }); res.json({ success: true, data: { discarded: result.count } }); } catch (error) { next(error); }
+  try {
+    const selection = draftSelection.parse(req.body);
+    const result = await prisma.$transaction(async (tx) => {
+      const done = await tx.newsPracticeQuestion.deleteMany({ where: draftWhere(selection) });
+      if (done.count > 0) await recordAudit(tx, { actorId: actorOf(req).id, action: 'news.questions.discard', entityType: 'news-question', metadata: { count: done.count, ...selectionMeta(selection) } });
+      return done;
+    });
+    res.json({ success: true, data: { discarded: result.count } }); } catch (error) { next(error); }
 });
 
 router.get('/', async (req, res, next) => { try { const search = typeof req.query.search === 'string' ? req.query.search : undefined; const status = typeof req.query.status === 'string' ? req.query.status as 'DRAFT' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED' : undefined; const publicationStatus = typeof req.query.publicationStatus === 'string' ? req.query.publicationStatus as 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' : undefined; const category = typeof req.query.category === 'string' ? req.query.category : undefined; const examinationId = typeof req.query.examinationId === 'string' ? req.query.examinationId : undefined; const items = await prisma.currentAffair.findMany({ where: { status, publicationStatus, category, examinations: examinationId ? { some: { examinationId } } : undefined, OR: search ? [{ headlineEn: { contains: search, mode: 'insensitive' } }, { headlineHi: { contains: search, mode: 'insensitive' } }] : undefined }, orderBy: { updatedAt: 'desc' }, include }); res.json({ success: true, data: items }); } catch (error) { next(error); } });
-router.post('/', async (req, res, next) => { try { const input = articleSchema.parse(req.body); await assertClassification(input); const sourceName = await resolveSourceName(input); const item = await prisma.currentAffair.create({ data: { headlineEn: input.headlineEn, headlineHi: input.headlineHi, summaryEn: input.summaryEn, summaryHi: input.summaryHi, contentEn: input.contentEn, contentHi: input.contentHi, importantFacts: input.importantFacts ?? undefined, category: input.category, sourceName, sourceId: input.sourceId, originalUrl: input.originalUrl, sourceText: input.sourceText, ...(input.contentKind ? { contentKind: input.contentKind } : {}), sourceUrl: input.sourceUrl, publishedAt: input.publishedAt, status: input.status ?? 'DRAFT', publicationStatus: input.publicationStatus ?? 'DRAFT', ...createRelationData(input) }, include }); res.status(201).json({ success: true, data: item }); } catch (error) { if (!sendClassificationError(res, error)) next(error); } });
+router.post('/', async (req, res, next) => { try { const input = articleSchema.parse(req.body); await assertClassification(input); const sourceName = await resolveSourceName(input); const item = await audited(actorOf(req), (tx) => tx.currentAffair.create({ data: { headlineEn: input.headlineEn, headlineHi: input.headlineHi, summaryEn: input.summaryEn, summaryHi: input.summaryHi, contentEn: input.contentEn, contentHi: input.contentHi, importantFacts: input.importantFacts ?? undefined, category: input.category, sourceName, sourceId: input.sourceId, originalUrl: input.originalUrl, sourceText: input.sourceText, ...(input.contentKind ? { contentKind: input.contentKind } : {}), sourceUrl: input.sourceUrl, publishedAt: input.publishedAt, status: input.status ?? 'DRAFT', publicationStatus: input.publicationStatus ?? 'DRAFT', ...createRelationData(input) }, include }), (created) => ({ action: 'news.create', entityType: 'news', entityId: created.id })); res.status(201).json({ success: true, data: item }); } catch (error) { if (!sendClassificationError(res, error)) next(error); } });
 router.patch('/:id', async (req, res, next) => {
   try {
     const input = articleSchema.partial().parse(req.body);
@@ -122,12 +149,12 @@ router.patch('/:id', async (req, res, next) => {
     if (subjectIds || topicIds || examinationIds) await assertClassification(await effectiveClassification(articleId, { subjectIds, topicIds, examinationIds }));
     if (fields.sourceId && !fields.sourceName) fields.sourceName = await resolveSourceName(fields);
     const data = { ...fields, ...(importantFacts !== undefined ? { importantFacts: importantFacts ?? Prisma.DbNull } : {}), ...updateRelationData({ subjectIds, topicIds, examinationIds }) };
-    const item = await prisma.currentAffair.update({ where: { id: articleId }, data, include });
+    const item = await audited(actorOf(req), (tx) => tx.currentAffair.update({ where: { id: articleId }, data, include }), () => ({ action: 'news.update', entityType: 'news', entityId: articleId, metadata: { fields: fieldNames(input) } }));
     res.json({ success: true, data: item });
   } catch (error) { if (!sendClassificationError(res, error)) next(error); }
 });
-router.delete('/:id', async (req, res, next) => { try { await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { publicationStatus: 'ARCHIVED' } }); res.status(204).send(); } catch (error) { next(error); } });
-router.post('/:id/verify', async (req, res, next) => { try { const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { status: 'VERIFIED' }, include }); res.json({ success: true, data: item }); } catch (error) { next(error); } });
-router.post('/:id/publish', async (req, res, next) => { try { const item = await prisma.currentAffair.update({ where: { id: id.parse(req.params.id) }, data: { status: 'VERIFIED', publicationStatus: 'PUBLISHED' }, include }); res.json({ success: true, data: item }); } catch (error) { next(error); } });
-router.delete('/practice-questions/:id', async (req, res, next) => { try { await prisma.newsPracticeQuestion.delete({ where: { id: id.parse(req.params.id) } }); res.status(204).send(); } catch (error) { next(error); } });
+router.delete('/:id', async (req, res, next) => { try { const articleId = id.parse(req.params.id); await audited(actorOf(req), (tx) => tx.currentAffair.update({ where: { id: articleId }, data: { publicationStatus: 'ARCHIVED' } }), () => ({ action: 'news.archive', entityType: 'news', entityId: articleId })); res.status(204).send(); } catch (error) { next(error); } });
+router.post('/:id/verify', async (req, res, next) => { try { const articleId = id.parse(req.params.id); const item = await audited(actorOf(req), (tx) => tx.currentAffair.update({ where: { id: articleId }, data: { status: 'VERIFIED' }, include }), () => ({ action: 'news.verify', entityType: 'news', entityId: articleId })); res.json({ success: true, data: item }); } catch (error) { next(error); } });
+router.post('/:id/publish', async (req, res, next) => { try { const articleId = id.parse(req.params.id); const item = await audited(actorOf(req), (tx) => tx.currentAffair.update({ where: { id: articleId }, data: { status: 'VERIFIED', publicationStatus: 'PUBLISHED' }, include }), () => ({ action: 'news.publish', entityType: 'news', entityId: articleId })); res.json({ success: true, data: item }); } catch (error) { next(error); } });
+router.delete('/practice-questions/:id', async (req, res, next) => { try { const questionId = id.parse(req.params.id); await audited(actorOf(req), (tx) => tx.newsPracticeQuestion.delete({ where: { id: questionId } }), (gone) => ({ action: 'news.question.delete', entityType: 'news-question', entityId: questionId, metadata: { articleId: gone.currentAffairId } })); res.status(204).send(); } catch (error) { next(error); } });
 export default router;
