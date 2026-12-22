@@ -43,7 +43,7 @@ function Body({ d }: { d: Learning }) {
       {d.subjectAccuracy.length === 0 ? <p className="text-muted">No marked answers in this period.</p> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Accuracy by subject table, scrolls sideways on a narrow screen"><table className="w-full min-w-[32rem]">
         <caption className="sr-only">Accuracy by subject for the last {d.windowDays} days</caption>
         <thead><tr className="border-b border-edge"><th scope="col" className={th}>Subject</th><th scope="col" className={`${th} text-right`}>Students</th><th scope="col" className={`${th} text-right`}>Marked answers</th><th scope="col" className={`${th} text-right`}>Right</th></tr></thead>
-        <tbody className="divide-y divide-edge">{d.subjectAccuracy.map((s) => <tr key={s.subject}><th scope="row" className={`${td} font-medium`}>{s.subject}</th>
+        <tbody className="divide-y divide-edge">{d.subjectAccuracy.map((s) => <tr key={s.subject}><th scope="row" className={`${td} text-left font-medium`}>{s.subject}</th>
           {s.withheld ? <td colSpan={3} className={`${td} text-right text-muted`}>Fewer than {d.minGroup} students, not shown</td> : <><td className={num}>{s.students}</td><td className={num}>{s.scored}</td><td className={num}>{percentText(s.accuracyPercent)}</td></>}</tr>)}</tbody>
       </table></div>}
       <How text={def.subjectAccuracy!} /></section>
@@ -51,7 +51,7 @@ function Body({ d }: { d: Learning }) {
       {d.cohorts.length === 0 ? <p className="text-muted">No sign-ups in this period.</p> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Sign-up weeks table, scrolls sideways on a narrow screen"><table className="w-full min-w-[32rem]">
         <caption className="sr-only">Sign-up weeks and how many students answered in a later week</caption>
         <thead><tr className="border-b border-edge"><th scope="col" className={th}>Signed up in the week of</th><th scope="col" className={`${th} text-right`}>Students</th><th scope="col" className={`${th} text-right`}>Answered later</th><th scope="col" className={`${th} text-right`}>Share</th></tr></thead>
-        <tbody className="divide-y divide-edge">{d.cohorts.map((c) => { const cells = cohortCells(c, d.minGroup); return <tr key={c.weekStart}><th scope="row" className={`${td} font-medium`}>{shortDay(c.weekStart)}</th><td className={num}>{cells.signedUp}</td><td className={num}>{cells.answeredLater}</td><td className={num}>{cells.share}</td></tr>; })}</tbody>
+        <tbody className="divide-y divide-edge">{d.cohorts.map((c) => { const cells = cohortCells(c, d.minGroup); return <tr key={c.weekStart}><th scope="row" className={`${td} text-left font-medium`}>{shortDay(c.weekStart)}</th><td className={num}>{cells.signedUp}</td><td className={num}>{cells.answeredLater}</td><td className={num}>{cells.share}</td></tr>; })}</tbody>
       </table></div>}
       <How text={def.cohorts!} /></section>
   </>;
