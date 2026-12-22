@@ -119,6 +119,8 @@ model User {
   name                   String
   preferredLanguage      Language                @default(EN)
   role                   UserRole                @default(STUDENT)
+  /** Set when an admin disables the account; null means the account works. */
+  disabledAt             DateTime?
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   bookmarks              UserBookmark[]
