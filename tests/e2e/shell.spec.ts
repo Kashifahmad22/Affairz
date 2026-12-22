@@ -125,7 +125,7 @@ test.describe('admin shell', () => {
     const db = new PrismaClient({ datasourceUrl: envValue('DATABASE_URL') });
     try { await db.user.deleteMany({ where: { email: { in: studentEmails }, role: 'STUDENT' } }); } finally { await db.$disconnect(); }
   });
-  const asAdmin = async (page: Page) => { await page.addInitScript((t) => localStorage.setItem('affairz_token', t), adminToken); await page.goto('/admin'); await expect(page.getByRole('heading', { name: 'Editorial control room', level: 1 })).toBeVisible(); };
+  const asAdmin = async (page: Page) => { await page.addInitScript((t) => localStorage.setItem('affairz_token', t), adminToken); await page.goto('/admin'); await expect(page.getByRole('heading', { name: 'Editorial control room', level: 1 })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Student accounts', exact: true })).toBeVisible(); /* the Overview has loaded, so later checks do not race its first render */ };
 
   test('sidebar from laptop width, drawer below it', async ({ page }) => {
     await asAdmin(page);
