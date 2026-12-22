@@ -44,7 +44,7 @@ export function AdminPyqDesk({ exams, onMessage }: { exams: Exam[]; onMessage: (
   const submit = (event: React.FormEvent) => { event.preventDefault(); const found = validatePyqForm(form); setErrors(found); if (Object.keys(found).length) { onMessage('Fix the highlighted fields, then save again.'); return; } save.mutate(); };
   const descriptive = form.format === 'DESCRIPTIVE';
   const existingScheme = pyqs.data?.data.find((item) => item.paper.examinationId === form.examinationId && String(item.paper.year) === form.year.trim() && item.paper.paperName === form.paperName.trim() && item.paper.marksPerQuestion)?.paper;
-  return <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
+  return <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr] lg:items-start">
     <form onSubmit={submit} noValidate className="grid gap-4 card p-6"><h2 className="text-2xl">{editingId ? 'Edit PYQ' : 'Create PYQ'}</h2>
       <Field label="Question format"><select value={form.format} onChange={update('format')} className={fieldClass}><option value="SINGLE_CORRECT">Single correct</option><option value="MULTIPLE_STATEMENTS">Multiple statements</option><option value="ASSERTION_REASON">Assertion and reason</option><option value="MATCH_FOLLOWING">Match the following</option><option value="CHRONOLOGY">Chronology</option><option value="DESCRIPTIVE">Descriptive (Mains)</option></select></Field>
       <Field label="Examination" error={errors.examinationId}><select required value={form.examinationId} onChange={update('examinationId')} className={fieldClass}><option value="">Choose an examination</option>{exams.map((exam) => <option key={exam.id} value={exam.id}>{exam.code}</option>)}</select></Field>

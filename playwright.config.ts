@@ -34,6 +34,9 @@ export default defineConfig({
     { name: 'login-mobile', testMatch: '**/login.spec.ts', use: { viewport: { width: 375, height: 812 } } },
     { name: 'login-tablet', testMatch: '**/login.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
     { name: 'login-desktop', testMatch: '**/login.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'adminlayout-mobile', testMatch: '**/adminLayout.spec.ts', use: { viewport: { width: 390, height: 844 } } },
+    { name: 'adminlayout-laptop', testMatch: '**/adminLayout.spec.ts', use: { viewport: { width: 1024, height: 768 } } },
+    { name: 'adminlayout-desktop', testMatch: '**/adminLayout.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'authenticated', testMatch: '**/authenticated.spec.ts', use: { viewport: { width: 1440, height: 1000 } } },
   ],
   webServer: [
