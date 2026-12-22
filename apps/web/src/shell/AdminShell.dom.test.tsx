@@ -160,3 +160,20 @@ describe('AdminShell', () => {
     expect(await run()).toEqual([]);
   });
 });
+
+describe('AdminShell keys when the selection lags behind', () => {
+  it('moves from the focused tab, not from the selected one, so quick key presses never repeat or skip a section', async () => {
+    // The selection can arrive a moment after the key press (a URL change); here it never arrives at all.
+    render(<AdminShell sections={sections} active="overview" onSelect={() => undefined} title="Editorial control room"><p>Panel</p></AdminShell>);
+    screen.getByRole('tab', { name: 'Overview' }).focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'News CMS' }));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Review queue' }));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Overview' }));
+    await userEvent.keyboard('{End}');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'News CMS' }));
+  });
+});

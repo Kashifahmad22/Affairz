@@ -75,7 +75,9 @@ export function AdminShell({ sections, active, onSelect, title, area = 'Admin', 
   const closeDrawer = () => { returnFocus.current = true; setOpen(false); };
   const choose = (key: string) => { onSelect(key); if (open) closeDrawer(); };
   const onKeyDown = (event: KeyboardEvent) => {
-    const index = sections.findIndex((s) => s.key === active);
+    // Move from the tab that has focus: the selection (`active`) may arrive a moment later when it lives in the URL, and two quick presses must not both start from the old one.
+    const focused = sections.findIndex((s) => tabRefs.current[s.key] === document.activeElement);
+    const index = focused >= 0 ? focused : sections.findIndex((s) => s.key === active);
     const next = event.key === 'ArrowDown' ? (index + 1) % sections.length : event.key === 'ArrowUp' ? (index - 1 + sections.length) % sections.length : event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1 : -1;
     if (next < 0) return;
     event.preventDefault();
