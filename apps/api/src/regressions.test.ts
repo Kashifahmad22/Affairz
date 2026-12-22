@@ -221,15 +221,23 @@ describe('phase 0 regressions', () => {
     const audit = (await request(app).get('/api/v1/admin/news/question-audit').set(asAdmin())).body;
     const ids = audit.data.map((row: { id: string }) => row.id);
     expect(ids).toContain(stored.id);
+    // A match question that lost its lists is refused on upload, and found (and bulk-removed) when stored:
+    const noLists = { format: 'MATCH_FOLLOWING', questionEn: `Match the species with their status ${suffix}:`, options: [{ label: 'A', textEn: 'a-1, b-2' }, { label: 'B', textEn: 'a-2, b-1' }], correctLabel: 'B', explanationEn: 'x' };
+    expect((await upload(noLists)).status).toBe(400);
+    expect((await upload({ ...noLists, questionEn: `Match List-I with List-II ${suffix}:\nList-I: a. Alpha b. Beta\nList-II: 1. One 2. Two` })).status).toBe(201);
+    const broken = await prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, position: 10, format: 'MATCH_FOLLOWING', questionEn: noLists.questionEn, options: noLists.options, correctLabel: 'B', explanationEn: 'x', published: true } });
+    const flagged = (await request(app).get('/api/v1/admin/news/question-audit').set(asAdmin())).body.data as { id: string; problem: string }[];
+    expect(flagged.find((row) => row.id === broken.id)?.problem).toMatch(/without the lists/);
+    expect((await request(app).post('/api/v1/admin/news/practice-questions/bulk-delete').set(asAdmin()).send({ ids: [broken.id] })).body.data.deleted).toBe(1);
     expect((await request(app).delete(`/api/v1/admin/news/practice-questions/${stored.id}`).set(asAdmin())).status).toBe(204);
     expect((await request(app).get('/api/v1/admin/news/question-audit').set(asAdmin())).body.data.map((row: { id: string }) => row.id)).not.toContain(stored.id);
   });
 
   it('builds practice sets from past and current-affairs questions, hides drafts and keys, and scores current-affairs answers once', async () => {
-    const article = await createNews(true, { headlineEn: `Practice sets news ${suffix}` });
+    const article = await createNews(true, { headlineEn: `Practice sets news ${suffix}`, publishedAt: '2031-03-15T00:00:00.000Z' });
     const make = (text: string, published: boolean) => prisma.newsPracticeQuestion.create({ data: { currentAffairId: article.id, format: 'SINGLE_CORRECT', questionEn: text, options: [{ label: 'A', textEn: 'one' }, { label: 'B', textEn: 'two' }], correctLabel: 'B', explanationEn: 'Because two.', published } });
     const live = await make(`Live ${suffix}?`, true); const draft = await make(`Draft ${suffix}?`, false);
-    const month = new Date().toISOString().slice(0, 7);
+    const month = '2031-03';
     const set = async (query: string) => (await request(app).get(`/api/v1/practice/session?${query}`)).body.data as { available: { pyq: number; ca: number }; questions: { kind: string; id: string; options: { id: string }[] }[] };
     const all = await set(`source=CA&count=50&month=${month}`);
     expect(all.questions.some((q) => q.id === live.id)).toBe(true);

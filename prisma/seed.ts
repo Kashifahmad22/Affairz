@@ -21,7 +21,7 @@ async function main() {
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     await prisma.user.upsert({
       where: { email: process.env.ADMIN_EMAIL },
-      update: { role: 'ADMIN' },
+      update: { role: 'ADMIN', disabledAt: null }, // re-running the seed also restores a disabled owner account
       create: { email: process.env.ADMIN_EMAIL, name: process.env.ADMIN_NAME ?? 'Affairz Admin', passwordHash: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12), role: 'ADMIN' },
     });
   }

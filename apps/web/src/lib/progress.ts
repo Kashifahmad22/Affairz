@@ -4,6 +4,8 @@ import { getJson } from './api';
 export type Tally = { attempted: number; correct: number; wrong: number; skipped: number; unscored: number; points: number; accuracy: number };
 export type Progress = {
   totals: Tally; pyq: Tally; practice: Tally; repeats: number;
+  /** Present (true) only when the server's safety ceiling cut the history short, so the figures use the newest answers only. */
+  truncated?: boolean;
   streak: { current: number; best: number; studiedToday: boolean };
   today: string;
   days: { date: string; answered: number; correct: number }[];

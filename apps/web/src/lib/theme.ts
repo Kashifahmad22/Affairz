@@ -1,52 +1,43 @@
 import { useSyncExternalStore } from 'react';
 
-/** What the student chose. 'system' (the default) follows the device's light/dark setting. */
-export type ThemeChoice = 'system' | 'light' | 'dark';
+/** Light is the default for everyone. Dark is an explicit choice made on the Profile page; the device setting is ignored. */
+export type ThemeChoice = 'light' | 'dark';
 export const THEME_KEY = 'affairz_theme';
-const CYCLE: ThemeChoice[] = ['system', 'light', 'dark'];
 const listeners = new Set<() => void>();
 
+/** Anything that is not exactly "dark" (missing, corrupt, the retired "system" value) means light. */
 export function parseChoice(value: unknown): ThemeChoice {
-  return value === 'light' || value === 'dark' ? value : 'system';
-}
-
-export function nextChoice(current: ThemeChoice): ThemeChoice {
-  return CYCLE[(CYCLE.indexOf(current) + 1) % CYCLE.length];
+  return value === 'dark' ? 'dark' : 'light';
 }
 
 export function readChoice(): ThemeChoice {
-  try { return parseChoice(localStorage.getItem(THEME_KEY)); } catch { return 'system'; }
+  try { return parseChoice(localStorage.getItem(THEME_KEY)); } catch { return 'light'; }
 }
 
-/** The theme actually shown, given the choice and the device setting. */
-export function resolveTheme(choice: ThemeChoice, systemDark: boolean): 'light' | 'dark' {
-  return choice === 'system' ? (systemDark ? 'dark' : 'light') : choice;
-}
+/** Browser chrome colours (mobile address bar). Match the page ground so the top of the screen does not flash. */
+export const THEME_COLOURS: Record<ThemeChoice, string> = { light: '#2338c8', dark: '#0b0e1c' };
 
-const systemDark = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-/** Writes the choice to <html> so CSS and the browser chrome follow it. 'system' removes the override. */
+/** Writes the choice to <html> so CSS and the browser chrome follow it. */
 export function applyChoice(choice: ThemeChoice) {
   const root = document.documentElement;
-  if (choice === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', choice);
-  const colour = resolveTheme(choice, systemDark()) === 'dark' ? '#0b0e1c' : '#2338c8';
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', colour));
+  root.setAttribute('data-theme', choice);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', THEME_COLOURS[choice]));
+  document.querySelectorAll('meta[name="color-scheme"]').forEach((m) => m.setAttribute('content', choice));
 }
 
 export function setChoice(choice: ThemeChoice) {
-  try { if (choice === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, choice); } catch { /* private mode: still applies for this visit */ }
+  try { if (choice === 'light') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, choice); } catch { /* private mode: still applies for this visit */ }
   applyChoice(choice);
   listeners.forEach((l) => l());
 }
 
-/** Call once at start-up: applies the saved choice and keeps 'system' in step with the device. */
+/** Call once at start-up: applies the saved choice, light when there is none. */
 export function startTheme() {
-  try { localStorage.removeItem(THEME_KEY); } catch { /* ignore */ } // no switch in the UI: always follow the device
-  applyChoice('system');
-  if (typeof window.matchMedia === 'function') window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyChoice('system'); });
+  applyChoice(readChoice());
 }
 
-export function useThemeChoice(): [ThemeChoice, () => void] {
-  const choice = useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, readChoice, () => 'system' as ThemeChoice);
-  return [choice, () => setChoice(nextChoice(choice))];
+/** [current choice, setter]. Re-renders when the choice changes anywhere in the app. */
+export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {
+  const choice = useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, readChoice, () => 'light' as ThemeChoice);
+  return [choice, setChoice];
 }

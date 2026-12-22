@@ -111,7 +111,10 @@ PRACTICE_SYSTEM_PROMPT = (
     "non-trivial distractors; exactly one option is correct. Styles: MULTIPLE_STATEMENTS = 'Consider the "
     "following statements:' with numbered statements, then 'Which of the statements given above is/are "
     "correct?' with options such as '1 only', '1 and 2 only'; MATCH_FOLLOWING = pair items from two lists "
-    "using only pairs in the note; CHRONOLOGY = order events using only dates or order in the note; "
+    "using only pairs in the note; WRITE BOTH LISTS INTO questionEn, one item per line, as 'List-I' then lines "
+    "'A. …' and 'List-II' then lines '1. …' (four items each), and make each option a full pairing such as "
+    "'A-2, B-1, C-4, D-3'; CHRONOLOGY = order events using only dates or order in the note; WRITE THE EVENTS INTO "
+    "questionEn as lines 'A. …', 'B. …', 'C. …', 'D. …' and make each option an order such as 'B, A, D, C'; "
     "ASSERTION_REASON = an Assertion and a Reason with the standard four options; SINGLE_CORRECT = a direct "
     "question with four options. Option labels must be the letters A, B, C, D. MULTIPLE_STATEMENTS must have three or four numbered "
     "statements, at least one of them false (a deliberately false statement is a true fact altered so that the "
@@ -155,6 +158,8 @@ def check_practice_questions(raw, allowed_formats=PYQ_FORMATS) -> list[dict]:
             raise AiOutputError(f"{where} explanation refers to the source material instead of stating the fact")
         if item["format"] == "MULTIPLE_STATEMENTS" and (len(re.findall(r"(?:^|\s)[1-4]\s*[.)]\s", question)) < 3 or "statement" not in question.lower()):
             raise AiOutputError(f"{where} is statement-wise but does not have three or four numbered statements")
+        if item["format"] in ("MATCH_FOLLOWING", "CHRONOLOGY") and len(re.findall(r"(?<![^\s])(?:\((?:[A-Za-z]|\d{1,2})\)|(?:[A-Za-z]|\d{1,2})[.)])\s*(?=\S)", question)) < 2:
+            raise AiOutputError(f"{where} is a match or chronology question but its text does not list the items (the lists must be written into questionEn)")
         out.append({"format": item["format"], "questionEn": question, "options": clean, "correctLabel": item["correctLabel"], "explanationEn": explanation})
     return out
 

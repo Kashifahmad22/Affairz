@@ -4,5 +4,5 @@ import { answerKeyLabel } from '../lib/answerKey';
 export function AnswerKeyNote({ kind }: { kind?: string | null }) {
   const label = answerKeyLabel(kind);
   if (!label) return null;
-  return <p data-testid="answer-key-note" className="inline-block rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">{label}</p>;
+  return <p data-testid="answer-key-note" className="inline-block rounded-md border border-warn/40 bg-warn-soft px-2 py-1 text-xs font-medium text-warn">{label}</p>;
 }

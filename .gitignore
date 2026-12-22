@@ -16,3 +16,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 playwright.local.config.ts
+
+# Audit handoff (local credentials, local audit env, screenshots)
+audit-credentials.local.md
+audit-output/

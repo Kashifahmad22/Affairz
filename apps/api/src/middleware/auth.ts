@@ -10,7 +10,7 @@ const unauthorized = (res: Response, message: string) => res.status(401).json({ 
 
 /**
  * Verifies the bearer token, then loads the user so that the role and existence
- * are taken from the database, not from the token. A demoted or deleted account
+ * are taken from the database, not from the token. A demoted, disabled or deleted account
  * loses access immediately instead of when its token expires.
  */
 export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
@@ -25,9 +25,10 @@ export async function requireAuth(req: AuthRequest, res: Response, next: NextFun
   }
   if (typeof payload.id !== 'string') return unauthorized(res, 'Invalid or expired token');
   try {
-    const user = await prisma.user.findUnique({ where: { id: payload.id }, select: { id: true, role: true } });
-    if (!user) return unauthorized(res, 'Invalid or expired token');
-    req.user = user;
+    const user = await prisma.user.findUnique({ where: { id: payload.id }, select: { id: true, role: true, disabledAt: true } });
+    // A deleted or disabled account is treated like an expired token, so the web signs out. This runs on every request, so a token issued before the account was disabled stops working at once.
+    if (!user || user.disabledAt) return unauthorized(res, 'Invalid or expired token');
+    req.user = { id: user.id, role: user.role };
     next();
   } catch (error) {
     next(error);
@@ -47,8 +48,8 @@ export async function optionalAuth(req: AuthRequest, _res: Response, next: NextF
   try {
     const payload = jwt.verify(token, env.JWT_SECRET) as { id?: unknown };
     if (typeof payload.id === 'string') {
-      const user = await prisma.user.findUnique({ where: { id: payload.id }, select: { id: true, role: true } });
-      if (user) req.user = user;
+      const user = await prisma.user.findUnique({ where: { id: payload.id }, select: { id: true, role: true, disabledAt: true } });
+      if (user && !user.disabledAt) req.user = { id: user.id, role: user.role };
     }
   } catch { /* not signed in */ }
   next();

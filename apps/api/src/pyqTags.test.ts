@@ -30,6 +30,8 @@ describe('AI-draft pattern tags', () => {
     await prisma.pYQQuestion.deleteMany({ where: { paper: { paperCode: code } } });
     await prisma.pYQPaper.deleteMany({ where: { paperCode: code } });
     await prisma.subject.deleteMany({ where: { id: subjectId } });
+    const admins = await prisma.user.findMany({ where: { email: { endsWith: `${suffix}@example.com` } }, select: { id: true } });
+    await prisma.auditLog.deleteMany({ where: { actorId: { in: admins.map((a) => a.id) } } });
     await prisma.user.deleteMany({ where: { email: { endsWith: `${suffix}@example.com` } } });
     await prisma.$disconnect();
   });
@@ -42,6 +44,8 @@ describe('AI-draft pattern tags', () => {
     const response = await request(app).post('/api/v1/admin/pyqs/tags').set(asAdmin()).send({ meta, tags: [tag(1), tag(2), tag(3), tag(9)] });
     expect(response.status).toBe(200);
     expect(response.body.data).toMatchObject({ applied: 2, skippedReviewed: 1, notFound: [9], subjectSet: 1, subjectKept: 1 });
+    const audit = await prisma.auditLog.findFirst({ where: { action: 'pyq.tags.apply', metadata: { path: ['year'], equals: 2092 } }, orderBy: { at: 'desc' } });
+    expect(audit).toMatchObject({ entityType: 'pyq', metadata: { year: 2092, applied: 2, skippedReviewed: 1 } }); // counts only, no tag reasons
     const rows = await prisma.pYQQuestion.findMany({ where: { paper: { paperCode: code } }, orderBy: { questionNumber: 'asc' } });
     expect(rows[0]).toMatchObject({ format: 'MULTIPLE_STATEMENTS', currentAffairsLevel: 2, currentAffairsType: 'SCHEME_OR_POLICY', tagMethod: 'AI-draft', tagReviewed: false, subjectId });
     expect(rows[1].currentAffairsLevel).toBe(0);

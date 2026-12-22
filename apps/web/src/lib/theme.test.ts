@@ -1,22 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { nextChoice, parseChoice, resolveTheme } from './theme';
+import { parseChoice, THEME_COLOURS } from './theme';
 
 describe('theme', () => {
-  it('only accepts known choices and falls back to the device setting', () => {
+  it('is light unless the stored choice is exactly "dark"', () => {
     expect(parseChoice('dark')).toBe('dark');
     expect(parseChoice('light')).toBe('light');
-    expect(parseChoice('purple')).toBe('system');
-    expect(parseChoice(null)).toBe('system');
+    expect(parseChoice(null)).toBe('light');
+    expect(parseChoice(undefined)).toBe('light');
+    expect(parseChoice('purple')).toBe('light');
+    expect(parseChoice('system')).toBe('light'); // the retired device-following value
   });
-  it('follows the device unless a choice was made', () => {
-    expect(resolveTheme('system', true)).toBe('dark');
-    expect(resolveTheme('system', false)).toBe('light');
-    expect(resolveTheme('light', true)).toBe('light');
-    expect(resolveTheme('dark', false)).toBe('dark');
-  });
-  it('cycles system, light, dark', () => {
-    expect(nextChoice('system')).toBe('light');
-    expect(nextChoice('light')).toBe('dark');
-    expect(nextChoice('dark')).toBe('system');
+  it('has a browser-chrome colour for each theme', () => {
+    expect(THEME_COLOURS.light).toMatch(/^#[0-9a-f]{6}$/);
+    expect(THEME_COLOURS.dark).toMatch(/^#[0-9a-f]{6}$/);
   });
 });

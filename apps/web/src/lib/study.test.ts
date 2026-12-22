@@ -33,4 +33,15 @@ describe('study helpers', () => {
     expect(streakStats([], '2026-12-17')).toEqual({ current: 0, best: 0, studiedToday: false });
     expect(streakStats(['2026-12-31', '2027-01-01'], '2027-01-01').current).toBe(2);
   });
+
+  it('takes the first subject the server sends and keeps saved marks keyed by article and fact, not by subject', () => {
+    const tags = (...names: string[]) => names.map((nameEn) => ({ subject: { id: nameEn, nameEn } }));
+    const before: StudyArticle = { id: '9', headlineEn: 'H9', summaryEn: 'S9', importantFacts: ['a', 'b'], subjects: tags('Zulu', 'Alpha') };
+    const after: StudyArticle = { ...before, subjects: tags('Alpha', 'Zulu') };
+    const marks = { '9:0': 'known', '9:1': 'again' } as const;
+    expect(buildCards([before]).map((c) => c.subject)).toEqual(['Zulu', 'Zulu']); expect(buildCards([after]).map((c) => c.subject)).toEqual(['Alpha', 'Alpha']);
+    expect(buildCards([before]).map((c) => c.id)).toEqual(buildCards([after]).map((c) => c.id));
+    expect(orderDeck(buildCards([after]), marks, false).map((c) => c.id)).toEqual(orderDeck(buildCards([before]), marks, false).map((c) => c.id));
+    expect(groupBySubject([after]).map((g) => g.subject)).toEqual(['Alpha']);
+  });
 });

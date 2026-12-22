@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { hasIndicScript, questionMixesLanguages } from '../../lib/language';
+import { incompleteQuestionReason } from '../../lib/questionShape';
 import { httpUrl } from '../../lib/httpUrl';
 import { zodToJsonSchema } from 'zod-to-json-schema';
+import { editionBriefSchema } from '../editions/brief';
 
 const hex64 = z.string().regex(/^[a-f0-9]{64}$/);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD').refine((value) => {
@@ -50,7 +52,8 @@ export const practiceQuestionSchema = z.object({
   explanationEn: z.string().min(1).max(1500),
 }).refine((q) => q.options.some((option) => option.label === q.correctLabel), { message: 'correctLabel must match an option label' })
   .refine((q) => new Set(q.options.map((option) => option.label)).size === q.options.length, { message: 'option labels must be unique' })
-  .refine((q) => !questionMixesLanguages({ questionEn: q.questionEn, explanationEn: q.explanationEn, options: q.options }), { message: 'English question fields must not contain Hindi or other Indian-script text' });
+  .refine((q) => !questionMixesLanguages({ questionEn: q.questionEn, explanationEn: q.explanationEn, options: q.options }), { message: 'English question fields must not contain Hindi or other Indian-script text' })
+  .refine((q) => !incompleteQuestionReason(q), (q) => ({ message: `${incompleteQuestionReason(q)}: write the items into the question text` }));
 
 export const articleItemSchema = z.object({
   headlineEn: z.string().min(1).max(300).refine((text) => !hasIndicScript(text), { message: 'English text must not contain Hindi script' }),
@@ -100,6 +103,8 @@ export const articleDocumentSchema = z.object({
   ...common,
   kind: z.literal('ARTICLE'),
   source: z.object({ name: z.string().min(1) }),
+  /** Optional daily-edition extras (snapshot, exam traps, Mains practice, quick recall) for one paper on one day. */
+  edition: editionBriefSchema.optional(),
   items: z.array(articleItemSchema).min(1).max(200),
 });
 
@@ -112,6 +117,18 @@ export function stageFormatError(stage: 'PRELIMS' | 'MAINS', format: string): st
 }
 
 export const importDocumentSchema = z.discriminatedUnion('kind', [pyqDocumentSchema, articleDocumentSchema]).superRefine((doc, ctx) => {
+  if (doc.kind === 'ARTICLE' && doc.edition) {
+    const headlines = new Set(doc.items.map((item) => item.headlineEn.trim().toLowerCase()));
+    doc.items.forEach((item, index) => {
+      if (item.publishedAt.slice(0, 10) !== doc.edition!.date) ctx.addIssue({ code: 'custom', path: ['items', index, 'publishedAt'], message: `publishedAt must fall on the edition date ${doc.edition!.date}` });
+    });
+    const linked: [string, string | undefined][] = [
+      ...doc.edition.snapshot.map((entry, i): [string, string | undefined] => [`edition.snapshot.${i}.headline`, entry.headline]),
+      ...doc.edition.staticLinks.map((entry, i): [string, string | undefined] => [`edition.staticLinks.${i}.headline`, entry.headline]),
+    ];
+    for (const [path, headline] of linked) if (headline && !headlines.has(headline.trim().toLowerCase())) ctx.addIssue({ code: 'custom', path: path.split('.'), message: 'headline must match the headlineEn of an article in this document' });
+    if (doc.edition.recall.matchPairs.length && doc.edition.recall.matchPairs.length < 3) ctx.addIssue({ code: 'custom', path: ['edition', 'recall', 'matchPairs'], message: 'A match puzzle needs at least 3 pairs' });
+  }
   if (doc.kind !== 'PYQ') return;
   doc.items.forEach((item, index) => {
     const message = stageFormatError(doc.paper.stage, item.format);

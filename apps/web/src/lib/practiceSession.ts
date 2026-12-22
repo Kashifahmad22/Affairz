@@ -50,6 +50,7 @@ export type SessionQuestion = {
   paper?: { year?: number; paperName?: string; answerKeyKind?: string };
   article?: { id: string; headlineEn: string; publishedAt: string };
 };
+export type SessionData = { available: { pyq: number; ca: number }; questions: SessionQuestion[] };
 export type SessionResult = { question: SessionQuestion; outcome: Reply['outcome']; points: number; repeat: boolean; correctLabel: string | undefined };
 
 /** Sends one current-affairs answer. Signed-in answers are saved (and count toward the streak); others are only checked. */
@@ -66,4 +67,10 @@ export function summarize(results: Pick<SessionResult, 'outcome' | 'points'>[]) 
   const count = (outcome: Reply['outcome']) => results.filter((result) => result.outcome === outcome).length;
   const correct = count('correct'); const wrong = count('wrong');
   return { total: results.length, correct, wrong, skipped: count('skipped'), unmarked: count('unscored'), points: Math.round(results.reduce((sum, result) => sum + result.points, 0) * 1e6) / 1e6, accuracy: correct + wrong ? Math.round((correct / (correct + wrong)) * 100) : 0 };
+}
+
+/** Checks an answer without saving it (used by the review pass, so going over mistakes never changes anyone's progress). */
+export async function checkOnly(kind: 'PYQ' | 'CA', questionId: string, optionId: string | null): Promise<Reply> {
+  if (kind === 'CA') return (await apiRequest<Reply>('/practice/ca-check', { method: 'POST', body: JSON.stringify({ questionId, label: optionId }) })).data;
+  return (await apiRequest<Reply>('/practice/check', { method: 'POST', body: JSON.stringify({ pyqQuestionId: questionId, selectedOptionId: optionId, mode: 'PRACTICE' }) })).data;
 }

@@ -1,0 +1,121 @@
+/*
+ * Affairz design tokens: the single source of truth for colour.
+ *
+ * Two layers (docs/DESIGN_SYSTEM.md):
+ *   1. Primitives (--p-*)  raw colour steps, the same in every theme. Never used in components.
+ *   2. Semantic (--c-*)    what a thing is for (text, surface, accent, success). Components and Tailwind use these only.
+ *
+ * Values are space-separated RGB triplets so Tailwind can add opacity: rgb(var(--c-ink) / .5).
+ * Light is the default and does not depend on the device setting. Dark is an explicit choice (data-theme="dark", Profile).
+ * src/styles/tokens.test.ts reads this file and checks WCAG contrast for every pair that carries meaning.
+ */
+
+:root {
+  /* Primitives: navy-tinted neutrals (light surfaces and ink) */
+  --p-white: 255 255 255;
+  --p-navy-50: 243 244 249;
+  --p-navy-100: 220 223 236;
+  --p-navy-500: 118 127 160;
+  --p-navy-600: 94 108 132;
+  --p-navy-950: 15 21 48;
+  /* Primitives: night neutrals (dark surfaces and ink) */
+  --p-night-950: 10 13 25;
+  --p-night-900: 21 27 51;
+  --p-night-800: 32 40 74;
+  --p-night-700: 52 61 100;
+  --p-night-500: 108 120 168;
+  --p-night-100: 232 236 250;
+  /* Primitives: accent blue ("pen") */
+  --p-blue-50: 233 235 249;
+  --p-blue-300: 143 161 255;
+  --p-blue-700: 35 56 200;
+  --p-blue-800: 27 44 160;
+  --p-blue-900: 30 42 112;
+  --p-blue-950: 40 52 112;
+  /* Primitives: highlighter yellow ("mark") */
+  --p-yellow-100: 255 240 177;
+  --p-yellow-400: 255 217 61;
+  --p-yellow-950: 78 65 18;
+  /* Primitives: status */
+  --p-green-50: 231 243 239;
+  --p-green-300: 61 214 160;
+  --p-green-700: 10 122 84;
+  --p-green-950: 14 58 46;
+  --p-red-50: 250 235 234;
+  --p-red-300: 255 122 122;
+  --p-red-700: 190 48 38;
+  --p-red-950: 76 30 40;
+  --p-amber-50: 255 251 235;
+  --p-amber-300: 252 211 77;
+  --p-amber-800: 146 64 14;
+  --p-amber-950: 58 44 12;
+}
+
+/* ---------- Light (default) ---------- */
+:root {
+  color-scheme: light;
+  /* Semantic: text */
+  --c-ink: var(--p-navy-950);          /* primary text, strong UI */
+  --c-muted: 71 85 105;                /* secondary text */
+  --c-faint: var(--p-navy-600);        /* hints, placeholders, captions */
+  --c-on-accent: var(--p-white);       /* text on --c-pen and --c-pen-hover */
+  --c-on-ink: var(--p-white);          /* text on a filled --c-ink background */
+  --c-on-hero: var(--p-white);         /* text on --c-hero */
+  --c-on-mark: var(--p-navy-950);      /* text on the highlighter yellow: dark in BOTH themes */
+  /* Semantic: surfaces */
+  --c-paper: var(--p-navy-50);         /* page ground */
+  --c-surface: var(--p-white);         /* cards, fields */
+  --c-raised: var(--p-white);          /* hover and floating surfaces */
+  --c-chip: var(--p-navy-50);          /* chips and subtle fills */
+  --c-hero: var(--p-navy-950);         /* dark feature panel */
+  --c-overlay: var(--p-navy-950);      /* modal scrim (use with opacity) */
+  /* Semantic: borders */
+  --c-line: var(--p-navy-100);         /* decorative hairlines (cards, dividers). Not for controls */
+  --c-edge: var(--p-navy-500);         /* the border of an interactive control; 3:1 against surface and paper */
+  /* Semantic: accent and focus */
+  --c-pen: var(--p-blue-700);          /* actions, links, selected state, focus ring */
+  --c-pen-hover: var(--p-blue-800);
+  --c-pen-soft: var(--p-blue-50);
+  --c-mark: var(--p-yellow-400);       /* highlighter: importance, used sparingly */
+  --c-mark-soft: var(--p-yellow-100);
+  /* Semantic: status */
+  --c-ok: var(--p-green-700);   --c-ok-soft: var(--p-green-50);
+  --c-bad: var(--p-red-700);    --c-bad-soft: var(--p-red-50);
+  --c-warn: var(--p-amber-800); --c-warn-soft: var(--p-amber-50);
+  /* Data visualisation: activity heat map, five steps */
+  --c-heat-0: 243 244 249; --c-heat-1: 200 205 241; --c-heat-2: 145 155 228; --c-heat-3: 90 106 214; --c-heat-4: 35 56 200;
+  /* Other theme-dependent values */
+  --shadow: 15 21 48; --sel: .25; --scroll: 203 213 225;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
+}
+
+/* ---------- Dark (explicit opt-in from Profile; never chosen from the device setting) ---------- */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-ink: var(--p-night-100);
+  --c-muted: 186 195 220;
+  --c-faint: 164 174 206;
+  --c-on-accent: var(--p-night-950);
+  --c-on-ink: var(--p-night-950);
+  --c-on-hero: var(--p-white);
+  --c-on-mark: var(--p-navy-950);
+  --c-paper: var(--p-night-950);
+  --c-surface: var(--p-night-900);
+  --c-raised: var(--p-night-800);
+  --c-chip: 36 45 82;
+  --c-hero: var(--p-blue-900);
+  --c-overlay: 0 0 0;
+  --c-line: var(--p-night-700);
+  --c-edge: var(--p-night-500);
+  --c-pen: var(--p-blue-300);
+  --c-pen-hover: 176 190 255;
+  --c-pen-soft: var(--p-blue-950);
+  --c-mark: var(--p-yellow-400);
+  --c-mark-soft: var(--p-yellow-950);
+  --c-ok: var(--p-green-300);   --c-ok-soft: var(--p-green-950);
+  --c-bad: var(--p-red-300);    --c-bad-soft: var(--p-red-950);
+  --c-warn: var(--p-amber-300); --c-warn-soft: var(--p-amber-950);
+  --c-heat-0: 30 38 70; --c-heat-1: 44 60 128; --c-heat-2: 66 88 184; --c-heat-3: 108 130 240; --c-heat-4: 170 184 255;
+  --shadow: 0 0 0; --sel: .45; --scroll: 108 120 168;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23cbd2ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
+}

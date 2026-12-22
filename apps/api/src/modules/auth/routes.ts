@@ -5,11 +5,13 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config/env';
 import { requireAuth, type AuthRequest } from '../../middleware/auth';
+import { createAuthLimiters } from '../../middleware/authLimits';
 const router = Router();
+const limits = createAuthLimiters();
 const credentials = z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(8).max(200), name: z.string().trim().min(2).max(80).optional() });
 const tokenFor = (user: { id: string; role: 'STUDENT' | 'ADMIN' }) => jwt.sign({ id: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
 /** Anyone can create a student account. The role is never read from the request: new accounts are always students. */
-router.post('/register', async (req, res, next) => {
+router.post('/register', limits.register, async (req, res, next) => {
   try {
     const input = credentials.parse(req.body);
     const taken = await prisma.user.findFirst({ where: { email: { equals: input.email, mode: 'insensitive' } }, select: { id: true } });
@@ -22,6 +24,6 @@ router.post('/register', async (req, res, next) => {
     next(error);
   }
 });
-router.post('/login', async (req, res, next) => { try { const input = credentials.pick({ email: true, password: true }).parse(req.body); const user = await prisma.user.findFirst({ where: { email: { equals: input.email, mode: 'insensitive' } } }); if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) return res.status(401).json({ success: false, error: { message: 'Invalid email or password' } }); res.json({ success: true, data: { token: tokenFor(user), user: { id: user.id, email: user.email, name: user.name, role: user.role } } }); } catch (e) { next(e); } });
+router.post('/login', limits.loginIp, limits.loginAccount, async (req, res, next) => { try { const input = credentials.pick({ email: true, password: true }).parse(req.body); const user = await prisma.user.findFirst({ where: { email: { equals: input.email, mode: 'insensitive' } } }); if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) return res.status(401).json({ success: false, error: { message: 'Invalid email or password' } }); if (user.disabledAt) return res.status(403).json({ success: false, error: { message: 'This account is disabled.' } }); res.json({ success: true, data: { token: tokenFor(user), user: { id: user.id, email: user.email, name: user.name, role: user.role } } }); } catch (e) { next(e); } });
 router.get('/me', requireAuth, async (req: AuthRequest, res, next) => { try { const user = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { id: true, email: true, name: true, role: true, preferredLanguage: true } }); res.json({ success: true, data: user }); } catch (e) { next(e); } });
 export default router;

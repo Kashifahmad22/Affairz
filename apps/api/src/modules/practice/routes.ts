@@ -1,4 +1,6 @@
+import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { optionalAuth, requireAuth, type AuthRequest } from '../../middleware/auth';
@@ -8,10 +10,12 @@ import { pointsFor, schemeOf, type Mode, type Outcome } from './scoring';
 import { practicePyqSelect, publicPyqSelect, publishedPyqWhere } from '../../lib/publicProjections';
 
 import sessionRoutes from './sessionRoutes';
+import mistakesRoutes from './mistakesRoutes';
+import { practiceWhere } from '../../lib/practiceQuestionView';
 
-const router = Router();
+const router = uuidParams(Router());
 router.use(sessionRoutes);
-const practiceWhere = { ...publishedPyqWhere, format: { not: 'DESCRIPTIVE' }, paper: { stage: 'PRELIMS' } } as const;
+router.use(mistakesRoutes);
 const attempt = z.object({ pyqQuestionId: z.string().uuid(), selectedOptionId: z.string().uuid().nullable(), mode: z.enum(['PYQ', 'PRACTICE']).default('PRACTICE') });
 const uuid = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined);
 
@@ -27,6 +31,8 @@ const reply = (outcome: Outcome, mode: Mode, scheme: ReturnType<typeof schemeOf>
   isCorrect: outcome === 'correct', outcome, mode, points: pointsFor(mode, outcome, scheme), correctOptionId: question.correctOptionId, explanationEn: question.explanationEn, explanationHi: question.explanationHi,
   scheme: scheme && mode === 'PYQ' ? { marksPerQuestion: scheme.marksPerQuestion, negativeMarks: scheme.negativeMarks } : null,
 });
+/** One fixed order for the list (newest paper, then question number, then id as the tie-break) so pages never repeat or skip a question. Same order as /next. */
+const practiceListOrder = [{ paper: { year: 'desc' } }, { questionNumber: 'asc' }, { id: 'asc' }] as const satisfies Prisma.PYQQuestionOrderByWithRelationInput[];
 const withPaper = { options: { select: { id: true } }, paper: { select: { marksPerQuestion: true, negativeMarks: true } } } as const;
 
 router.get('/questions', async (req, res, next) => {
@@ -34,7 +40,7 @@ router.get('/questions', async (req, res, next) => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 10, 1), 50);
     const [data, total] = await Promise.all([
-      prisma.pYQQuestion.findMany({ where: practiceWhere, skip: (page - 1) * pageSize, take: pageSize, select: practicePyqSelect }),
+      prisma.pYQQuestion.findMany({ where: practiceWhere, orderBy: practiceListOrder, skip: (page - 1) * pageSize, take: pageSize, select: practicePyqSelect }),
       prisma.pYQQuestion.count({ where: practiceWhere }),
     ]);
     res.json({ success: true, data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
@@ -108,8 +114,9 @@ router.get('/stats', requireAuth, async (req: AuthRequest, res, next) => {
 router.get('/progress', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const offset = Math.min(Math.max(Math.round(Number(req.query.tzOffset)), -840), 840);
-    const rows = await loadAttemptRows(req.user!.id);
-    res.json({ success: true, data: buildProgress(rows, Number.isFinite(offset) ? offset : 330) });
+    const { rows, truncated } = await loadAttemptRows(req.user!.id);
+    // `truncated` appears only when the safety ceiling was reached, so every other response is exactly what it was.
+    res.json({ success: true, data: { ...buildProgress(rows, Number.isFinite(offset) ? offset : 330), ...(truncated ? { truncated: true } : {}) } });
   } catch (error) { next(error); }
 });
 

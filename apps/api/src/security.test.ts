@@ -9,6 +9,17 @@ import { app } from './server';
 const suffix = `security-${Date.now()}`;
 let examinationId = ''; let adminToken = ''; let studentToken = ''; let otherStudentToken = ''; let studentId = ''; let otherStudentId = ''; let newsId = ''; let questionId = ''; let paperName = '';
 
+/** Finds a question in the practice list by walking every page, because the pool also holds other suites' published questions and no single page is guaranteed to contain it. */
+async function findPracticeQuestion(id: string) {
+  for (let page = 1, pages = 1; page <= pages; page += 1) {
+    const response = await request(app).get(`/api/v1/practice/questions?pageSize=50&page=${page}`);
+    pages = response.body.meta?.totalPages ?? 1;
+    const found = response.body.data.find((item: { id: string }) => item.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 describe('authentication and public data security', () => {
   beforeAll(async () => {
     const examination = await prisma.examination.findUniqueOrThrow({ where: { code: 'UPPCS' } }); examinationId = examination.id;
@@ -37,7 +48,7 @@ describe('authentication and public data security', () => {
     expect((await request(app).get(`/api/v1/news/${newsId}`)).status).toBe(404); expect((await request(app).get(`/api/v1/pyqs/${questionId}`)).status).toBe(404);
     await request(app).post(`/api/v1/admin/news/${newsId}/publish`).set('Authorization', `Bearer ${adminToken}`); await request(app).post(`/api/v1/admin/pyqs/${questionId}/publish`).set('Authorization', `Bearer ${adminToken}`);
     const detail = await request(app).get(`/api/v1/pyqs/${questionId}`); expect(detail.status).toBe(200); expect(detail.body.data).not.toHaveProperty('correctOptionId'); expect(detail.body.data).not.toHaveProperty('structuredData');
-    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50'); const exposed = practice.body.data.find((item: { id: string }) => item.id === questionId); expect(exposed).toBeTruthy(); expect(exposed).not.toHaveProperty('correctOptionId');
+    const exposed = await findPracticeQuestion(questionId); expect(exposed).toBeTruthy(); expect(exposed).not.toHaveProperty('correctOptionId');
   });
 
   it('exposes the paper answer key kind to students but never the key, source text, structured data or reviewer metadata', async () => {
@@ -49,8 +60,7 @@ describe('authentication and public data security', () => {
     const list = await request(app).get('/api/v1/pyqs?page=1&pageSize=50&year=2098');
     const listed = list.body.data.find((item: { id: string }) => item.id === questionId);
     expect(listed.paper.answerKeyKind).toBe('UNOFFICIAL');
-    const practice = await request(app).get('/api/v1/practice/questions?pageSize=50');
-    const practiced = practice.body.data.find((item: { id: string }) => item.id === questionId);
+    const practiced = await findPracticeQuestion(questionId);
     expect(practiced.paper.answerKeyKind).toBe('UNOFFICIAL');
     for (const body of [detail.body.data, listed, practiced]) for (const key of forbidden) expect(keysOf(body)).not.toContain(key);
   });
