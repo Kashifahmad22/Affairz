@@ -5,7 +5,7 @@ import { prisma } from '../../../lib/prisma';
 import { uuidParams } from '../../../lib/uuidParams';
 import { buildProgress } from '../../practice/progress';
 import { loadAttemptRows } from '../../practice/attemptRows';
-import { decodeCursor, encodeCursor, maskEmail, parseLimit } from './listing';
+import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseSearch } from './listing';
 
 const router = uuidParams(Router());
 const IST_OFFSET_MINUTES = 330;
@@ -31,8 +31,9 @@ async function activityFor(ids: string[]) {
 }
 
 /**
- * Accounts, newest first, with what each has done. Pages by cursor (default 50, at most 100). E-mail is masked in the list and shown in full
- * only when the admin is searching, so an address is read out when someone is looking for it. Never returns password hashes.
+ * Accounts, newest first, with what each has done. Pages by cursor (default 50, at most 100). E-mail is masked in every list, searched or not, so a search
+ * cannot be used to read addresses out; the full address appears only on the one account an admin selects (summary and audit). A search needs 3 or more
+ * characters. Never returns password hashes.
  */
 router.get('/', async (req, res, next) => {
   try {
@@ -42,7 +43,8 @@ router.get('/', async (req, res, next) => {
     if (role !== undefined && role !== 'STUDENT' && role !== 'ADMIN') return res.status(400).json(bad('role must be STUDENT or ADMIN'));
     const cursor = req.query.cursor === undefined ? undefined : decodeCursor(req.query.cursor);
     if (cursor === null) return res.status(400).json(bad('cursor is not valid'));
-    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    const q = parseSearch(req.query.q);
+    if (typeof q !== 'string') return res.status(400).json(bad(q.error));
     const filter: Prisma.UserWhereInput = {
       ...(role ? { role } : {}),
       ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }] } : {}),
@@ -57,7 +59,7 @@ router.get('/', async (req, res, next) => {
     const last = page[page.length - 1];
     res.json({
       success: true,
-      data: page.map((user) => ({ id: user.id, name: user.name, email: q ? user.email : maskEmail(user.email), emailMasked: !q, role: user.role, createdAt: user.createdAt.toISOString(), ...activity(user.id) })),
+      data: page.map((user) => ({ id: user.id, name: user.name, email: maskEmail(user.email), emailMasked: true, role: user.role, createdAt: user.createdAt.toISOString(), ...activity(user.id) })),
       meta: { total, limit, nextCursor: rows.length > limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null },
     });
   } catch (error) { next(error); }

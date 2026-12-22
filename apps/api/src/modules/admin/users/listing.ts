@@ -34,3 +34,18 @@ export function maskEmail(email: string): string {
   if (at < 1) return '***';
   return `${email.slice(0, 1)}***${email.slice(at)}`;
 }
+
+export const MIN_SEARCH = 3;
+export const MAX_SEARCH = 80;
+
+/**
+ * The text to search for. No term (or only spaces) means no search. A term of 1 or 2 characters is refused: with masked e-mail, a one-letter search
+ * paged to the end would still walk every account. A repeated parameter is not a string and is refused too.
+ */
+export function parseSearch(raw: unknown): string | { error: string } {
+  if (raw === undefined) return '';
+  if (typeof raw !== 'string') return { error: 'q must be text' };
+  const term = raw.trim().slice(0, MAX_SEARCH);
+  if (term.length === 0) return '';
+  return term.length >= MIN_SEARCH ? term : { error: `Type at least ${MIN_SEARCH} characters to search` };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeCursor, encodeCursor, maskEmail, parseLimit } from './listing';
+import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseSearch } from './listing';
 
 describe('parseLimit', () => {
   it('defaults to 50 and accepts 1 to 100', () => {
@@ -22,4 +22,14 @@ describe('cursor', () => {
 describe('maskEmail', () => {
   it('keeps the first letter and the domain', () => { expect(maskEmail('kashif@example.com')).toBe('k***@example.com'); });
   it('never returns an address it cannot mask safely', () => { expect(maskEmail('nodomain')).toBe('***'); expect(maskEmail('@x.com')).toBe('***'); expect(maskEmail('')).toBe('***'); });
+});
+
+describe('parseSearch', () => {
+  it('treats a missing or blank term as no search', () => { expect(parseSearch(undefined)).toBe(''); expect(parseSearch('')).toBe(''); expect(parseSearch('   ')).toBe(''); });
+  it('refuses 1 or 2 characters after trimming, and a repeated parameter', () => {
+    for (const bad of ['a', 'ab', ' a ', ' ab ', ['abc', 'def']]) expect(parseSearch(bad)).toEqual({ error: expect.any(String) });
+  });
+  it('accepts 3 or more characters, trimmed and cut to 80', () => {
+    expect(parseSearch('  abc ')).toBe('abc'); expect(parseSearch('x'.repeat(200))).toBe('x'.repeat(80));
+  });
 });

@@ -32,6 +32,7 @@ describe('admin users', () => {
     const first = people[1]!.id;
     await prisma.questionAttempt.createMany({ data: [{ userId: first, pyqQuestionId: questionId, createdAt: new Date('2090-01-02T00:00:00Z') }, { userId: first, pyqQuestionId: questionId, createdAt: new Date('2090-01-03T00:00:00Z') }] });
     await prisma.newsQuestionAttempt.create({ data: { userId: first, newsQuestionId, createdAt: new Date('2090-01-04T00:00:00Z') } });
+    await prisma.newsQuestionAttempt.create({ data: { userId: people[2]!.id, newsQuestionId, createdAt: new Date('2090-01-05T00:00:00Z') } });
     await prisma.userBookmark.create({ data: { userId: first, pyqQuestionId: questionId } });
     await prisma.currentAffairBookmark.create({ data: { userId: first, currentAffairId: articleId } });
   });
@@ -64,13 +65,27 @@ describe('admin users', () => {
     expect(pages).toBe(3);
   });
 
-  it('masks e-mail in the list and shows it in full when searching', async () => {
+  it('keeps e-mail masked in every list, searched or not; only the selected account shows it in full', async () => {
     const listed = (await get('?limit=100')).body.data as { email: string; emailMasked: boolean }[];
     expect(listed.length).toBeGreaterThan(0);
     for (const user of listed) { expect(user.emailMasked).toBe(true); expect(user.email).toMatch(/^.\*\*\*@/); }
     const found = (await get(`?q=${encodeURIComponent(people[2]!.email.toLowerCase())}`)).body.data;
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ email: people[2]!.email, emailMasked: false });
+    expect(found).toHaveLength(1); // a full address still finds the account
+    expect(found[0]).toMatchObject({ id: people[2]!.id, emailMasked: true });
+    expect(found[0].email).not.toContain(people[2]!.email.split('@')[0]);
+    const byName = (await get(`?q=${suffix}`)).body.data as { email: string }[];
+    expect(byName.length).toBeGreaterThan(1);
+    for (const user of byName) expect(user.email).toMatch(/^.\*\*\*@/);
+    const summary = await request(app).get(api(`/${people[2]!.id}/summary`)).set(auth(adminToken));
+    expect(summary.body.data.user.email).toBe(people[2]!.email); // the selected account is the one place it is shown
+  });
+
+  it('refuses a search term of 1 or 2 characters, so a list cannot be walked a letter at a time', async () => {
+    for (const q of ['a', 'ab', '%20a%20', 'é']) expect((await get(`?q=${q}`)).status, q).toBe(400);
+    expect((await get('?q=abc')).status).toBe(200);
+    expect((await get('?q=')).status).toBe(200); // no term means no search
+    expect((await get('?q=%20%20')).status).toBe(200);
+    expect((await get('?q=abc&q=def')).status).toBe(400); // a repeated parameter is not a string
   });
 
   it('filters by role and reports the matching total', async () => {
@@ -117,5 +132,31 @@ describe('admin users', () => {
   it('answers 404 for an unknown account and 400 for a malformed id', async () => {
     expect((await request(app).get(api('/00000000-0000-4000-8000-000000000000/summary')).set(auth(adminToken))).status).toBe(404);
     expect((await request(app).get(api('/not-a-uuid/summary')).set(auth(adminToken))).status).toBe(400);
+  });
+
+  describe('the older /admin/students list', () => {
+    const legacy = (path: string, token = adminToken) => request(app).get(`/api/v1/admin/students${path}`).set(auth(token));
+    it('is closed to visitors and students', async () => {
+      expect((await request(app).get('/api/v1/admin/students')).status).toBe(401);
+      expect((await legacy('', studentToken)).status).toBe(403);
+    });
+    it('masks e-mail, keeps its shape and the 50-row cap, and needs 3 characters to search', async () => {
+      const res = await legacy(`?q=${suffix}`);
+      expect(res.status).toBe(200);
+      expect(res.body.data.length).toBeGreaterThan(1); expect(res.body.data.length).toBeLessThanOrEqual(50);
+      for (const row of res.body.data) {
+        expect(Object.keys(row).sort()).toEqual(['answers', 'createdAt', 'email', 'id', 'name', 'role']);
+        expect(row.email).toMatch(/^.\*\*\*@/);
+      }
+      const mine = res.body.data.find((u: { id: string }) => u.id === people[1]!.id);
+      expect(mine.answers).toBe(2); // PYQ answers only, as before
+      expect((await legacy('?q=ab')).status).toBe(400);
+      expect((await legacy('')).status).toBe(200);
+      expect((await legacy('')).body.data.length).toBeLessThanOrEqual(50);
+    });
+    it('still returns the full address only on the audit of one account', async () => {
+      const audit = await request(app).get(`/api/v1/admin/students/${people[1]!.id}/audit`).set(auth(adminToken));
+      expect(audit.body.data.user.email).toBe(people[1]!.email);
+    });
   });
 });
