@@ -13,8 +13,8 @@ import { ReviewQueue } from './admin/ReviewQueue';
 import { EvaluationDesk } from './admin/EvaluationDesk';
 import { StudentsDesk } from './admin/StudentsDesk';
 import { QuestionDraftsDesk } from './admin/QuestionDraftsDesk';
+import { Overview, type Counts } from './admin/Overview';
 
-type Counts = { articles: number; draftArticles: number; reviewArticles: number; publishedArticles: number; pyqs: number; reviewPyqs: number; publishedPyqs: number };
 type Article = { id: string; headlineEn: string };
 type Examination = { id: string; code: string; name: string };
 type Subject = { id: string; nameEn: string; topics: { id: string; nameEn: string }[] };
@@ -82,7 +82,6 @@ function AdminDesk() {
 const emptyCatalog = { subject: '', subjectHi: '', topic: '', subjectId: '', examId: '' };
 type CatalogState = typeof emptyCatalog;
 
-function Overview({ counts }: { counts?: Counts }) { return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Articles', counts?.articles], ['Drafts', counts?.draftArticles], ['Review', counts?.reviewArticles], ['Published', counts?.publishedArticles], ['PYQs', counts?.pyqs], ['PYQ review', counts?.reviewPyqs], ['PYQs live', counts?.publishedPyqs]].map(([label, value]) => <div className="card p-4" key={String(label)}><p className="text-sm text-faint">{label}</p><p className="mt-1 text-2xl font-bold text-pen">{value ?? '—'}</p></div>)}</div> }
 function Catalog({ value, setValue, subjects, exams, onSubject, onTopic, busy }: { value: CatalogState; setValue: React.Dispatch<React.SetStateAction<CatalogState>>; subjects: Subject[]; exams: Examination[]; onSubject: () => void; onTopic: () => void; busy: boolean }) {
   const [errors, setErrors] = React.useState<{ subject?: string; subjectId?: string; topic?: string }>({});
   const submitSubject = (event: React.FormEvent) => { event.preventDefault(); if (!value.subject.trim()) { setErrors({ subject: 'Enter the subject name in English.' }); return; } setErrors({}); onSubject(); };

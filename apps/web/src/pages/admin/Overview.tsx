@@ -1,0 +1,3 @@
+export type Counts = { articles: number; draftArticles: number; reviewArticles: number; publishedArticles: number; pyqs: number; reviewPyqs: number; publishedPyqs: number };
+
+export function Overview({ counts }: { counts?: Counts }) { return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[['Articles', counts?.articles], ['Drafts', counts?.draftArticles], ['Review', counts?.reviewArticles], ['Published', counts?.publishedArticles], ['PYQs', counts?.pyqs], ['PYQ review', counts?.reviewPyqs], ['PYQs live', counts?.publishedPyqs]].map(([label, value]) => <div className="card p-4" key={String(label)}><p className="text-sm text-faint">{label}</p><p className="mt-1 text-2xl font-bold text-pen">{value ?? '—'}</p></div>)}</div> }
