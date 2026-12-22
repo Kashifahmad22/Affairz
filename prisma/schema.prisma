@@ -521,3 +521,20 @@ model DailyEdition {
   @@unique([sourceId, editionDate])
   @@index([editionDate])
 }
+
+/// Who did what in the admin area. Append-only: the app only ever inserts. `actorId` is a plain id (no foreign key) so history survives a deleted account.
+/// `metadata` holds ids, counts and field names only, never text a person wrote. Starts empty when the table is created; earlier history does not exist.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  at         DateTime @default(now())
+  metadata   Json?
+
+  @@index([at])
+  @@index([actorId, at])
+  @@index([action, at])
+  @@index([entityType, entityId])
+}
