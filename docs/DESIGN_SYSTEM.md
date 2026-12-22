@@ -95,12 +95,50 @@ Known issue, to be fixed in C1: the admin "Create PYQ" form stretches to about 4
 - **One rule: account figures and device figures are never mixed.** Account figures come only from `GET /practice/progress` (answers saved to the account). Flashcard marks, study days and saved facts stay on the device. The streak line (`Streak.tsx`) shows the account streak when signed in (a plain "Loading your streak…" while it loads, nothing if it fails, never device data) and, for a visitor only, a device streak labelled "on this device".
 - **Figures (`lib/insights.ts`, pure, from counts, no wording):** *answers saved* = counted + retries; *counted* = the first answer to each question, per mode; *scored* = counted answers that were right or wrong. Accuracy is always shown with its counts ("17 of 24 scored answers right (71%)") and is "No scored answers yet", never 0%, when nothing is scored. Skipped and without-an-answer-key answers are listed apart and never in a percentage.
 - **Subjects:** a subject is judged only from 5 scored answers (`MIN_SCORED_ANSWERS`, shared with Today); below that it says "Too few answers to judge". "Needs practice" uses Today's weak rule (`isWeak`, under 60%); **Unclassified** is last and never gets advice. Judged subjects are ordered weakest first by comparing counts. Bars are decoration (`aria-hidden`); the figures are text.
-- **Attribution (D3):** a current-affairs answer counts toward its article's alphabetically first subject name (case-insensitive, ties by id), `primarySubject` in `apps/api/.../attemptRows.ts`. The practice session still labels a question with the article's first stored tag, so the subject a question is shown under can differ from the one its answer counts toward. Known inconsistency, left for B6 (changing the session value would change an existing API response).
+- **Attribution (D3):** a current-affairs answer counts toward its article's alphabetically first subject name (case-insensitive, ties by id), `primarySubject` in `apps/api/.../attemptRows.ts`. The practice session still labels a question with the article's first stored tag, so the subject a question is shown under can differ from the one its answer counts toward. This inconsistency was closed in B6.3: the session, mistakes and every article response now follow the same rule (see Hardening and accessibility, B6).
 - **Last 7 days against the 7 days before:** shown only when both rolling windows have at least 10 saved answers; counts side by side, no arrow, colour or improvement/decline wording, and a note that retries are included. Otherwise "Not enough answers in one of the two weeks to compare".
 - **Next:** up to two links from existing rules: practise the weakest subject (`practiceSubjectPath`, same as Today) and open mistakes (`openMistakeCount`, same as the revision strip). A line appears only when its data loaded.
 - **States:** signed out (sign-in card, flashcards still shown), loading, error with Try again (flashcards still shown), no answers (a message and a Practice link, no zeros), success.
-- **Accessibility:** the Study tabs are a WAI-ARIA tablist (`StudyTabList`): roving tabindex, Left/Right/Home/End move focus, Enter or Space selects (manual activation, so passing over a tab starts no requests), one `tabpanel` for the active tab, `aria-controls` only on the selected tab. The flashcard button takes its name from its visible text and a hidden status announces only "Fact shown." / "Question shown.". The Login tablist has the same older keyboard defect and is left for B6.
-- **Not tracked:** time spent, articles read, flashcard history and Study quiz answers. Questions-by-style performance and a truncation flag were deferred (they need additive API fields) and the 20,000-row history cap is still silent.
+- **Accessibility:** the Study tabs are a WAI-ARIA tablist (`StudyTabList`): roving tabindex, Left/Right/Home/End move focus, Enter or Space selects (manual activation, so passing over a tab starts no requests), one `tabpanel` for the active tab, `aria-controls` only on the selected tab. The flashcard button takes its name from its visible text and a hidden status announces only "Fact shown." / "Question shown.". The Login tablist uses the same component since B6.2 (see B6).
+- **Not tracked:** time spent, articles read, flashcard history and Study quiz answers. Questions-by-style performance was deferred (it needs additive API fields). The history is now read in full up to a safety ceiling and says so when the ceiling is reached (B6.4).
+
+## Hardening and accessibility (B6)
+
+Everything here was added without changing a route, a navigation label, the Prisma schema, authentication or any existing response field. `pages/Profile.tsx` is untouched (empty diff against `440d6a2`).
+
+### Tabs: one component, manual activation (B6.2)
+
+- `components/TabList.tsx` is the one WAI-ARIA tablist. Study uses it through `StudyTabList` and Login uses it directly. Do not write a third tablist; extend this one.
+- **Keyboard:** only the selected tab is a Tab stop (roving `tabindex`). Left and Right move focus with wrapping, Home and End jump to the first and last tab, and **Enter or Space selects**. This is manual activation: moving focus over a tab changes nothing and starts no request.
+- **Panels:** `controls` says how the tabs point at the panel. Study renders only the active panel, so `aria-controls` is on the selected tab only (`controls="selected"`). Login keeps one `tabpanel` always present around the form, so both tabs point at it (`controls="all"`) and the panel is labelled by the selected tab. Every tab has an id.
+- **Login specifics:** the tabs are "Sign in" and "Create account" in a list labelled "Account". `/signup` opens on Create account with that tab as the Tab stop. Switching tab clears the form error. Routes, copy, look, the in-form switch and the sign-in and sign-up behaviour did not change.
+- **Required of any tab list:** a name for the list (`aria-label`), a visible focus ring, no change of content until the tab is activated, no `aria-controls` that points at an element that is not rendered, and no reliance on colour alone for the selected state.
+- Covered by DOM tests (which failed before the change) and `tests/e2e/login.spec.ts` at 375, 768 and 1440 wide with axe, in both modes (the `login-mobile`, `login-tablet` and `login-desktop` projects).
+
+### One subject for a current-affairs answer (B6.3)
+
+- **The rule** lives in one place, `apps/api/src/lib/subjectAttribution.ts`: an article with several subject tags counts toward the **alphabetically first subject name, case-insensitive, ties by the smaller subject id**. The same answer always lands under the same subject whatever order the tags were stored or returned in. An article with no tags has none.
+- **What follows the rule:** Progress (`primarySubject`), the subject shown on practice-set questions, and the subject shown on mistake rows. The news list, Study, article and saved-article responses **list an article's `subjects` in the same order** (`withOrderedSubjects`), so any client that takes the first one agrees. Only the value of `subject` and the order of the `subjects` array changed; the set of tags, fields, filters and visibility did not.
+- **Never reorder on the client.** Take the first subject the API returns. A test checks that the subject shown for a question matches the subject its answer is counted under, end to end.
+- **Question list order:** `GET /practice/questions` now has a stable order (newest paper, then question number with unnumbered last, then id), the same as `/practice/next`, so paging no longer repeats or skips a question.
+
+### Full progress history and its ceiling (B6.4)
+
+- `GET /practice/progress` reads the whole attempt history instead of only the newest 20,000 rows per table. `attemptBatches.ts` pages through it by (`createdAt`, `id`) in batches of 5,000, looks each question up once, and stops at a safety ceiling of **500,000 rows per table** (`ATTEMPT_ROW_CEILING` in `attemptRows.ts`). Below the ceiling the rows and figures are the same as before, with a stable id tie-break on equal times. This fixed an older answer silently falling off the end, which made a later retry start to count as the first answer.
+- **`truncated: true`** is added to the response only when the ceiling cut the history short. Every other response is unchanged; the field is optional and absent otherwise. The Progress tab then shows one warning line (`data-testid="progress-truncated"`) saying the figures use only the newest answers and may differ from the full history, and nothing otherwise.
+- The mistakes endpoint keeps its own, separate cap and its own `truncated` flag; its note is "Your history is long, so very old mistakes may not be listed."
+- Do not raise the ceiling or change the batch size without re-running the batch-boundary tests (batches that end between rows with the same time, an exact ceiling, a lowered ceiling).
+
+### Flashcard flip (accessibility)
+
+- The card is **one button**. Its accessible name is its visible text, so a screen reader hears the card as shown and not a separate "Flip card" label. Enter or Space turns it.
+- A visually hidden status (`role="status"`, `sr-only`) announces only **"Fact shown."** or **"Question shown."** after a flip, so the fact text is spoken once, by the card, and not a second time by the status.
+- Keep both properties when restyling the card: the name must stay the visible text, and the status must never repeat the card's content.
+
+### Manual screen-reader checks
+
+- `docs/ACCESSIBILITY_MANUAL_QA.md` is the checklist for the flashcard flip, the Study tabs and the Login tabs, with the readers and browsers to use. **Every row is `NOT RUN`.** No screen reader has been run against these screens, so nothing here is screen-reader verified. The automated tests (DOM tests, Playwright keyboard flows and axe) prove the markup and the keyboard behaviour, not what a reader speaks.
+- Reports must not say "screen-reader verified" unless a named reader and version were run and the row says `PASS`. A failed row is documented and approved before any fix.
 
 ## Shape
 Radius: controls 8px (`rounded-control`), cards 14px (`rounded-card`, unchanged), chips and switches fully round. Cards are border-first with no shadow; shadow only on floating layers. Existing pages still use 12px fields and pill buttons until A6.
