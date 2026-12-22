@@ -1,0 +1,36 @@
+/** Pure helpers for the admin user list: page size, cursor and the e-mail mask (decisions D5 and the approved C0 limits). */
+export const DEFAULT_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 100;
+
+/** A whole number from 1 to 100; missing means 50. */
+export function parseLimit(raw: unknown): number | { error: string } {
+  if (raw === undefined) return DEFAULT_PAGE_SIZE;
+  const message = `limit must be a whole number from 1 to ${MAX_PAGE_SIZE}`;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return { error: message };
+  const value = Number(raw);
+  return value >= 1 && value <= MAX_PAGE_SIZE ? value : { error: message };
+}
+
+export type Cursor = { at: Date; id: string };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** An opaque position in the newest-first list. */
+export const encodeCursor = (cursor: Cursor) => Buffer.from(JSON.stringify({ t: cursor.at.toISOString(), id: cursor.id })).toString('base64url');
+
+/** Reads a cursor back; anything that is not one we made returns null (the route answers 400). */
+export function decodeCursor(raw: unknown): Cursor | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 200) return null;
+  try {
+    const value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as { t?: unknown; id?: unknown };
+    if (typeof value.t !== 'string' || typeof value.id !== 'string' || !UUID.test(value.id)) return null;
+    const at = new Date(value.t);
+    return Number.isNaN(at.getTime()) || at.toISOString() !== value.t ? null : { at, id: value.id };
+  } catch { return null; }
+}
+
+/** "k***@example.com": enough to recognise an account, not enough to read the address out of a list. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return '***';
+  return `${email.slice(0, 1)}***${email.slice(at)}`;
+}
