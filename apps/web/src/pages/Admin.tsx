@@ -14,6 +14,8 @@ import { EvaluationDesk } from './admin/EvaluationDesk';
 import { StudentsDesk } from './admin/StudentsDesk';
 import { QuestionDraftsDesk } from './admin/QuestionDraftsDesk';
 import { Overview } from './admin/Overview';
+import { AuditLog } from './admin/AuditLog';
+import { SystemStatus } from './admin/SystemStatus';
 import { sectionFromParam } from './admin/overviewModel';
 
 type Article = { id: string; headlineEn: string };
@@ -62,8 +64,8 @@ export function Admin() {
   return <AdminGate access={resolveAdminAccess(signedIn, me)} shell={() => <AdminDesk />} onRetry={() => { void me.refetch(); }} />;
 }
 
-type TabKey = 'overview' | 'news' | 'pyq' | 'catalog' | 'mapping' | 'sources' | 'review' | 'evaluation' | 'students' | 'drafts';
-const sectionList: readonly (readonly [TabKey, string])[] = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation'], ['drafts', 'Question drafts'], ['students', 'Students']];
+type TabKey = 'overview' | 'news' | 'pyq' | 'catalog' | 'mapping' | 'sources' | 'review' | 'evaluation' | 'students' | 'drafts' | 'audit' | 'system';
+const sectionList: readonly (readonly [TabKey, string])[] = [['overview', 'Overview'], ['news', 'News CMS'], ['pyq', 'PYQ editor'], ['catalog', 'Subjects & topics'], ['mapping', 'Mapping desk'], ['sources', 'Sources'], ['review', 'Review queue'], ['evaluation', 'Evaluation'], ['drafts', 'Question drafts'], ['students', 'Students'], ['audit', 'Audit log'], ['system', 'System']];
 
 const sections = sectionList.map(([key, label]) => ({ key, label }));
 
@@ -78,7 +80,7 @@ function AdminDesk() {
   const subjects = useQuery({ queryKey: ['subjects'], queryFn: () => apiRequest<Subject[]>('/catalog/subjects') });
   const saveSubject = useMutation({ mutationFn: () => apiRequest('/admin/subjects', { method: 'POST', body: JSON.stringify({ nameEn: catalog.subject.trim(), nameHi: catalog.subjectHi.trim() || undefined, examinationIds: catalog.examId ? [catalog.examId] : [] }) }), onSuccess: () => { setMessage('Subject saved.'); subjects.refetch(); setCatalog({ ...catalog, subject: '', subjectHi: '' }); }, onError: (error) => setMessage(error.message) });
   const saveTopic = useMutation({ mutationFn: () => apiRequest('/admin/topics', { method: 'POST', body: JSON.stringify({ subjectId: catalog.subjectId, nameEn: catalog.topic.trim() }) }), onSuccess: () => { setMessage('Topic saved.'); subjects.refetch(); setCatalog({ ...catalog, topic: '' }); }, onError: (error) => setMessage(error.message) });
-  return <AdminShell sections={sections} active={tab} onSelect={(key) => setTab(key as TabKey)} title="Editorial control room" notice={message ? <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p> : null}>{tab === 'overview' && <Overview />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} busy={saveSubject.isPending || saveTopic.isPending} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'students' && <StudentsDesk />}{tab === 'drafts' && <QuestionDraftsDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</AdminShell>;
+  return <AdminShell sections={sections} active={tab} onSelect={(key) => setTab(key as TabKey)} title="Editorial control room" notice={message ? <p role="status" className="rounded-xl bg-pen-soft p-3 text-sm">{message}</p> : null}>{tab === 'overview' && <Overview />}{tab === 'news' && <AdminNewsDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'pyq' && <AdminPyqDesk exams={exams.data?.data ?? []} onMessage={setMessage} />}{tab === 'catalog' && <Catalog value={catalog} setValue={setCatalog} subjects={subjects.data?.data ?? []} exams={exams.data?.data ?? []} onSubject={() => saveSubject.mutate()} onTopic={() => saveTopic.mutate()} busy={saveSubject.isPending || saveTopic.isPending} />}{tab === 'sources' && <SourcesDesk onMessage={setMessage} />}{tab === 'review' && <ReviewQueue onMessage={setMessage} />}{tab === 'evaluation' && <EvaluationDesk />}{tab === 'students' && <StudentsDesk />}{tab === 'audit' && <AuditLog />}{tab === 'system' && <SystemStatus />}{tab === 'drafts' && <QuestionDraftsDesk />}{tab === 'mapping' && <SearchMappingDesk articles={articles.data?.data ?? []} exams={exams.data?.data ?? []} />}</AdminShell>;
 }
 
 const emptyCatalog = { subject: '', subjectHi: '', topic: '', subjectId: '', examId: '' };
