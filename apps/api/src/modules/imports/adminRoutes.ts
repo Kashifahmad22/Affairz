@@ -3,7 +3,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AuthRequest } from '../../middleware/auth';
 import { prisma } from '../../lib/prisma';
-import { approveArticleBatch, approveBatch, approveBatchInputSchema, articleBatchInputSchema, approveInputSchema, approveItem, rejectInputSchema, publishApproved, rejectItem, suggestionsForBatch } from './approve';
+import { approveInputSchema, approveItem, rejectInputSchema, rejectItem } from './approve';
+import { approveArticleBatch, approveBatch, approveBatchInputSchema, articleBatchInputSchema, publishApproved, suggestionsForBatch } from './batch';
 import { importDocumentSchema } from './format';
 import { ImportError, stageImport } from './stage';
 
