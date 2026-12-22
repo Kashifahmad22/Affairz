@@ -98,7 +98,7 @@ test.describe('student shell', () => {
   });
 });
 
-const SECTIONS = ['Overview', 'News CMS', 'PYQ editor', 'Subjects & topics', 'Mapping desk', 'Sources', 'Review queue', 'Evaluation', 'Question drafts', 'Students'];
+const SECTIONS = ['Overview', 'News CMS', 'PYQ editor', 'Subjects & topics', 'Mapping desk', 'Sources', 'Review queue', 'Evaluation', 'Question drafts', 'Students', 'Audit log', 'System'];
 
 test.describe('admin shell', () => {
   let adminToken = '';
@@ -165,7 +165,7 @@ test.describe('admin shell', () => {
     await expect(page.getByRole('tab', { name: 'News CMS' })).toBeFocused();
     await expect(page.getByRole('tab', { name: 'News CMS' })).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('End');
-    await expect(page.getByRole('tab', { name: 'Students' })).toBeFocused();
+    await expect(page.getByRole('tab', { name: 'System' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('tab', { name: 'Overview' })).toBeFocused();
   });
