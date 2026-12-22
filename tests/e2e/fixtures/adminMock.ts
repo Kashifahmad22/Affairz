@@ -25,6 +25,7 @@ export async function openMockedAdmin(page: Page, extra: (url: string) => unknow
     if (custom === FAIL) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false,"error":{"message":"boom"}}' });
     if (custom !== undefined) return route.fulfill(ok(custom));
     if (url.includes('/auth/me')) return route.fulfill(ok({ id: 'u', email: 'admin@example.test', name: 'Admin', role: 'ADMIN' }));
+    if (url.includes('/admin/insights/overview')) return route.fulfill(ok(syntheticOverview(Number(new URL(url).searchParams.get('window')) || 30)));
     if (url.includes('/catalog/examinations')) return route.fulfill(ok([{ id: 'e', code: 'UPPCS', name: 'UPPCS' }]));
     return route.fulfill(ok([]));
   });
