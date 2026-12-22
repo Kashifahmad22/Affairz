@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../lib/api';
 import { formatMarks } from '../../lib/progress';
 import { Button } from '../../ui/Button';
+import { AccountActions } from './AccountActions';
 import { dayText, shortId, type UserSummary } from './usersModel';
 
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
@@ -38,6 +39,7 @@ export function StudentSummary({ id }: { id: string }) {
       <Fact label="Saved items" value={s.bookmarks.pyq + s.bookmarks.articles} />
       <Fact label="Repeat answers" value={p.repeats} />
     </dl>
+    <AccountActions summary={s} />
     {s.truncated && <p className="text-sm text-muted">This student has more answers than can be read at once, so the figures cover the most recent ones only.</p>}
   </section>;
 }
