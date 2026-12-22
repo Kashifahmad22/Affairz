@@ -18,6 +18,7 @@ test.describe('Create PYQ form height', () => {
   test('does not grow with the number of PYQs (0, 50 and 200)', async ({ page }) => {
     const heights: Record<number, number> = {};
     for (const count of [0, 50, 200]) { await page.unrouteAll(); heights[count] = await formHeight(page, count); }
+    if (process.env.C1_SHOTS) { await page.unrouteAll(); await formHeight(page, 50); await page.screenshot({ path: `${process.env.C1_SHOTS}/pyq-form-50-${page.viewportSize()!.width}.png` }); }
     console.log(`MEASURE width=${page.viewportSize()!.width} form height by list size: ${JSON.stringify(heights)}`);
     expect(heights[50] - heights[0]).toBeLessThanOrEqual(24);
     expect(heights[200] - heights[0]).toBeLessThanOrEqual(24);
