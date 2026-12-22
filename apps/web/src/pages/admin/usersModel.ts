@@ -34,3 +34,5 @@ export function usersPath(filters: { term: string; role: RoleFilter; neverAnswer
   return text ? `/admin/users?${text}` : '/admin/users';
 }
 
+/** The first 8 characters of an account id, for showing; the whole id is what gets copied. */
+export const shortId = (id: string) => id.slice(0, 8);

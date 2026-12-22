@@ -81,6 +81,16 @@ describe('Students desk', () => {
     expect(fake.calls.some((call) => call.path === '/admin/users?neverAnswered=true')).toBe(true);
   });
 
+  it('copies the whole account id from the summary and shows only the start of it', async () => {
+    const user = userEvent.setup(); renderPage(<StudentsDesk />);
+    await user.click(await screen.findByRole('button', { name: /Student 1/ }));
+    const box = await screen.findByRole('region', { name: 'Summary' });
+    expect(within(box).getByText('00000000…')).toBeTruthy();
+    await user.click(within(box).getByRole('button', { name: 'Copy account ID' }));
+    expect(await navigator.clipboard.readText()).toBe(row(1).id); // user-event's own clipboard
+    expect(await within(box).findByText('Copied')).toBeTruthy();
+  });
+
   it('shows the summary and the audit for the chosen account, with figures from the API only', async () => {
     const user = userEvent.setup(); renderPage(<StudentsDesk />);
     expect(await screen.findByText('Pick an account to see its summary and every answer.')).toBeTruthy();

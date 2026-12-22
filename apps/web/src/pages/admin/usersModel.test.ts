@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerCount, dayText, searchTooShort, usersPath } from './usersModel';
+import { answerCount, dayText, searchTooShort, shortId, usersPath } from './usersModel';
 
 describe('users model', () => {
   it('adds the answers from both tables', () => { expect(answerCount({ answers: { pyq: 2, currentAffairs: 3 } })).toBe(5); });
@@ -20,4 +20,5 @@ describe('users list request', () => {
   it('waits for 3 characters before searching, and blank is not a search', () => {
     expect(searchTooShort('')).toBe(false); expect(searchTooShort('   ')).toBe(false); expect(searchTooShort('ab')).toBe(true); expect(searchTooShort(' ab ')).toBe(true); expect(searchTooShort('abc')).toBe(false);
   });
+  it('shows the first 8 characters of an id', () => { expect(shortId('0b4e9d0e-1f5f-4a50-8f0d-7b1c9f9a0001')).toBe('0b4e9d0e'); });
 });
