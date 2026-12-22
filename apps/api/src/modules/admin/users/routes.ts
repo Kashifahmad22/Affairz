@@ -49,14 +49,16 @@ router.get('/', async (req, res, next) => {
     if (typeof q !== 'string') return res.status(400).json(bad(q.error));
     const never = parseNeverAnswered(req.query.neverAnswered);
     if (typeof never !== 'boolean') return res.status(400).json(bad(never.error));
+    if (req.query.disabled !== undefined && req.query.disabled !== 'true') return res.status(400).json(bad('disabled must be true'));
     const filter: Prisma.UserWhereInput = {
       ...(role ? { role } : {}),
+      ...(req.query.disabled === 'true' ? { disabledAt: { not: null } } : {}),
       ...(never ? { attempts: { none: {} }, newsAttempts: { none: {} } } : {}),
       ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }] } : {}),
     };
     const after = cursor ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] } : {};
     const [rows, total] = await Promise.all([
-      prisma.user.findMany({ where: { AND: [filter, after] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, select: { id: true, name: true, email: true, role: true, createdAt: true } }),
+      prisma.user.findMany({ where: { AND: [filter, after] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, select: { id: true, name: true, email: true, role: true, createdAt: true, disabledAt: true } }),
       prisma.user.count({ where: filter }),
     ]);
     const page = rows.slice(0, limit);
@@ -64,7 +66,7 @@ router.get('/', async (req, res, next) => {
     const last = page[page.length - 1];
     res.json({
       success: true,
-      data: page.map((user) => ({ id: user.id, name: user.name, email: maskEmail(user.email), emailMasked: true, role: user.role, createdAt: user.createdAt.toISOString(), ...activity(user.id) })),
+      data: page.map((user) => ({ id: user.id, name: user.name, email: maskEmail(user.email), emailMasked: true, role: user.role, disabled: user.disabledAt !== null, createdAt: user.createdAt.toISOString(), ...activity(user.id) })),
       meta: { total, limit, nextCursor: rows.length > limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null },
     });
   } catch (error) { next(error); }
@@ -77,12 +79,12 @@ router.get('/', async (req, res, next) => {
 router.get('/:id/summary', async (req, res, next) => {
   try {
     const id = z.string().uuid().parse(req.params.id);
-    const user = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true, createdAt: true } });
+    const user = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true, createdAt: true, disabledAt: true } });
     if (!user) return res.status(404).json(bad('Student not found'));
     const [{ rows, truncated }, activity] = await Promise.all([loadAttemptRows(id), activityFor([id])]);
     const { recent: _recent, days: _days, ...progress } = buildProgress(rows, IST_OFFSET_MINUTES);
     await recordStudentView((req as AuthRequest).user!.id, id, 'summary');
-    res.json({ success: true, data: { user: { ...user, createdAt: user.createdAt.toISOString() }, ...activity(id), progress, timeZone: 'Asia/Kolkata', truncated } });
+    res.json({ success: true, data: { user: { ...user, createdAt: user.createdAt.toISOString(), disabledAt: user.disabledAt ? user.disabledAt.toISOString() : null }, ...activity(id), progress, timeZone: 'Asia/Kolkata', truncated } });
   } catch (error) { next(error); }
 });
 

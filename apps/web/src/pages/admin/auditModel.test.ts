@@ -10,7 +10,7 @@ describe('actionLabel', () => {
   });
   it('shows an unknown action as its own code rather than hiding it', () => { expect(actionLabel('something.new')).toBe('something.new'); });
   it('has a label for every action the API can record, with no two the same', () => {
-    expect(ACTIONS.length).toBe(33);
+    expect(ACTIONS.length).toBe(35);
     expect(new Set(ACTIONS.map((a) => a.label)).size).toBe(ACTIONS.length);
   });
 });

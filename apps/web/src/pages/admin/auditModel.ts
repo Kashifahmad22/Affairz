@@ -20,6 +20,7 @@ export const ACTIONS: readonly { action: string; label: string }[] = [
   { action: 'source.create', label: 'Added a source' }, { action: 'source.update', label: 'Edited a source' },
   { action: 'subject.create', label: 'Added a subject' }, { action: 'subject.update', label: 'Edited a subject' }, { action: 'topic.create', label: 'Added a topic' }, { action: 'topic.update', label: 'Edited a topic' },
   { action: 'eval.judgment.save', label: 'Saved a relevance judgment' }, { action: 'eval.run.create', label: 'Saved an evaluation run' },
+  { action: 'user.disable', label: 'Disabled an account' }, { action: 'user.enable', label: 'Re-enabled an account' },
   { action: 'student.view', label: "Opened a student's details" },
 ];
 
