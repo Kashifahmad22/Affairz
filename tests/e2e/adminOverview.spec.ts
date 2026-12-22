@@ -63,5 +63,5 @@ test('a failed overview shows an error and a retry, not numbers', async ({ page 
   await openMockedAdmin(page, (url) => (url.includes('/admin/insights/overview') ? FAIL : undefined));
   await expect(page.getByText('Could not load the overview')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.getByText('How this is counted')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Student accounts', exact: true })).toHaveCount(0); // no Overview tile appears; the separate Learning section has its own figures
 });
