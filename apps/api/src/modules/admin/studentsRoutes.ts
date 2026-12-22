@@ -5,6 +5,8 @@ import { prisma } from '../../lib/prisma';
 import { auditAttempts } from '../practice/audit';
 import { loadAttemptRows } from '../practice/attemptRows';
 import { maskEmail, parseSearch } from './users/listing';
+import type { AuthRequest } from '../../middleware/auth';
+import { recordStudentView } from '../audit/access';
 
 const router = uuidParams(Router());
 
@@ -29,6 +31,7 @@ router.get('/students/:id/audit', async (req, res, next) => {
     const user = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true, createdAt: true } });
     if (!user) return res.status(404).json({ success: false, error: { message: 'Student not found' } });
     const { rows } = await loadAttemptRows(id);
+    await recordStudentView((req as AuthRequest).user!.id, id, 'answers');
     res.json({ success: true, data: { user, ...auditAttempts(rows) } });
   } catch (error) { next(error); }
 });

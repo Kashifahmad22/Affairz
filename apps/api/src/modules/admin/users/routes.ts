@@ -5,6 +5,8 @@ import { prisma } from '../../../lib/prisma';
 import { uuidParams } from '../../../lib/uuidParams';
 import { buildProgress } from '../../practice/progress';
 import { loadAttemptRows } from '../../practice/attemptRows';
+import type { AuthRequest } from '../../../middleware/auth';
+import { recordStudentView } from '../../audit/access';
 import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseNeverAnswered, parseSearch } from './listing';
 
 const router = uuidParams(Router());
@@ -79,6 +81,7 @@ router.get('/:id/summary', async (req, res, next) => {
     if (!user) return res.status(404).json(bad('Student not found'));
     const [{ rows, truncated }, activity] = await Promise.all([loadAttemptRows(id), activityFor([id])]);
     const { recent: _recent, days: _days, ...progress } = buildProgress(rows, IST_OFFSET_MINUTES);
+    await recordStudentView((req as AuthRequest).user!.id, id, 'summary');
     res.json({ success: true, data: { user: { ...user, createdAt: user.createdAt.toISOString() }, ...activity(id), progress, timeZone: 'Asia/Kolkata', truncated } });
   } catch (error) { next(error); }
 });
