@@ -22,6 +22,7 @@ import adminStudentsRoutes from './modules/admin/studentsRoutes';
 import adminInsightsRoutes from './modules/admin/insights/routes';
 import adminUsersRoutes from './modules/admin/users/routes';
 import adminAuditRoutes from './modules/audit/routes';
+import adminSystemRoutes from './modules/admin/systemRoutes';
 export const app = express();
 app.set('trust proxy', 1); // behind the host's load balancer: use the real client address for rate limits
 app.use(helmet());
@@ -48,6 +49,7 @@ app.use('/api/v1/admin/pyqs', requireAuth, requireAdmin, adminPyqRoutes);
 app.use('/api/v1/admin/insights', requireAuth, requireAdmin, adminInsightsRoutes);
 app.use('/api/v1/admin/users', requireAuth, requireAdmin, adminUsersRoutes);
 app.use('/api/v1/admin/audit-log', requireAuth, requireAdmin, adminAuditRoutes);
+app.use('/api/v1/admin/system', requireAuth, requireAdmin, adminSystemRoutes);
 app.use('/api/v1/admin', requireAuth, requireAdmin, mappingRoutes);
 app.use('/api/v1/admin', requireAuth, requireAdmin, adminDashboardRoutes);
 app.use('/api/v1/admin', requireAuth, requireAdmin, adminStudentsRoutes);
