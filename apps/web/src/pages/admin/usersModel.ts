@@ -16,3 +16,21 @@ export const answerCount = (row: Pick<UserRow, 'answers'>) => row.answers.pyq + 
 
 /** "12 Dec 2026" in India time, or a plain "never". */
 export const dayText = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'never');
+
+export type RoleFilter = '' | 'STUDENT' | 'ADMIN';
+export const MIN_SEARCH = 3;
+
+/** True while a typed term is too short for the API (1 or 2 characters): wait for a third instead of asking and showing an error. */
+export const searchTooShort = (term: string) => term.trim().length > 0 && term.trim().length < MIN_SEARCH;
+
+/** The list request for the chosen search, role and "never answered" filters. Empty filters are left out so the plain list is just `/admin/users`. */
+export function usersPath(filters: { term: string; role: RoleFilter; neverAnswered: boolean }, cursor = '') {
+  const params = new URLSearchParams();
+  if (filters.term.trim()) params.set('q', filters.term.trim());
+  if (filters.role) params.set('role', filters.role);
+  if (filters.neverAnswered) params.set('neverAnswered', 'true');
+  if (cursor) params.set('cursor', cursor);
+  const text = params.toString();
+  return text ? `/admin/users?${text}` : '/admin/users';
+}
+

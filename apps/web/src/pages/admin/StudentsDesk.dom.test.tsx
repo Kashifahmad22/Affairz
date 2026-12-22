@@ -18,8 +18,9 @@ describe('Students desk', () => {
     fake.reset();
     fake.routes = {
       '/admin/users': ({ query }: { query: URLSearchParams }) => {
-        const search = query.get('q');
-        if (search) return paged([row(9, { email: 'nine@example.test', emailMasked: false })], { total: 1, limit: 50, nextCursor: null });
+        if (query.get('q')) return paged([row(9)], { total: 1, limit: 50, nextCursor: null });
+        if (query.get('role') === 'ADMIN') return paged([row(7, { role: 'ADMIN', name: 'Admin 7' })], { total: 1, limit: 50, nextCursor: null });
+        if (query.get('neverAnswered') === 'true') return paged([row(5, { answers: { pyq: 0, currentAffairs: 0 }, lastAnsweredAt: null })], { total: 1, limit: 50, nextCursor: null });
         return query.get('cursor') ? paged([row(3)], { total: 3, limit: 2, nextCursor: null }) : paged([row(1), row(2)], { total: 3, limit: 2, nextCursor: 'next-page' });
       },
       [`/admin/users/${row(1).id}/summary`]: summary(1),
@@ -34,8 +35,8 @@ describe('Students desk', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(within(list).getAllByText('s***@example.test')).toHaveLength(2);
     expect(screen.getByText(/Showing 2 of 3 accounts/)).toBeTruthy();
-    expect(screen.getByText(/Email addresses are hidden until you search/)).toBeTruthy();
-    expect(fake.calls[0]!.path).toBe('/admin/users?q=');
+    expect(screen.getByText(/E-mail addresses are masked here/)).toBeTruthy();
+    expect(fake.calls[0]!.path).toBe('/admin/users');
   });
 
   it('loads the next page with the cursor, without repeating accounts', async () => {
@@ -43,17 +44,41 @@ describe('Students desk', () => {
     await screen.findByText('Student 2');
     await user.click(await screen.findByRole('button', { name: 'Show more' }));
     await screen.findByText('Student 3');
-    expect(fake.calls.some((call) => call.path === '/admin/users?q=&cursor=next-page')).toBe(true);
+    expect(fake.calls.some((call) => call.path === '/admin/users?cursor=next-page')).toBe(true);
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
-  it('shows full e-mail only for a search', async () => {
+  it('searches only from 3 characters, with a hint instead of an error before that', async () => {
     const user = userEvent.setup(); renderPage(<StudentsDesk />);
     await screen.findByText('Student 2');
-    await user.type(screen.getByRole('searchbox'), 'nine');
-    expect(await screen.findByText('nine@example.test')).toBeTruthy();
-    expect(screen.queryByText(/hidden until you search/)).toBeNull();
+    const box = screen.getByRole('searchbox');
+    await user.type(box, 'ni');
+    expect(await screen.findByText('Type at least 3 characters to search.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fake.calls.some((call) => call.path.includes('q=ni'))).toBe(false); // never asked the API with 2 characters
+    await user.type(box, 'n');
+    expect(await screen.findByText('Student 9')).toBeTruthy();
+    expect(fake.calls.some((call) => call.path === '/admin/users?q=nin')).toBe(true);
+    expect(screen.getAllByText('s***@example.test').length).toBeGreaterThan(0); // still masked while searching
+  });
+
+  it('filters by role with a labelled control', async () => {
+    const user = userEvent.setup(); renderPage(<StudentsDesk />);
+    await screen.findByText('Student 2');
+    await user.selectOptions(screen.getByLabelText('Show'), 'ADMIN');
+    expect(await screen.findByText('Admin 7')).toBeTruthy();
+    expect(screen.queryByText('Student 2')).toBeNull();
+    expect(fake.calls.some((call) => call.path === '/admin/users?role=ADMIN')).toBe(true);
+  });
+
+  it('filters to accounts that never answered and says what that means', async () => {
+    const user = userEvent.setup(); renderPage(<StudentsDesk />);
+    await screen.findByText('Student 2');
+    await user.click(screen.getByRole('checkbox', { name: /Never answered a question/ }));
+    expect(await screen.findByText('Student 5')).toBeTruthy();
+    expect(screen.getByText(/0 answers · last answered never/)).toBeTruthy();
+    expect(fake.calls.some((call) => call.path === '/admin/users?neverAnswered=true')).toBe(true);
   });
 
   it('shows the summary and the audit for the chosen account, with figures from the API only', async () => {
