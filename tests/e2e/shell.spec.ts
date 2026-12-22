@@ -98,7 +98,7 @@ test.describe('student shell', () => {
   });
 });
 
-const SECTIONS = ['Overview', 'News CMS', 'PYQ editor', 'Subjects & topics', 'Mapping desk', 'Sources', 'Review queue', 'Evaluation', 'Question drafts', 'Students', 'Audit log', 'System'];
+const SECTIONS = ['Overview', 'News CMS', 'PYQ editor', 'Subjects & topics', 'Mapping desk', 'Sources', 'Review queue', 'Evaluation', 'Question drafts', 'Students', 'Content', 'Audit log', 'System'];
 
 test.describe('admin shell', () => {
   let adminToken = '';
@@ -143,7 +143,7 @@ test.describe('admin shell', () => {
     expect(await noSidewaysScroll(page)).toBe(true);
   });
 
-  test('all ten sections are reachable, show their panel and breadcrumb, and keep the page URL', async ({ page }) => {
+  test('all thirteen sections are reachable, show their panel and breadcrumb, and keep the page URL', async ({ page }) => {
     await asAdmin(page);
     const wide = width(page) >= 1024;
     for (const label of SECTIONS) {

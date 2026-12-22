@@ -21,6 +21,7 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 const SCREENS = [
   { name: 'Overview', path: '/admin?section=overview', ready: (page: Page) => expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible() },
   { name: 'Students', path: '/admin?section=students', ready: async (page: Page) => { await page.getByRole('button', { name: /Synthetic student 0/ }).first().click(); await expect(page.getByRole('button', { name: 'Disable this account' })).toBeVisible(); } },
+  { name: 'Content', path: '/admin?section=content', ready: (page: Page) => expect(page.getByRole('table', { name: /Published questions and articles by subject/ })).toBeVisible() },
   { name: 'Audit log', path: '/admin?section=audit', ready: (page: Page) => expect(page.getByRole('table', { name: 'Recorded admin actions' })).toBeVisible() },
   { name: 'System', path: '/admin?section=system', ready: (page: Page) => expect(page.getByRole('list', { name: 'System status' })).toBeVisible() },
 ];

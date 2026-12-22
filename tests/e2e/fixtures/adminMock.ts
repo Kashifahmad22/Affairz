@@ -28,6 +28,7 @@ export async function openMockedAdmin(page: Page, extra: (url: string) => unknow
     if (url.includes('/admin/audit-log')) { const cursor = new URL(url).searchParams.get('cursor'); return route.fulfill(ok(syntheticAuditLog(cursor ? 7 : 50, cursor ? 50 : 0), { limit: 50, nextCursor: cursor ? null : 'next-page' })); }
     if (url.includes('/admin/system')) return route.fulfill(ok(syntheticSystem()));
     if (url.includes('/admin/insights/overview')) return route.fulfill(ok(syntheticOverview(Number(new URL(url).searchParams.get('window')) || 30)));
+    if (url.includes('/admin/insights/content')) return route.fulfill(ok(syntheticContent()));
     if (url.includes('/admin/insights/learning')) return route.fulfill(ok(syntheticLearning(Number(new URL(url).searchParams.get('window')) || 30)));
     if (/\/admin\/students\/[^/]+\/audit/.test(url)) return route.fulfill(ok(syntheticAudit()));
     if (/\/admin\/users\/[^/]+\/summary/.test(url)) return route.fulfill(ok(syntheticSummary()));
@@ -112,3 +113,27 @@ export const syntheticSystem = () => ({
   lastImport: { at: '2026-12-21T05:00:00.000Z', kind: 'ARTICLE', items: 15 }, lastEdition: { editionDate: '2026-12-21', source: 'Synthetic paper', publicationStatus: 'PUBLISHED' },
   lastAdminChange: { at: '2026-12-22T08:00:00.000Z', action: 'news.publish' },
 });
+
+/** A synthetic Content overview for layout checks: long subject and source names, long saved-question text, small and large counts. */
+export function syntheticContent() {
+  const counts = (n: number) => ({ total: n, draft: 1, inReview: 2, published: n - 4, archived: 1 });
+  return {
+    asOf: '2026-12-22T10:30:00.000Z', today: '2026-12-22', timeZone: 'Asia/Kolkata',
+    coverage: [
+      { subject: 'A synthetic subject with a very long name that has to wrap on a narrow screen', topics: 12, topicsWithoutPyq: 7, livePyqs: 3, livePracticeQuestions: 0, liveArticles: 1 },
+      ...Array.from({ length: 8 }, (_, i) => ({ subject: `Synthetic subject ${i}`, topics: 5, topicsWithoutPyq: i % 3, livePyqs: 10 * i, livePracticeQuestions: 4 * i, liveArticles: i })),
+      { subject: 'Not tagged to a subject', topics: 0, topicsWithoutPyq: 0, livePyqs: 5, livePracticeQuestions: 0, liveArticles: 0 },
+    ],
+    mapping: { liveArticles: 40, articlesWithoutLink: 12, livePyqs: 120, pyqsWithoutLink: 90 },
+    sourceMix: { liveArticles: 40, aiDrafted: 15, bySource: [{ name: 'A synthetic newspaper with a long name', n: 20 }, { name: 'Synthetic source two', n: 12 }, { name: 'Other (3 more)', n: 8 }], byKind: [{ name: 'NEWS', n: 30 }, { name: 'EDITORIAL', n: 10 }] },
+    funnel: { articles: counts(50), pyqs: counts(130) },
+    drafts: { staleAfterDays: 14, aiArticles: { total: 6, waitingAWhile: 2 }, aiQuestions: { total: 14, waitingAWhile: 5 } },
+    topSaved: {
+      articles: Array.from({ length: 10 }, (_, i) => ({ headline: `Synthetic saved article number ${i} with a headline long enough to wrap onto several lines`, saves: 10 - i })),
+      pyqs: Array.from({ length: 10 }, (_, i) => ({ year: 2020 + (i % 4), paperName: 'Synthetic paper', questionNumber: i + 1, snippet: `Synthetic question text ${i} `.repeat(6).slice(0, 139) + '…', saves: 10 - i })),
+    },
+    mappingQuality: { latestRuns: [{ kind: 'LINKING', method: 'synthetic-method', ranAt: '2026-12-20T08:00:00.000Z', metrics: [{ key: 'recall_at_5', value: 0.62 }, { key: 'mean_reciprocal_rank', value: 0.41 }] }], judgments: { high: 10, medium: 5, low: 2, notRelated: 3, total: 20 } },
+    definitions: { coverage: 'Synthetic coverage definition.', mapping: 'Synthetic mapping definition.', sourceMix: 'Synthetic mix definition.', funnel: 'Synthetic funnel definition.', drafts: 'Synthetic drafts definition.', topSaved: 'Synthetic saved definition.', mappingQuality: 'Synthetic quality definition.' },
+    notCollected: [{ key: 'reads', label: 'Article reads', needs: 'Usage events.' }],
+  };
+}
