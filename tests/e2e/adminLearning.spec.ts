@@ -68,3 +68,22 @@ for (const theme of ['light', 'dark'] as const) {
     if (shots) await page.screenshot({ path: `${shots}/students-${theme}-${page.viewportSize()!.width}.png`, fullPage: true });
   });
 }
+
+test('Students: filters ask the API for the right list, and a search waits for 3 characters', async ({ page }) => {
+  const requested: string[] = [];
+  await openMockedAdmin(page, (url) => { if (/\/admin\/users(\?|$)/.test(url)) requested.push(new URL(url).search); return undefined; }, '/admin?section=students');
+  await expect(page.getByRole('list', { name: 'Accounts' }).getByRole('listitem')).toHaveCount(50);
+  await expect(page.getByText('E-mail addresses are masked here')).toBeVisible();
+  await page.getByLabel('Show').selectOption('STUDENT');
+  await expect.poll(() => requested).toContain('?role=STUDENT');
+  await page.getByRole('checkbox', { name: /Never answered a question/ }).check();
+  await expect.poll(() => requested).toContain('?role=STUDENT&neverAnswered=true');
+  const before = requested.length;
+  await page.getByRole('searchbox').fill('ab');
+  await expect(page.getByText('Type at least 3 characters to search.')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.waitForTimeout(400);
+  expect(requested.length).toBe(before); // nothing was asked for 2 characters
+  await page.getByRole('searchbox').fill('abc');
+  await expect.poll(() => requested).toContain('?q=abc&role=STUDENT&neverAnswered=true');
+});
