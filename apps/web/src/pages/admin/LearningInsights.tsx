@@ -40,7 +40,7 @@ function Body({ d }: { d: Learning }) {
         <How text={def.distribution!} /></section>
     </div>
     <section aria-labelledby="lr-subj" className="card space-y-2 p-4"><h3 id="lr-subj" className="text-lg">Accuracy by subject</h3>
-      {d.subjectAccuracy.length === 0 ? <p className="text-muted">No marked answers in this period.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[32rem]">
+      {d.subjectAccuracy.length === 0 ? <p className="text-muted">No marked answers in this period.</p> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Accuracy by subject table, scrolls sideways on a narrow screen"><table className="w-full min-w-[32rem]">
         <caption className="sr-only">Accuracy by subject for the last {d.windowDays} days</caption>
         <thead><tr className="border-b border-edge"><th scope="col" className={th}>Subject</th><th scope="col" className={`${th} text-right`}>Students</th><th scope="col" className={`${th} text-right`}>Marked answers</th><th scope="col" className={`${th} text-right`}>Right</th></tr></thead>
         <tbody className="divide-y divide-edge">{d.subjectAccuracy.map((s) => <tr key={s.subject}><th scope="row" className={`${td} font-medium`}>{s.subject}</th>
@@ -48,7 +48,7 @@ function Body({ d }: { d: Learning }) {
       </table></div>}
       <How text={def.subjectAccuracy!} /></section>
     <section aria-labelledby="lr-coh" className="card space-y-2 p-4"><h3 id="lr-coh" className="text-lg">Students who came back and answered</h3>
-      {d.cohorts.length === 0 ? <p className="text-muted">No sign-ups in this period.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[32rem]">
+      {d.cohorts.length === 0 ? <p className="text-muted">No sign-ups in this period.</p> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Sign-up weeks table, scrolls sideways on a narrow screen"><table className="w-full min-w-[32rem]">
         <caption className="sr-only">Sign-up weeks and how many students answered in a later week</caption>
         <thead><tr className="border-b border-edge"><th scope="col" className={th}>Signed up in the week of</th><th scope="col" className={`${th} text-right`}>Students</th><th scope="col" className={`${th} text-right`}>Answered later</th><th scope="col" className={`${th} text-right`}>Share</th></tr></thead>
         <tbody className="divide-y divide-edge">{d.cohorts.map((c) => { const cells = cohortCells(c, d.minGroup); return <tr key={c.weekStart}><th scope="row" className={`${td} font-medium`}>{shortDay(c.weekStart)}</th><td className={num}>{cells.signedUp}</td><td className={num}>{cells.answeredLater}</td><td className={num}>{cells.share}</td></tr>; })}</tbody>
