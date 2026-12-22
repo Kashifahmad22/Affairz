@@ -1,0 +1,16 @@
+import { Router } from 'express';
+import { buildOverview } from './overview';
+import { parseWindow } from './window';
+
+const router = Router();
+
+/** Aggregate-only admin figures. Mounted behind requireAuth and requireAdmin. Read-only: nothing here writes. */
+router.get('/overview', async (req, res, next) => {
+  try {
+    const days = parseWindow(req.query.window);
+    if (typeof days !== 'number') return res.status(400).json({ success: false, error: { message: days.error } });
+    res.json({ success: true, data: await buildOverview(new Date(), days) });
+  } catch (error) { next(error); }
+});
+
+export default router;
