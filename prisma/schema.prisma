@@ -407,6 +407,7 @@ model QuestionAttempt {
 
   @@index([userId, createdAt])
   @@index([userId, pyqQuestionId])
+  @@index([pyqQuestionId])
 }
 
 /// A student's answer to an AI-drafted current-affairs practice question. Practice scoring only: 1 point for a right answer.
@@ -423,6 +424,7 @@ model NewsQuestionAttempt {
 
   @@index([userId, createdAt])
   @@index([userId, newsQuestionId])
+  @@index([newsQuestionId])
 }
 
 model Source {
