@@ -5,7 +5,7 @@ import { prisma } from '../../../lib/prisma';
 import { uuidParams } from '../../../lib/uuidParams';
 import { buildProgress } from '../../practice/progress';
 import { loadAttemptRows } from '../../practice/attemptRows';
-import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseSearch } from './listing';
+import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseNeverAnswered, parseSearch } from './listing';
 
 const router = uuidParams(Router());
 const IST_OFFSET_MINUTES = 330;
@@ -33,7 +33,7 @@ async function activityFor(ids: string[]) {
 /**
  * Accounts, newest first, with what each has done. Pages by cursor (default 50, at most 100). E-mail is masked in every list, searched or not, so a search
  * cannot be used to read addresses out; the full address appears only on the one account an admin selects (summary and audit). A search needs 3 or more
- * characters. Never returns password hashes.
+ * characters. `neverAnswered=true` keeps accounts with no answer in either table. Never returns password hashes.
  */
 router.get('/', async (req, res, next) => {
   try {
@@ -45,8 +45,11 @@ router.get('/', async (req, res, next) => {
     if (cursor === null) return res.status(400).json(bad('cursor is not valid'));
     const q = parseSearch(req.query.q);
     if (typeof q !== 'string') return res.status(400).json(bad(q.error));
+    const never = parseNeverAnswered(req.query.neverAnswered);
+    if (typeof never !== 'boolean') return res.status(400).json(bad(never.error));
     const filter: Prisma.UserWhereInput = {
       ...(role ? { role } : {}),
+      ...(never ? { attempts: { none: {} }, newsAttempts: { none: {} } } : {}),
       ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }] } : {}),
     };
     const after = cursor ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] } : {};

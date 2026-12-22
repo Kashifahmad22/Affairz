@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseSearch } from './listing';
+import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseNeverAnswered, parseSearch } from './listing';
 
 describe('parseLimit', () => {
   it('defaults to 50 and accepts 1 to 100', () => {
@@ -31,5 +31,12 @@ describe('parseSearch', () => {
   });
   it('accepts 3 or more characters, trimmed and cut to 80', () => {
     expect(parseSearch('  abc ')).toBe('abc'); expect(parseSearch('x'.repeat(200))).toBe('x'.repeat(80));
+  });
+});
+
+describe('parseNeverAnswered', () => {
+  it('is off unless asked for, and only true or false are accepted', () => {
+    expect(parseNeverAnswered(undefined)).toBe(false); expect(parseNeverAnswered('false')).toBe(false); expect(parseNeverAnswered('true')).toBe(true);
+    for (const bad of ['1', 'yes', '', ['true']]) expect(parseNeverAnswered(bad)).toEqual({ error: expect.any(String) });
   });
 });

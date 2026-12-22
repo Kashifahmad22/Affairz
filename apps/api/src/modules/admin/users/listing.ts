@@ -49,3 +49,9 @@ export function parseSearch(raw: unknown): string | { error: string } {
   if (term.length === 0) return '';
   return term.length >= MIN_SEARCH ? term : { error: `Type at least ${MIN_SEARCH} characters to search` };
 }
+
+/** `neverAnswered=true` keeps accounts with no answer in either attempt table; missing or `false` keeps everyone. */
+export function parseNeverAnswered(raw: unknown): boolean | { error: string } {
+  if (raw === undefined || raw === 'false') return false;
+  return raw === 'true' ? true : { error: 'neverAnswered must be true or false' };
+}

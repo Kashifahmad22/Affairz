@@ -88,6 +88,27 @@ describe('admin users', () => {
     expect((await get('?q=abc&q=def')).status).toBe(400); // a repeated parameter is not a string
   });
 
+  it('finds accounts that never answered anything, counting answers in either table', async () => {
+    const res = await get(`?neverAnswered=true&role=STUDENT&q=${suffix}`);
+    expect(res.status).toBe(200);
+    const ids = res.body.data.map((u: { id: string }) => u.id);
+    expect(ids.sort()).toEqual([people[0]!.id, people[3]!.id, people[4]!.id, people[5]!.id, people[6]!.id].sort()); // not [1] (both tables) and not [2] (current-affairs only)
+    expect(res.body.meta.total).toBe(5);
+    for (const row of res.body.data) expect(row.answers).toEqual({ pyq: 0, currentAffairs: 0 });
+    const withAdmin = await get(`?neverAnswered=true&q=${suffix}`);
+    expect(withAdmin.body.data.map((u: { id: string }) => u.id)).toContain(adminId); // an admin who never answered is listed unless the role filter says otherwise
+    expect((await get('?neverAnswered=false&role=STUDENT&q=' + suffix)).body.meta.total).toBe(7);
+    expect((await get('?neverAnswered=maybe')).status).toBe(400);
+  });
+
+  it('pages the never-answered list by cursor like any other', async () => {
+    const first = await get(`?neverAnswered=true&role=STUDENT&q=${suffix}&limit=2`);
+    expect(first.body.data).toHaveLength(2); expect(first.body.meta.nextCursor).toBeTruthy();
+    const next = await get(`?neverAnswered=true&role=STUDENT&q=${suffix}&limit=2&cursor=${first.body.meta.nextCursor}`);
+    const ids = [...first.body.data, ...next.body.data].map((u: { id: string }) => u.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('filters by role and reports the matching total', async () => {
     const res = await get(`?role=ADMIN&q=${suffix}`);
     expect(res.body.data.map((u: { id: string }) => u.id)).toEqual([adminId]);
