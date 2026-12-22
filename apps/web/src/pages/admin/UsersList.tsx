@@ -35,7 +35,7 @@ export function UsersList({ selected, onSelect }: { selected: string; onSelect: 
     <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 lg:max-h-[70vh]" aria-label="Accounts">{rows.map((row) => <li key={row.id}>
       <button type="button" onClick={() => onSelect(row.id)} aria-pressed={selected === row.id} className={`block min-h-11 w-full rounded-control border p-3 text-left ${selected === row.id ? 'border-pen bg-surface' : 'border-edge bg-surface/60'}`}>
         <span className="block font-medium">{row.name}</span><span className="block break-all text-sm text-muted">{row.email}</span>
-        <span className="text-sm text-muted">{answerCount(row)} answers · last answered {dayText(row.lastAnsweredAt)} · joined {dayText(row.createdAt)}{row.role === 'ADMIN' ? ' · admin' : ''}</span>
+        <span className="text-sm text-muted">{answerCount(row)} {answerCount(row) === 1 ? 'answer' : 'answers'} · last answered {dayText(row.lastAnsweredAt)} · joined {dayText(row.createdAt)}{row.role === 'ADMIN' ? ' · admin' : ''}</span>
       </button></li>)}</ul>
     {!tooShort && query.hasNextPage && <Button variant="secondary" onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>{query.isFetchingNextPage ? 'Loading…' : 'Show more'}</Button>}
   </div>;

@@ -49,6 +49,12 @@ describe('Students desk', () => {
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
+  it('says "1 answer" in the singular', async () => {
+    fake.routes['/admin/users'] = paged([row(4, { answers: { pyq: 1, currentAffairs: 0 } })], { total: 1, limit: 50, nextCursor: null });
+    renderPage(<StudentsDesk />);
+    expect(await screen.findByText(/^1 answer · last answered/)).toBeTruthy();
+  });
+
   it('searches only from 3 characters, with a hint instead of an error before that', async () => {
     const user = userEvent.setup(); renderPage(<StudentsDesk />);
     await screen.findByText('Student 2');
