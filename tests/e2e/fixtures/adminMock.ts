@@ -73,14 +73,14 @@ export function syntheticLearning(window: number) {
 }
 
 export const syntheticUsers = (count: number, offset = 0) => Array.from({ length: count }, (_, k) => k + offset).map((i) => ({
-  id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, name: `Synthetic student ${i}`, email: 's***@example.test', emailMasked: true, role: 'STUDENT',
+  id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, name: `Synthetic student ${i}`, email: 's***@example.test', emailMasked: true, role: 'STUDENT', disabled: false,
   createdAt: '2026-12-01T05:00:00.000Z', answers: { pyq: i, currentAffairs: 1 }, bookmarks: { pyq: 0, articles: 0 }, lastAnsweredAt: i % 3 ? '2026-12-20T05:00:00.000Z' : null,
 }));
 
 export const syntheticSummary = () => {
   const tally = { attempted: 30, correct: 20, wrong: 8, skipped: 2, unscored: 0, points: 12.5, accuracy: 71 };
   return {
-    user: { id: 'x', name: 'Synthetic student 0', email: 'synthetic@example.test', role: 'STUDENT', createdAt: '2026-12-01T05:00:00.000Z' },
+    user: { id: 'x', name: 'Synthetic student 0', email: 'synthetic@example.test', role: 'STUDENT', createdAt: '2026-12-01T05:00:00.000Z', disabledAt: null },
     answers: { pyq: 25, currentAffairs: 10 }, bookmarks: { pyq: 3, articles: 2 }, lastAnsweredAt: '2026-12-20T05:00:00.000Z',
     progress: { totals: tally, repeats: 5, pyq: tally, practice: { ...tally, attempted: 0, points: 0 }, streak: { current: 2, best: 6, studiedToday: false }, today: '2026-12-22', bySubject: [] }, truncated: false,
   };
