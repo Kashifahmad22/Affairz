@@ -1,5 +1,6 @@
 import type { ImportBatch, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { recordAudit } from '../audit/record';
 import { contentHash } from './contentHash';
 import type { ImportDocument } from './format';
 
@@ -48,6 +49,8 @@ export async function stageImport(doc: ImportDocument, userId: string): Promise<
       const data = { editionLabel: editionLabel ?? null, brief: { date, ...(editionLabel ? { editionLabel } : {}), ...rest } as Prisma.InputJsonValue, aiDrafted: true, publicationStatus: 'DRAFT' as const, importBatchId: batch.id };
       await tx.dailyEdition.upsert({ where: { sourceId_editionDate: { sourceId: editionSourceId, editionDate: new Date(`${date}T00:00:00Z`) } }, create: { sourceId: editionSourceId, editionDate: new Date(`${date}T00:00:00Z`), ...data }, update: data });
     }
-    return { batch, flaggedDuplicates: duplicates.filter(Boolean).length };
+    const flaggedDuplicates = duplicates.filter(Boolean).length;
+    await recordAudit(tx, { actorId: userId, action: 'import.stage', entityType: 'import-batch', entityId: batch.id, metadata: { kind: doc.kind, items: doc.items.length, flaggedDuplicates } });
+    return { batch, flaggedDuplicates };
   });
 }

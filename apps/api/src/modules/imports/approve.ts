@@ -39,7 +39,7 @@ async function lockPending(tx: Prisma.TransactionClient, itemId: string) {
 }
 
 /** `afterCreate` is a test seam: it runs inside the transaction after the record is written and may throw to prove rollback. */
-export interface ApproveHooks { afterCreate?: () => void | Promise<void> }
+export interface ApproveHooks { afterCreate?: () => void | Promise<void>; /** Runs inside the same transaction as the approval, so a record written here (the audit row) commits or rolls back with it. */ record?: (tx: Prisma.TransactionClient, result: { recordId: string }) => Promise<void> }
 
 export async function approveItem(itemId: string, reviewerId: string, input: ApproveInput = {}, hooks: ApproveHooks = {}): Promise<{ recordId: string }> {
   return prisma.$transaction(async (tx) => {
@@ -65,15 +65,17 @@ export async function approveItem(itemId: string, reviewerId: string, input: App
       where: { id: itemId },
       data: { payload: { ...payload, [CONTEXT_KEY]: context } as Prisma.InputJsonValue, status: 'APPROVED', createdRecordId: recordId, reviewedById: reviewerId, reviewedAt: now },
     });
+    await hooks.record?.(tx, { recordId });
     return { recordId };
   });
 }
 
-export async function rejectItem(itemId: string, reviewerId: string, note: string): Promise<void> {
+export async function rejectItem(itemId: string, reviewerId: string, note: string, record?: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
   const parsed = rejectInputSchema.parse({ note });
   await prisma.$transaction(async (tx) => {
     await lockPending(tx, itemId);
     await tx.importItem.update({ where: { id: itemId }, data: { status: 'REJECTED', reviewNote: parsed.note, reviewedById: reviewerId, reviewedAt: new Date() } });
+    await record?.(tx);
   });
 }
 

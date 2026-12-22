@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { applyTags, tagDocumentSchema, type ApplyTagsResult, type TagDocument } from '../pyq/tags';
 import { suggestSubject, type Suggestion } from '../catalog/subjectSuggest';
+import { recordAudit } from '../audit/record';
 import { approveItem } from './approve';
 import { CONTEXT_KEY, ImportError, type ItemContext } from './stage';
 
@@ -88,6 +89,7 @@ export async function approveBatch(batchId: string, reviewerId: string, input: {
     }
   }
   const tagged = input.tags && approved > 0 ? await applyTags(input.tags) : undefined;
+  if (approved > 0) await prisma.$transaction((tx) => recordAudit(tx, { actorId: reviewerId, action: 'import.batch.approve', entityType: 'import-batch', entityId: batchId, metadata: { approved, skipped: skipped.length } }));
   return { approved, skipped, pendingLeft: skipped.length, ...(tagged ? { tagged } : {}) };
 }
 
@@ -128,11 +130,12 @@ export async function approveArticleBatch(batchId: string, reviewerId: string, i
       else throw error;
     }
   }
+  if (approved > 0) await prisma.$transaction((tx) => recordAudit(tx, { actorId: reviewerId, action: 'import.batch.approve', entityType: 'import-batch', entityId: batchId, metadata: { approved, withPracticeQuestions, skipped: skipped.length } }));
   return { approved, withPracticeQuestions, skipped, pendingLeft: skipped.length };
 }
 
 /** Publishes the draft questions that a person approved from this batch. Questions without an answer (objective ones) stay draft: students must never see an unanswered question. */
-export async function publishApproved(batchId: string): Promise<{ published: number; skippedNoAnswer: number }> {
+export async function publishApproved(batchId: string, actorId: string): Promise<{ published: number; skippedNoAnswer: number }> {
   const batch = await prisma.importBatch.findUnique({ where: { id: batchId }, select: { id: true, kind: true } });
   if (!batch) throw new ImportError('Import batch not found', 404);
   const items = await prisma.importItem.findMany({ where: { batchId, status: 'APPROVED', createdRecordId: { not: null } }, select: { createdRecordId: true } });
@@ -141,11 +144,13 @@ export async function publishApproved(batchId: string): Promise<{ published: num
     const { count } = await prisma.currentAffair.updateMany({ where: { id: { in: recordIds }, status: 'VERIFIED', publicationStatus: 'DRAFT' }, data: { publicationStatus: 'PUBLISHED' } });
     // The edition brief of this batch (snapshot, Mains practice, recall) goes live with its first published article, never before.
     if (count > 0) await prisma.dailyEdition.updateMany({ where: { importBatchId: batchId, publicationStatus: 'DRAFT' }, data: { publicationStatus: 'PUBLISHED' } });
+    if (count > 0) await prisma.$transaction((tx) => recordAudit(tx, { actorId, action: 'import.batch.publish', entityType: 'import-batch', entityId: batchId, metadata: { published: count, skippedNoAnswer: 0 } }));
     return { published: count, skippedNoAnswer: 0 };
   }
   const questions = await prisma.pYQQuestion.findMany({ where: { id: { in: recordIds }, publicationStatus: 'DRAFT' }, select: { id: true, format: true, correctOptionId: true } });
   const ready = questions.filter((question) => question.format === 'DESCRIPTIVE' || question.correctOptionId);
   const { count } = await prisma.pYQQuestion.updateMany({ where: { id: { in: ready.map((question) => question.id) } }, data: { verificationStatus: 'VERIFIED', publicationStatus: 'PUBLISHED' } });
+  if (count > 0) await prisma.$transaction((tx) => recordAudit(tx, { actorId, action: 'import.batch.publish', entityType: 'import-batch', entityId: batchId, metadata: { published: count, skippedNoAnswer: questions.length - ready.length } }));
   return { published: count, skippedNoAnswer: questions.length - ready.length };
 }
 
