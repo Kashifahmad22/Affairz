@@ -27,7 +27,7 @@ async function answeringActive(from: Date, to: Date) {
   return row?.n ?? 0;
 }
 
-const statusCounts = (model: 'currentAffair' | 'pYQQuestion') => {
+export const statusCounts = (model: 'currentAffair' | 'pYQQuestion') => {
   const verification = model === 'currentAffair' ? 'status' : 'verificationStatus';
   const delegate = prisma[model] as unknown as { count: (args: { where: Record<string, unknown> }) => Promise<number> };
   return Promise.all([

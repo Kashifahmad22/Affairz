@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { buildContent } from './content';
 import { buildLearning } from './learning';
 import { buildOverview } from './overview';
 import { parseWindow } from './window';
@@ -20,6 +21,10 @@ router.get('/learning', async (req, res, next) => {
     if (typeof days !== 'number') return res.status(400).json({ success: false, error: { message: days.error } });
     res.json({ success: true, data: await buildLearning(new Date(), days) });
   } catch (error) { next(error); }
+});
+
+router.get('/content', async (_req, res, next) => {
+  try { res.json({ success: true, data: await buildContent(new Date()) }); } catch (error) { next(error); }
 });
 
 export default router;

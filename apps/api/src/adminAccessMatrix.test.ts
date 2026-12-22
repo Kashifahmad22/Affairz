@@ -52,7 +52,7 @@ describe('admin API access and leaks (C6)', () => {
   });
 
   it('keeps secrets, answer keys and source text out of the Phase C read endpoints', async () => {
-    const paths = ['/insights/overview', '/insights/learning', '/users', `/users/${studentId}/summary`, '/audit-log', '/system'];
+    const paths = ['/insights/overview', '/insights/learning', '/insights/content', '/users', `/users/${studentId}/summary`, '/audit-log', '/system'];
     const forbidden = ['passwordHash', 'correctOptionId', 'correctLabel', 'sourceText', 'structuredData', 'aiMetadata', 'reviewedById', 'judgeId'];
     for (const path of paths) {
       const response = await request(app).get(`/api/v1/admin${path}`).set(auth(adminToken));
