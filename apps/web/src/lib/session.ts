@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { getJson } from './api';
+import { ApiError, getJson } from './api';
 import { isSignedIn } from './progress';
 
 const listeners = new Set<() => void>();
@@ -13,8 +13,21 @@ export function useSignedIn(): boolean {
 
 export type Me = { id: string; email: string; name: string; role: 'STUDENT' | 'ADMIN' };
 
+/**
+ * The signed-in account. If the server says the token is no longer good (expired, account deleted or disabled) the saved token is removed, so the
+ * page shows the signed-out state instead of failing quietly. Any other error leaves the token alone.
+ */
 export function useMe() {
-  return useQuery({ queryKey: ['session-me'], queryFn: () => getJson<Me>('/auth/me'), enabled: useSignedIn(), retry: false, staleTime: 300000 });
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: ['session-me'], enabled: useSignedIn(), retry: false, staleTime: 300000,
+    queryFn: async () => {
+      try { return await getJson<Me>('/auth/me'); } catch (error) {
+        if (error instanceof ApiError && error.status === 401) { localStorage.removeItem('affairz_token'); client.removeQueries(); announce(); }
+        throw error;
+      }
+    },
+  });
 }
 
 /** Only follow a "next" address that stays inside the app. */
