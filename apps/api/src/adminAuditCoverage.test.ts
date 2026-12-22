@@ -15,6 +15,7 @@ const audited: Record<string, string> = {
   'POST /sources/': 'source.create', 'PATCH /sources/:id': 'source.update',
   'POST /pyqs/tags': 'pyq.tags.apply', 'POST /pyqs/': 'pyq.create', 'PATCH /pyqs/:id': 'pyq.update', 'POST /pyqs/:id/verify': 'pyq.verify', 'POST /pyqs/:id/publish': 'pyq.publish', 'DELETE /pyqs/:id': 'pyq.archive',
   'POST /news/:id/mappings': 'mapping.create', 'PATCH /news/:newsId/mappings/:pyqId': 'mapping.update', 'DELETE /news/:newsId/mappings/:pyqId': 'mapping.delete',
+  'POST /users/:id/disable': 'user.disable', 'POST /users/:id/enable': 'user.enable',
   'POST /subjects': 'subject.create', 'PATCH /subjects/:id': 'subject.update', 'POST /topics': 'topic.create', 'PATCH /topics/:id': 'topic.update',
 };
 
