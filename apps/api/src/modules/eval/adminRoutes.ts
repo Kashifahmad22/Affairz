@@ -2,6 +2,7 @@ import { uuidParams } from '../../lib/uuidParams';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
+import { audited, recordAudit } from '../audit/record';
 import type { AuthRequest } from '../../middleware/auth';
 
 const router = uuidParams(Router());
@@ -29,7 +30,9 @@ router.put('/judgments', async (req: AuthRequest, res, next) => {
     const data = { label: input.label, note: input.note ?? null, judgedById: req.user!.id, judgedAt: new Date() };
     const judgment = await prisma.$transaction(async (tx) => {
       if (input.label === 'NOT_RELATED') await tx.newsPYQMapping.deleteMany({ where: { currentAffairId: input.currentAffairId, pyqQuestionId: input.pyqQuestionId } });
-      return tx.evalJudgment.upsert({ where: key, create: { currentAffairId: input.currentAffairId, pyqQuestionId: input.pyqQuestionId, ...data }, update: data });
+      const saved = await tx.evalJudgment.upsert({ where: key, create: { currentAffairId: input.currentAffairId, pyqQuestionId: input.pyqQuestionId, ...data }, update: data });
+      await recordAudit(tx, { actorId: req.user!.id, action: 'eval.judgment.save', entityType: 'eval-judgment', entityId: input.currentAffairId, metadata: { pyqQuestionId: input.pyqQuestionId, label: input.label } });
+      return saved;
     });
     res.json({ success: true, data: judgment });
   } catch (error) { next(error); }
@@ -83,10 +86,10 @@ router.get('/export', async (_req, res, next) => {
 router.post('/runs', async (req, res, next) => {
   try {
     const { misses, params, datasetSummary, metrics, ...rest } = runBody.parse(req.body);
-    const run = await prisma.evalRun.create({
+    const run = await audited((req as AuthRequest).user!, (tx) => tx.evalRun.create({
       data: { ...rest, params: params as object, datasetSummary: datasetSummary as object, metrics: metrics as object, misses: { create: misses.map((detail) => ({ detail: detail as object })) } },
       select: { id: true },
-    });
+    }), (created) => ({ action: 'eval.run.create', entityType: 'eval-run', entityId: created.id, metadata: { kind: rest.kind, misses: misses.length } }));
     res.status(201).json({ success: true, data: { id: run.id } });
   } catch (error) { next(error); }
 });

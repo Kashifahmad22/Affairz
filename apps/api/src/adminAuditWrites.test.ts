@@ -28,6 +28,7 @@ describe('admin changes are audited', () => {
     await prisma.currentAffair.deleteMany({ where: { headlineEn: { startsWith: `Audit news ${suffix}` } } });
     await prisma.pYQQuestion.deleteMany({ where: { paperId: { in: await prisma.pYQPaper.findMany({ where: { paperName: { startsWith: `Audit made ${suffix}` } }, select: { id: true } }).then((p) => p.map((x) => x.id)) } } });
     await prisma.pYQPaper.deleteMany({ where: { paperName: { startsWith: `Audit made ${suffix}` } } });
+    await prisma.evalRun.deleteMany({ where: { method: `audit-${suffix}` } });
     await prisma.newsPYQMapping.deleteMany({ where: { currentAffairId: articleId } });
     await prisma.evalJudgment.deleteMany({ where: { currentAffairId: articleId } });
     await prisma.currentAffair.deleteMany({ where: { id: articleId } });
@@ -164,6 +165,21 @@ describe('admin changes are audited', () => {
       const id = made.body.data.id as string; const before = (await rowsFor(id)).length;
       expect((await request(app).post(`/api/v1/admin/pyqs/${id}/publish`).set(auth())).status).toBe(409);
       expect((await rowsFor(id)).length).toBe(before);
+    });
+  });
+
+  describe('evaluation', () => {
+    it('records a judgment with its label and whether a mapping was removed, not the note', async () => {
+      const res = await request(app).put('/api/v1/admin/eval/judgments').set(auth()).send({ currentAffairId: articleId, pyqQuestionId: questionId, label: 'NOT_RELATED', note: 'a private judging note' });
+      expect(res.status).toBe(200);
+      const row = await lastAction('eval.judgment.save');
+      expect(row).toMatchObject({ entityType: 'eval-judgment', entityId: articleId, metadata: { pyqQuestionId: questionId, label: 'NOT_RELATED' } });
+      expect(sentences(row)).not.toContain('private judging note');
+    });
+    it('records an evaluation run by id and kind', async () => {
+      const res = await request(app).post('/api/v1/admin/eval/runs').set(auth()).send({ kind: 'LINKING', method: `audit-${suffix}`, params: {}, datasetSummary: {}, metrics: {}, misses: [] });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(await lastFor(res.body.data.id)).toMatchObject({ action: 'eval.run.create', entityType: 'eval-run', metadata: { kind: 'LINKING', misses: 0 } });
     });
   });
 });
