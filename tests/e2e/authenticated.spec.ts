@@ -32,9 +32,14 @@ test.describe.serial('authenticated Affairz workflows', () => {
       for (const item of items.filter((i) => i.status === 'PENDING' && i.payload._context?.paper?.paperCode === 'SYN-E2E')) await api.post(`/api/v1/admin/imports/items/${item.id}/reject`, { data: { note: 'E2E cleanup' } }).catch(() => undefined);
     }
     const synthetic = (await (await api.get('/api/v1/admin/pyqs?search=Synthetic%20E2E%20question')).json().catch(() => ({ data: [] }))).data ?? [];
-    for (const q of synthetic) await api.delete(`/api/v1/admin/pyqs/${q.id}`).catch(() => undefined);
+    for (const q of synthetic.filter((item: { publicationStatus?: string }) => item.publicationStatus !== 'ARCHIVED')) await api.delete(`/api/v1/admin/pyqs/${q.id}`).catch(() => undefined);
     await api.dispose();
-    const db = new PrismaClient({ datasourceUrl: envValue('DATABASE_URL') }); try { await db.evalRun.deleteMany({ where: { method: evalMethod } }); } finally { await db.$disconnect(); }
+    const db = new PrismaClient({ datasourceUrl: envValue('DATABASE_URL') }); try {
+      await db.evalRun.deleteMany({ where: { method: evalMethod } });
+      // The admin actions this run took were recorded in the audit log; they are test debris in the local database, so remove them (rows from this run only).
+      const admin = await db.user.findUnique({ where: { email: adminEmail! }, select: { id: true } });
+      if (admin) await db.auditLog.deleteMany({ where: { actorId: admin.id, at: { gte: new Date(runStart - 5000) } } });
+    } finally { await db.$disconnect(); }
   });
 
   test('admin creates, edits, publishes, maps and removes content', async ({ page }) => {
