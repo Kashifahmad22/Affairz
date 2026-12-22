@@ -12,7 +12,8 @@ let adminToken = ''; let studentToken = ''; let adminId = ''; let studentId = ''
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const DAY = 86_400_000;
 // 40 days ago is far from anything other suites write (they write "now"), so the figures for that one day are exact.
-const backdated = new Date(Date.now() - 40 * DAY);
+// 19:00 UTC is 00:30 the next day in India, so a day cut in UTC (or in the wrong direction) lands on the wrong date whatever time the suite runs at.
+const backdated = new Date(new Date(Date.now() - 40 * DAY).setUTCHours(19, 0, 0, 0));
 const backdatedDay = istDate(backdated);
 const overview = async (window = 90) => (await request(app).get(api(`/overview?window=${window}`)).set(auth(adminToken))).body.data;
 

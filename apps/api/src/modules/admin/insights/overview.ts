@@ -6,14 +6,14 @@ import { TIME_ZONE, fillDaily, istDate, istDayStart, windowDays } from './window
 type DayRow = { d: string; n: number };
 const DAY_MS = 86_400_000;
 
-/** Counts per IST day of student answers in one attempt table since `start`. Raw SQL so the day is cut in Indian Standard Time inside the database. */
+/** createdAt is stored as UTC without a zone, so it is first read as UTC and then shown in India time. Counts per IST day of student answers in one attempt table since `start`. Raw SQL so the day is cut in Indian Standard Time inside the database. */
 const answersPerDay = (table: 'QuestionAttempt' | 'NewsQuestionAttempt', start: Date) => prisma.$queryRaw<DayRow[]>(Prisma.sql`
-  SELECT to_char((a."createdAt" AT TIME ZONE ${TIME_ZONE})::date, 'YYYY-MM-DD') AS d, count(*)::int AS n
+  SELECT to_char(((a."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${TIME_ZONE})::date, 'YYYY-MM-DD') AS d, count(*)::int AS n
   FROM ${Prisma.raw(`"${table}"`)} a JOIN "User" u ON u.id = a."userId" AND u.role = 'STUDENT'
   WHERE a."createdAt" >= ${start} GROUP BY 1`);
 
 const registrationsPerDay = (start: Date) => prisma.$queryRaw<DayRow[]>(Prisma.sql`
-  SELECT to_char(("createdAt" AT TIME ZONE ${TIME_ZONE})::date, 'YYYY-MM-DD') AS d, count(*)::int AS n
+  SELECT to_char((("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${TIME_ZONE})::date, 'YYYY-MM-DD') AS d, count(*)::int AS n
   FROM "User" WHERE role = 'STUDENT' AND "createdAt" >= ${start} GROUP BY 1`);
 
 /** Distinct students with at least one saved answer, in either table, from `from` (inclusive) to `to` (exclusive). */
