@@ -2,8 +2,10 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../lib/api';
 import { formatMarks, tzOffset } from '../../lib/progress';
+import { StudentSummary } from './StudentSummary';
+import { UsersList } from './UsersList';
 
-type Student = { id: string; name: string; email: string; role: string; createdAt: string; answers: number };
+type Student = { id: string; name: string; email: string; role: string; createdAt: string };
 type Tally = { attempted: number; correct: number; wrong: number; skipped: number; unscored: number; points: number; accuracy: number };
 type Audit = {
   user: Student;
@@ -16,21 +18,13 @@ type Audit = {
 
 /** Admin: look at any student's answers and check their marks by hand. */
 export function StudentsDesk() {
-  const [q, setQ] = React.useState('');
   const [selected, setSelected] = React.useState('');
-  const list = useQuery({ queryKey: ['admin-students', q], queryFn: () => apiRequest<Student[]>(`/admin/students?q=${encodeURIComponent(q)}`) });
   const audit = useQuery({ queryKey: ['admin-audit', selected], queryFn: () => apiRequest<Audit>(`/admin/students/${selected}/audit?tzOffset=${tzOffset()}`), enabled: Boolean(selected) });
-  const students = list.data?.data ?? [];
   return <div className="space-y-5">
     <div><h2 className="text-2xl">Students</h2><p className="mt-1 text-muted">Pick a student to see every answer, whether it counted, and the working behind their marks.</p></div>
     <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
-      <div className="space-y-3">
-        <label className="block"><span className="text-sm font-medium">Find by name or email</span><input type="search" value={q} onChange={(event) => setQ(event.target.value)} className="field field-full mt-1" placeholder="Name or email" /></label>
-        {list.isError && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm text-bad">Could not load students.</p>}
-        {list.isSuccess && students.length === 0 && <p className="card p-4">No students match.</p>}
-        <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 lg:max-h-[70vh]">{students.map((student) => <li key={student.id}><button type="button" onClick={() => setSelected(student.id)} aria-pressed={selected === student.id} className={`block min-h-[44px] w-full rounded-xl border p-3 text-left ${selected === student.id ? 'border-pen bg-surface' : 'border-line bg-surface/60'}`}><span className="block font-medium">{student.name}</span><span className="block break-all text-sm text-muted">{student.email}</span><span className="text-sm text-muted">{student.answers} answers{student.role === 'ADMIN' ? ' · admin' : ''}</span></button></li>)}</ul>
-      </div>
-      <div>{audit.isLoading && <p>Loading…</p>}{audit.isError && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-bad">Could not load this student.</p>}{audit.data && <AuditView audit={audit.data.data} />}</div>
+      <UsersList selected={selected} onSelect={setSelected} />
+      <div className="space-y-5">{selected && <StudentSummary id={selected} />}{!selected && <p className="card p-4 text-muted">Pick an account to see its summary and every answer.</p>}{audit.isLoading && <p>Loading…</p>}{audit.isError && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-bad">Could not load this student.</p>}{audit.data && <AuditView audit={audit.data.data} />}</div>
     </div>
   </div>;
 }

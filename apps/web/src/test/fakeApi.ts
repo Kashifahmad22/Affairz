@@ -2,6 +2,10 @@
 // (the part before "?"), so no network is used and every request a page makes is recorded in `fake.calls`.
 import type { ApiError as ApiErrorClass } from '../lib/api';
 
+/** Answer a list route with a `meta` block next to `data`, as the paged admin endpoints do. */
+export const paged = (data: unknown, meta: unknown) => ({ __paged: true as const, data, meta });
+const isPaged = (value: unknown): value is ReturnType<typeof paged> => typeof value === 'object' && value !== null && (value as { __paged?: unknown }).__paged === true;
+
 type Handler = unknown | ((request: { path: string; query: URLSearchParams; init?: RequestInit }) => unknown);
 export const fake = {
   routes: {} as Record<string, Handler>,
@@ -17,7 +21,7 @@ async function respond(path: string, init?: RequestInit) {
   const handler = fake.routes[bare];
   if (handler === undefined) throw new ApiError(`No fake route for ${bare}`, undefined, 404);
   const data = typeof handler === 'function' ? await (handler as (request: { path: string; query: URLSearchParams; init?: RequestInit }) => unknown)({ path: bare, query: new URLSearchParams(search), init }) : handler;
-  return { success: true, data };
+  return isPaged(data) ? { success: true, data: data.data, meta: data.meta } : { success: true, data };
 }
 
 return {
