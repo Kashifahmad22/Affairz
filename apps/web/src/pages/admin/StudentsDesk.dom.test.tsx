@@ -9,9 +9,9 @@ import type { UserRow, UserSummary } from './usersModel';
 vi.mock('../../lib/api', async (importActual) => { const actual = await importActual<typeof import('../../lib/api')>(); return { ...actual, ...(await import('../../test/fakeApi')).makeFakeApi(actual.ApiError) }; });
 const { StudentsDesk } = await import('./StudentsDesk');
 
-const row = (n: number, over: Partial<UserRow> = {}): UserRow => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, name: `Student ${n}`, email: `s***@example.test`, emailMasked: true, role: 'STUDENT', createdAt: '2026-12-01T05:00:00.000Z', answers: { pyq: 2, currentAffairs: 1 }, bookmarks: { pyq: 1, articles: 0 }, lastAnsweredAt: '2026-12-20T05:00:00.000Z', ...over });
+const row = (n: number, over: Partial<UserRow> = {}): UserRow => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, name: `Student ${n}`, email: `s***@example.test`, emailMasked: true, role: 'STUDENT', disabled: false, createdAt: '2026-12-01T05:00:00.000Z', answers: { pyq: 2, currentAffairs: 1 }, bookmarks: { pyq: 1, articles: 0 }, lastAnsweredAt: '2026-12-20T05:00:00.000Z', ...over });
 const tally = { attempted: 3, correct: 2, wrong: 1, skipped: 0, unscored: 0, points: 2, accuracy: 67 };
-const summary = (n: number): UserSummary => ({ user: { id: row(n).id, name: `Student ${n}`, email: 'x', role: 'STUDENT', createdAt: '2026-12-01T05:00:00.000Z' }, answers: { pyq: 2, currentAffairs: 1 }, bookmarks: { pyq: 1, articles: 2 }, lastAnsweredAt: '2026-12-20T05:00:00.000Z', progress: { totals: tally, repeats: 1, pyq: tally, practice: { ...tally, attempted: 0, points: 0 }, streak: { current: 2, best: 5, studiedToday: false }, today: '2026-12-22', bySubject: [] }, truncated: false });
+const summary = (n: number): UserSummary => ({ user: { id: row(n).id, name: `Student ${n}`, email: 'x', role: 'STUDENT', createdAt: '2026-12-01T05:00:00.000Z', disabledAt: null }, answers: { pyq: 2, currentAffairs: 1 }, bookmarks: { pyq: 1, articles: 2 }, lastAnsweredAt: '2026-12-20T05:00:00.000Z', progress: { totals: tally, repeats: 1, pyq: tally, practice: { ...tally, attempted: 0, points: 0 }, streak: { current: 2, best: 5, studiedToday: false }, today: '2026-12-22', bySubject: [] }, truncated: false });
 
 describe('Students desk', () => {
   beforeEach(() => {
