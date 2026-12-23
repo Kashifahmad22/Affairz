@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axe from 'axe-core';
 import userEvent from '@testing-library/user-event';
 import { screen, within } from '@testing-library/react';
-import { fake } from '../../test/fakeApi';
+import { fake, paged } from '../../test/fakeApi';
 import { renderPage } from '../../test/renderPage';
 import type { Content } from './contentModel';
 
@@ -29,7 +29,7 @@ const data = (over: Partial<Content> = {}): Content => ({
 });
 
 describe('ContentOverview', () => {
-  beforeEach(() => { fake.reset(); fake.routes = { '/admin/insights/content': data() }; });
+  beforeEach(() => { fake.reset(); fake.routes = { '/admin/insights/content': data(), '/admin/insights/questions': paged({ kind: 'pyq', sort: 'missed', total: 0, rows: [] }, { limit: 50, nextCursor: null }) }; });
 
   it('lists every subject with its counts, including a subject with almost nothing', async () => {
     renderPage(<ContentOverview />);

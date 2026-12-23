@@ -4,6 +4,7 @@ import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
 import { ContentCoverage } from './ContentCoverage';
 import { ContentWork } from './ContentWork';
+import { QuestionPerformance } from './QuestionPerformance';
 import type { Content } from './contentModel';
 import { istTime } from './overviewModel';
 
@@ -19,6 +20,7 @@ export function ContentOverview() {
     {d && <>
       <ContentCoverage d={d} />
       <ContentWork d={d} />
+      <QuestionPerformance />
       <section aria-labelledby="ct-missing" className="card space-y-2 p-4"><h3 id="ct-missing" className="text-lg">Not collected yet</h3>
         <p className="text-sm text-muted">These cannot be shown because the app does not record them.</p>
         <ul className="space-y-1.5 text-sm">{d.notCollected.map((n) => <li key={n.key}><span className="font-semibold">{n.label}.</span> <span className="text-muted">{n.needs}</span></li>)}</ul></section>
