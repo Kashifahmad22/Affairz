@@ -99,7 +99,7 @@ describe('disable and re-enable accounts (C5.1)', () => {
     let message = '';
     await prisma.$transaction(async (tx) => {
       // Inside this transaction every admin except the target and a different actor is already disabled.
-      await tx.user.updateMany({ where: { role: 'ADMIN', id: { not: otherAdminId } }, data: { disabledAt: new Date() } });
+      await tx.user.updateMany({ where: { role: { in: ['ADMIN', 'SUPER_ADMIN'] }, id: { not: otherAdminId } }, data: { disabledAt: new Date() } });
       try { await applyDisabled(tx, studentId, otherAdminId, true); } catch (error) { message = (error as Error).message; }
       throw new Rollback();
     }).catch((error) => { if (!(error instanceof Rollback)) throw error; });
