@@ -2,8 +2,9 @@ import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { prisma } from '../lib/prisma';
+import { isAdminLevel, type Role } from '../modules/auth/permissions';
 
-export type AuthUser = { id: string; role: 'STUDENT' | 'ADMIN' };
+export type AuthUser = { id: string; role: Role };
 export type AuthRequest = Request & { user?: AuthUser };
 
 const unauthorized = (res: Response, message: string) => res.status(401).json({ success: false, error: { message } });
@@ -35,8 +36,9 @@ export async function requireAuth(req: AuthRequest, res: Response, next: NextFun
   }
 }
 
+/** Full access to every admin route: ADMIN and SUPER_ADMIN. The other staff roles are not let in here; routes are opened to them one permission at a time later. */
 export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction) {
-  if (req.user?.role !== 'ADMIN') return res.status(403).json({ success: false, error: { message: 'Administrator access required' } });
+  if (!isAdminLevel(req.user?.role)) return res.status(403).json({ success: false, error: { message: 'Administrator access required' } });
   next();
 }
 

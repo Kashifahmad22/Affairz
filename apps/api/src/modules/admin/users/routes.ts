@@ -7,6 +7,7 @@ import { buildProgress } from '../../practice/progress';
 import { loadAttemptRows } from '../../practice/attemptRows';
 import type { AuthRequest } from '../../../middleware/auth';
 import { recordStudentView } from '../../audit/access';
+import { ADMIN_LEVEL_ROLES } from '../../auth/permissions';
 import { decodeCursor, encodeCursor, maskEmail, parseLimit, parseNeverAnswered, parseSearch } from './listing';
 
 const router = uuidParams(Router());
@@ -51,7 +52,7 @@ router.get('/', async (req, res, next) => {
     if (typeof never !== 'boolean') return res.status(400).json(bad(never.error));
     if (req.query.disabled !== undefined && req.query.disabled !== 'true') return res.status(400).json(bad('disabled must be true'));
     const filter: Prisma.UserWhereInput = {
-      ...(role ? { role } : {}),
+      ...(role === 'ADMIN' ? { role: { in: [...ADMIN_LEVEL_ROLES] } } : role ? { role } : {}),
       ...(req.query.disabled === 'true' ? { disabledAt: { not: null } } : {}),
       ...(never ? { attempts: { none: {} }, newsAttempts: { none: {} } } : {}),
       ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }] } : {}),

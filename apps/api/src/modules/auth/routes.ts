@@ -9,7 +9,7 @@ import { createAuthLimiters } from '../../middleware/authLimits';
 const router = Router();
 const limits = createAuthLimiters();
 const credentials = z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(8).max(200), name: z.string().trim().min(2).max(80).optional() });
-const tokenFor = (user: { id: string; role: 'STUDENT' | 'ADMIN' }) => jwt.sign({ id: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
+const tokenFor = (user: { id: string; role: string }) => jwt.sign({ id: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] });
 /** Anyone can create a student account. The role is never read from the request: new accounts are always students. */
 router.post('/register', limits.register, async (req, res, next) => {
   try {

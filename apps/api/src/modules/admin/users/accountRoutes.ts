@@ -5,6 +5,7 @@ import { prisma } from '../../../lib/prisma';
 import { uuidParams } from '../../../lib/uuidParams';
 import type { AuthRequest } from '../../../middleware/auth';
 import { recordAudit } from '../../audit/record';
+import { ADMIN_LEVEL_ROLES, isAdminLevel } from '../../auth/permissions';
 
 const router = uuidParams(Router());
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
@@ -21,14 +22,14 @@ const body = z.object({ reason: z.enum(DISABLE_REASONS).optional() }).strict();
  */
 export async function applyDisabled(tx: Prisma.TransactionClient, actorId: string, targetId: string, disable: boolean, reason?: string) {
   {
-    await tx.$queryRaw`SELECT id FROM "User" WHERE role = 'ADMIN' ORDER BY id FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "User" WHERE role IN ('ADMIN', 'SUPER_ADMIN') ORDER BY id FOR UPDATE`;
     const target = await tx.user.findUnique({ where: { id: targetId }, select: { id: true, role: true, disabledAt: true } });
     if (!target) throw fail(404, 'Account not found');
     if (disable) {
       if (target.id === actorId) throw fail(400, 'You cannot disable your own account');
       if (target.disabledAt) throw fail(409, 'This account is already disabled');
-      if (target.role === 'ADMIN') {
-        const others = await tx.user.count({ where: { role: 'ADMIN', disabledAt: null, id: { not: target.id } } });
+      if (isAdminLevel(target.role)) {
+        const others = await tx.user.count({ where: { role: { in: [...ADMIN_LEVEL_ROLES] }, disabledAt: null, id: { not: target.id } } });
         if (others === 0) throw fail(409, 'This is the last active administrator and cannot be disabled');
       }
     } else if (!target.disabledAt) throw fail(409, 'This account is not disabled');
