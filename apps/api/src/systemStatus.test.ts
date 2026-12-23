@@ -65,3 +65,46 @@ describe('admin system status', () => {
     expect(text).not.toMatch(/@example\.com|passwordHash|postgres(ql)?:\/\//);
   });
 });
+
+describe('daily edition freshness (LR3.3)', () => {
+  const sourceIds: string[] = []; const adminIds: string[] = []; let token = ''; const tag = `fresh-${Date.now()}`;
+  const day = (offset: number) => { const d = new Date(Date.now() + 5.5 * 3_600_000 + offset * 86_400_000); return d.toISOString().slice(0, 10); };
+  const edition = (sourceId: string, offset: number, publicationStatus: 'PUBLISHED' | 'DRAFT' | 'ARCHIVED') => prisma.dailyEdition.create({ data: { sourceId, editionDate: new Date(`${day(offset)}T00:00:00Z`), brief: {}, publicationStatus } });
+  const names = { today: `Today ${tag}`, behind: `Behind ${tag}`, draftOnly: `DraftOnly ${tag}`, mixed: `Mixed ${tag}` };
+  beforeAll(async () => {
+    const passwordHash = await bcrypt.hash(password, 4);
+    adminIds.push((await prisma.user.create({ data: { email: `fr-${tag}@example.com`, name: 'Freshness Admin', passwordHash, role: 'ADMIN' } })).id);
+    token = (await request(app).post('/api/v1/auth/login').send({ email: `fr-${tag}@example.com`, password })).body.data.token;
+    for (const name of Object.values(names)) sourceIds.push((await prisma.source.create({ data: { name, kind: 'NEWSPAPER_EDITORIAL' } })).id);
+    await edition(sourceIds[0]!, 0, 'PUBLISHED');                                   // today
+    await edition(sourceIds[1]!, -3, 'PUBLISHED'); await edition(sourceIds[1]!, -5, 'PUBLISHED'); // newest published is 3 days back
+    await edition(sourceIds[2]!, 0, 'DRAFT');                                       // only a draft: nothing published
+    await edition(sourceIds[3]!, -1, 'PUBLISHED'); await edition(sourceIds[3]!, 0, 'DRAFT'); await edition(sourceIds[3]!, 1, 'ARCHIVED'); // drafts and archived do not count
+  });
+  afterAll(async () => {
+    await prisma.dailyEdition.deleteMany({ where: { sourceId: { in: sourceIds } } });
+    await prisma.source.deleteMany({ where: { id: { in: sourceIds } } });
+    await prisma.auditLog.deleteMany({ where: { actorId: { in: adminIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: adminIds } } });
+  });
+  const expected = () => ({
+    [names.today]: { latestPublishedDate: day(0), state: 'today', daysBehind: 0 },
+    [names.behind]: { latestPublishedDate: day(-3), state: 'behind', daysBehind: 3 },
+    [names.draftOnly]: { latestPublishedDate: null, state: 'none', daysBehind: null },
+    [names.mixed]: { latestPublishedDate: day(-1), state: 'behind', daysBehind: 1 },
+  });
+  type Row = { paper: string; latestPublishedDate: string | null; state: string; daysBehind: number | null };
+  const pick = (rows: Row[]) => Object.fromEntries(rows.filter((r) => r.paper.endsWith(tag)).map(({ paper, ...rest }) => [paper, rest]));
+
+  it('System reports, per paper, whether a published edition exists for today (India time); drafts and archived do not count', async () => {
+    const res = await request(app).get('/api/v1/admin/system').set({ Authorization: `Bearer ${token}` });
+    expect(res.status).toBe(200);
+    expect(pick(res.body.data.editionFreshness)).toEqual(expected());
+  });
+
+  it('the Overview reports the same per-paper freshness', async () => {
+    const res = await request(app).get('/api/v1/admin/insights/overview').set({ Authorization: `Bearer ${token}` });
+    expect(res.status).toBe(200);
+    expect(pick(res.body.data.editionFreshness)).toEqual(expected());
+  });
+});

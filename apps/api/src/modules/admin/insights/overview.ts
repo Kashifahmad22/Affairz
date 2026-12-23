@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { DEFINITIONS, NOT_COLLECTED } from './definitions';
+import { editionFreshnessByPaper } from './editionFreshness';
 import { TIME_ZONE, fillDaily, istDate, istDayStart, windowDays } from './window';
 
 type DayRow = { d: string; n: number };
@@ -44,7 +45,7 @@ export async function buildOverview(now: Date, days: number) {
   const { start, dates } = windowDays(now, days);
   const todayStart = istDayStart(now);
   const yesterdayStart = new Date(todayStart.getTime() - DAY_MS);
-  const [students, registered, pyqPerDay, caPerDay, activeYesterday, active7, active30, articles, pyqs, aiDrafts, pending, oldestBatch, lastImport, editions, articleBookmarks, pyqBookmarks] = await Promise.all([
+  const [students, registered, pyqPerDay, caPerDay, activeYesterday, active7, active30, articles, pyqs, aiDrafts, pending, oldestBatch, lastImport, editions, articleBookmarks, pyqBookmarks, freshness] = await Promise.all([
     prisma.user.count({ where: { role: 'STUDENT' } }),
     registrationsPerDay(start),
     answersPerDay('QuestionAttempt', start),
@@ -61,6 +62,7 @@ export async function buildOverview(now: Date, days: number) {
     prisma.dailyEdition.findMany({ distinct: ['sourceId'], orderBy: [{ sourceId: 'asc' }, { editionDate: 'desc' }], select: { editionDate: true, publicationStatus: true, source: { select: { name: true } } } }),
     prisma.currentAffairBookmark.count({ where: { createdAt: { gte: start } } }),
     prisma.userBookmark.count({ where: { createdAt: { gte: start } } }),
+    editionFreshnessByPaper(now),
   ]);
   const registrationSeries = fillDaily(dates, registered);
   const pyqSeries = fillDaily(dates, pyqPerDay);
@@ -74,6 +76,7 @@ export async function buildOverview(now: Date, days: number) {
     reviewQueue: { pendingItems: pending, oldestBatchWithPending: oldestBatch ? { addedAt: oldestBatch.createdAt.toISOString(), fileName: oldestBatch.fileName, itemCount: oldestBatch.itemCount } : null },
     lastImport: lastImport ? { addedAt: lastImport.createdAt.toISOString(), fileName: lastImport.fileName, itemCount: lastImport.itemCount, kind: lastImport.kind } : null,
     editions: editions.map((e) => ({ paper: e.source.name, latestEditionDate: e.editionDate.toISOString().slice(0, 10), publicationStatus: e.publicationStatus })),
+    editionFreshness: freshness,
     bookmarks: { savedInWindow: articleBookmarks + pyqBookmarks },
     definitions: DEFINITIONS,
     notCollected: NOT_COLLECTED,

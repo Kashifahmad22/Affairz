@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../../lib/prisma';
+import { editionFreshnessByPaper } from './insights/editionFreshness';
 
 const router = Router();
 const PLAIN_VERSION = /^[A-Za-z0-9._-]{1,64}$/;
@@ -23,17 +24,20 @@ router.get('/', async (_req, res, next) => {
     try { await prisma.$queryRaw`SELECT 1`; database = { ok: true, roundTripMs: Math.round(performance.now() - started) }; } catch { database = { ok: false, roundTripMs: null }; }
     const migrations = await prisma.$queryRaw<{ applied: bigint; latest: string | null }[]>`SELECT COUNT(*) AS applied, MAX(migration_name) AS latest FROM "_prisma_migrations" WHERE finished_at IS NOT NULL`
       .then(([row]) => (row ? { applied: Number(row.applied), latest: row.latest } : null), () => null);
-    const [batch, edition, change] = await Promise.all([
+    const now = new Date();
+    const [batch, edition, change, freshness] = await Promise.all([
       prisma.importBatch.findFirst({ orderBy: { createdAt: 'desc' }, select: { createdAt: true, kind: true, itemCount: true } }),
       prisma.dailyEdition.findFirst({ orderBy: [{ editionDate: 'desc' }, { createdAt: 'desc' }], select: { editionDate: true, publicationStatus: true, source: { select: { name: true } } } }),
       prisma.auditLog.findFirst({ where: { action: { not: 'student.view' } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true, action: true } }),
+      editionFreshnessByPaper(now),
     ]);
     res.json({
       success: true,
       data: {
-        asOf: new Date().toISOString(), database, migrations, version: buildVersion(),
+        asOf: now.toISOString(), database, migrations, version: buildVersion(),
         lastImport: batch ? { at: batch.createdAt.toISOString(), kind: batch.kind, items: batch.itemCount } : null,
         lastEdition: edition ? { editionDate: edition.editionDate.toISOString().slice(0, 10), source: edition.source.name, publicationStatus: edition.publicationStatus } : null,
+        editionFreshness: freshness,
         lastAdminChange: change ? { at: change.at.toISOString(), action: change.action } : null,
       },
     });
