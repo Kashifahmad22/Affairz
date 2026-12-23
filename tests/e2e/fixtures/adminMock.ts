@@ -57,6 +57,7 @@ export function syntheticOverview(window: number) {
     reviewQueue: { pendingItems: 12, oldestBatchWithPending: { addedAt: '2026-12-19T05:00:00.000Z', fileName: 'synthetic-batch.json', itemCount: 30 } },
     lastImport: { addedAt: '2026-12-21T05:00:00.000Z', fileName: 'synthetic-latest.json', itemCount: 15, kind: 'ARTICLE' },
     editions: [{ paper: 'The Hindu', latestEditionDate: '2026-12-21', publicationStatus: 'PUBLISHED' }, { paper: 'The Indian Express', latestEditionDate: '2026-12-20', publicationStatus: 'DRAFT' }],
+    editionFreshness: [{ paper: 'The Hindu', latestPublishedDate: '2026-12-21', state: 'behind', daysBehind: 1 }, { paper: 'The Indian Express', latestPublishedDate: null, state: 'none', daysBehind: null }],
     bookmarks: { savedInWindow: 8 },
     definitions: { registeredStudents: 'Accounts with the student role.', registrations: 'Accounts created each day.', answeringActive: 'Students who saved at least one answer. Not "active users".', answers: 'Answers saved by students each day.', articles: 'Articles by status.', pyqs: 'Questions by status.', aiQuestionDrafts: 'Drafts.', reviewQueue: 'Waiting items.', lastImport: 'Latest file.', editions: 'Latest editions.', bookmarks: 'Saved items.' },
     notCollected: [{ key: 'reads', label: 'Article reads and read completion', needs: 'Usage events (Phase D, needs your privacy decisions).' }, { key: 'errors', label: 'Error and slow-request rates', needs: 'A request or error log, which the app does not keep.' }],
@@ -113,6 +114,7 @@ export const syntheticAuditLog = (count: number, offset = 0) => Array.from({ len
 export const syntheticSystem = () => ({
   asOf: '2026-12-22T10:30:00.000Z', database: { ok: true, roundTripMs: 6 }, migrations: { applied: 15, latest: '20261222100000_audit_log' }, version: '0123456',
   lastImport: { at: '2026-12-21T05:00:00.000Z', kind: 'ARTICLE', items: 15 }, lastEdition: { editionDate: '2026-12-21', source: 'Synthetic paper', publicationStatus: 'PUBLISHED' },
+  editionFreshness: [{ paper: 'Synthetic paper', latestPublishedDate: '2026-12-18', state: 'behind', daysBehind: 3 }],
   lastAdminChange: { at: '2026-12-22T08:00:00.000Z', action: 'news.publish' },
 });
 

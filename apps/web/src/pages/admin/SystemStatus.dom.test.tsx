@@ -12,6 +12,7 @@ const { SystemStatus } = await import('./SystemStatus');
 const status = (over: Partial<SystemStatusData> = {}): SystemStatusData => ({
   asOf: '2026-12-22T09:05:00.000Z', database: { ok: true, roundTripMs: 4 }, migrations: { applied: 15, latest: '20261222100000_audit_log' }, version: '0123456',
   lastImport: { at: '2026-12-21T10:00:00.000Z', kind: 'ARTICLE', items: 17 }, lastEdition: { editionDate: '2026-12-21', source: 'The Hindu', publicationStatus: 'PUBLISHED' },
+  editionFreshness: [{ paper: 'The Hindu', latestPublishedDate: '2026-12-22', state: 'behind', daysBehind: 1 }],
   lastAdminChange: { at: '2026-12-22T08:00:00.000Z', action: 'news.publish' }, ...over,
 });
 
@@ -39,6 +40,17 @@ describe('System status', () => {
     expect(within(list).getByText('No imports yet')).toBeTruthy();
     expect(within(list).getByText('No editions yet')).toBeTruthy();
     expect(within(list).getByText('None recorded yet')).toBeTruthy();
+  });
+
+  it("says per paper whether today's edition is published, and marks a long gap", async () => {
+    fake.routes['/admin/system'] = status({ editionFreshness: [
+      { paper: 'The Hindu', latestPublishedDate: '2026-12-23', state: 'today', daysBehind: 0 },
+      { paper: 'The Indian Express', latestPublishedDate: '2026-12-19', state: 'behind', daysBehind: 4 }] });
+    renderPage(<SystemStatus />);
+    const list = await screen.findByRole('list', { name: 'System status' });
+    expect(within(list).getByText('Published for today').className).not.toContain('text-bad');
+    expect(within(list).getByText('No edition published for 4 days. Latest published: 19 Dec').className).toContain('text-bad');
+    expect(within(list).getByText("The Hindu: today's edition")).toBeTruthy();
   });
 
   it('reports a database that does not answer', async () => {

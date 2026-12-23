@@ -5,6 +5,7 @@ import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
 import { DailyBars } from './DailyBars';
 import { LearningInsights } from './LearningInsights';
+import { freshnessNeedsAttention, freshnessText } from './editionModel';
 import { Big, Lines, Tile, statusRows, titleCase } from './OverviewTiles';
 import { WINDOWS, ageText, dayOfInstant, istTime, shortDay, type Overview as OverviewData, type WindowDays } from './overviewModel';
 
@@ -57,6 +58,7 @@ function Figures({ d }: { d: OverviewData }) {
       </Tile>
       <Tile id="editions" title="Daily editions" how={def.editions!}>
         {d.editions.length === 0 ? <p className="text-muted">No daily edition has been added yet.</p> : <Lines rows={d.editions.map((e): [string, string] => [e.paper, `${shortDay(e.latestEditionDate)}, ${ageText(e.latestEditionDate, d.today)} · ${titleCase(e.publicationStatus)}`])} />}
+        {d.editionFreshness.length > 0 && <ul aria-label="Published for today" className="space-y-1 text-sm">{d.editionFreshness.map((f) => <li key={f.paper} className={freshnessNeedsAttention(f) ? 'text-bad' : 'text-muted'}><span className="font-semibold">{f.paper}:</span> {freshnessText(f)}</li>)}</ul>}
       </Tile>
     </div>
     <div className="grid gap-6 lg:grid-cols-2">

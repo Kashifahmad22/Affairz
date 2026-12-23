@@ -3,6 +3,7 @@ import { apiRequest } from '../../lib/api';
 import { Alert } from '../../ui/Alert';
 import { Button } from '../../ui/Button';
 import { whenText } from './auditModel';
+import { freshnessNeedsAttention, freshnessText } from './editionModel';
 import { changeText, databaseText, editionText, importText, migrationsText, type SystemStatusData } from './systemModel';
 
 /** How the system is right now. It keeps no history and makes no claim about uptime or errors: the app does not record them. */
@@ -11,7 +12,9 @@ export function SystemStatus() {
   const d = query.data?.data;
   const rows: [string, string, boolean?][] = d ? [
     ['Database', databaseText(d.database), !d.database.ok], ['Migrations', migrationsText(d.migrations)], ['Version', d.version ?? 'Not provided by the host'],
-    ['Latest import', importText(d.lastImport)], ['Latest daily edition', editionText(d.lastEdition)], ['Latest recorded admin change', changeText(d.lastAdminChange)],
+    ['Latest import', importText(d.lastImport)], ['Latest daily edition', editionText(d.lastEdition)],
+    ...d.editionFreshness.map((f): [string, string, boolean] => [`${f.paper}: today's edition`, freshnessText(f), freshnessNeedsAttention(f)]),
+    ['Latest recorded admin change', changeText(d.lastAdminChange)],
   ] : [];
   return <section aria-labelledby="system-h" className="space-y-4">
     <div><h2 id="system-h" className="text-2xl">System</h2>

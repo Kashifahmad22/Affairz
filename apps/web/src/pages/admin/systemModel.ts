@@ -1,10 +1,12 @@
 import { actionLabel, whenText } from './auditModel';
+import type { PaperFreshness } from './editionModel';
 
 /** GET /admin/system: how things are right now. */
 export type SystemStatusData = {
   asOf: string; database: { ok: boolean; roundTripMs: number | null }; migrations: { applied: number; latest: string | null } | null; version: string | null;
   lastImport: { at: string; kind: 'PYQ' | 'ARTICLE'; items: number } | null;
   lastEdition: { editionDate: string; source: string; publicationStatus: string } | null;
+  editionFreshness: PaperFreshness[];
   lastAdminChange: { at: string; action: string } | null;
 };
 

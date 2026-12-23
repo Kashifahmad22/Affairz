@@ -21,6 +21,7 @@ const data = (window = 30, over: Partial<OverviewData> = {}): OverviewData => ({
   reviewQueue: { pendingItems: 12, oldestBatchWithPending: { addedAt: '2026-12-19T05:00:00.000Z', fileName: 'batch.json', itemCount: 30 } },
   lastImport: { addedAt: '2026-12-21T05:00:00.000Z', fileName: 'latest.json', itemCount: 15, kind: 'ARTICLE' },
   editions: [{ paper: 'The Hindu', latestEditionDate: '2026-12-21', publicationStatus: 'PUBLISHED' }],
+  editionFreshness: [{ paper: 'The Hindu', latestPublishedDate: '2026-12-21', state: 'behind', daysBehind: 1 }],
   bookmarks: { savedInWindow: 8 },
   definitions: { registeredStudents: 'Accounts with the student role.', registrations: 'Accounts created each day.', answeringActive: 'Students who saved at least one answer. Not "active users".', answers: 'Answers saved.', articles: 'Articles by status.', pyqs: 'PYQs by status.', aiQuestionDrafts: 'Drafts.', reviewQueue: 'Waiting items.', lastImport: 'Latest file.', editions: 'Latest editions.', bookmarks: 'Saved items.' },
   notCollected: [{ key: 'reads', label: 'Article reads', needs: 'Usage events (Phase D).' }, { key: 'sessions', label: 'Session length', needs: 'Phase D.' }],
@@ -44,8 +45,26 @@ describe('admin Overview', () => {
   it('says a stale value is a count by calendar day, in plain words (oldest batch, last import, editions)', async () => {
     renderPage(<Overview />);
     expect(await screen.findByText(/Oldest batch: batch.json, added 3 days ago/)).toBeTruthy();
-    expect(screen.getByText(/The Hindu/)).toBeTruthy();
+    expect(screen.getAllByText(/The Hindu/).length).toBeGreaterThan(0);
     expect(screen.getByText(/21 Dec, yesterday · Published/)).toBeTruthy();
+  });
+
+  it('says in words, per paper, whether today\'s edition is published, and marks only a long gap or nothing published', async () => {
+    fake.routes['/admin/insights/overview'] = data(30, { editionFreshness: [
+      { paper: 'The Hindu', latestPublishedDate: '2026-12-23', state: 'today', daysBehind: 0 },
+      { paper: 'The Indian Express', latestPublishedDate: '2026-12-20', state: 'behind', daysBehind: 3 },
+      { paper: 'The Tribune', latestPublishedDate: null, state: 'none', daysBehind: null }] });
+    renderPage(<Overview />);
+    const list = await screen.findByRole('list', { name: 'Published for today' });
+    expect(within(list).getByText('Published for today').closest('li')?.className).not.toContain('text-bad');
+    expect(within(list).getByText(/No edition published for 3 days. Latest published: 20 Dec/).closest('li')?.className).toContain('text-bad');
+    expect(within(list).getByText('No edition has been published yet').closest('li')?.className).toContain('text-bad');
+  });
+
+  it('does not alarm for a single day behind', async () => {
+    renderPage(<Overview />);
+    const list = await screen.findByRole('list', { name: 'Published for today' });
+    expect(within(list).getByText(/Today's edition is not published yet. Latest published: 21 Dec/).closest('li')?.className).not.toContain('text-bad');
   });
 
   it('changes the period with a labelled radio group and asks the API again', async () => {

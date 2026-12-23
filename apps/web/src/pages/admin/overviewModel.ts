@@ -1,3 +1,4 @@
+import type { PaperFreshness } from './editionModel';
 /** The admin Overview response (GET /admin/insights/overview) and the small pure helpers its screen uses. */
 export type StatusCounts = { total: number; draft: number; inReview: number; published: number; archived: number };
 export type Overview = {
@@ -9,6 +10,7 @@ export type Overview = {
   reviewQueue: { pendingItems: number; oldestBatchWithPending: { addedAt: string; fileName: string | null; itemCount: number } | null };
   lastImport: { addedAt: string; fileName: string | null; itemCount: number; kind: string } | null;
   editions: { paper: string; latestEditionDate: string; publicationStatus: string }[];
+  editionFreshness: PaperFreshness[];
   bookmarks: { savedInWindow: number };
   definitions: Record<string, string>;
   notCollected: { key: string; label: string; needs: string }[];
