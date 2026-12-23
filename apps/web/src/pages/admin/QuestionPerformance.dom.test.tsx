@@ -59,7 +59,7 @@ describe('QuestionPerformance', () => {
     expect(fake.calls[0]!.path).toBe('/admin/insights/questions/never-attempted?kind=practice&limit=50');
     await user.selectOptions(screen.getByLabelText('Show'), 'worth-checking');
     expect(await screen.findByRole('table', { name: /Worth checking/ })).toBeTruthy();
-    expect(fake.calls.at(-1)!.path).toBe('/admin/insights/questions?kind=practice&limit=50&sort=worth-checking');
+    expect(fake.calls[fake.calls.length - 1]!.path).toBe('/admin/insights/questions?kind=practice&limit=50&sort=worth-checking');
   });
 
   it('says how many were held back for too few answers, and asks for more pages with the token', async () => {
@@ -71,7 +71,7 @@ describe('QuestionPerformance', () => {
     expect(await screen.findByText(/3 more have too few answers to rank/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Show more' }));
     expect(await screen.findByRole('row', { name: /question 9/ })).toBeTruthy();
-    expect(fake.calls.at(-1)!.path).toContain('cursor=tok');
+    expect(fake.calls[fake.calls.length - 1]!.path).toContain('cursor=tok');
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
