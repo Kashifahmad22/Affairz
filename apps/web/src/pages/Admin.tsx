@@ -16,6 +16,7 @@ import { QuestionDraftsDesk } from './admin/QuestionDraftsDesk';
 import { Overview } from './admin/Overview';
 import { AuditLog } from './admin/AuditLog';
 import { SystemStatus } from './admin/SystemStatus';
+import { isAdminLevel } from '../lib/roles';
 import { ContentOverview } from './admin/ContentOverview';
 import { sectionFromParam } from './admin/overviewModel';
 
@@ -31,7 +32,7 @@ export function resolveAdminAccess(signedIn: boolean, me: { isPending: boolean; 
   if (!signedIn) return { kind: 'anonymous' };
   if (me.isPending) return { kind: 'checking' };
   if (me.isError) return me.error instanceof ApiError && me.error.status === 401 ? { kind: 'anonymous' } : { kind: 'error' };
-  return me.data?.role === 'ADMIN' ? { kind: 'granted' } : { kind: 'student' };
+  return isAdminLevel(me.data?.role) ? { kind: 'granted' } : { kind: 'student' };
 }
 
 /** The access-denied states: an h1, what happened, and where to go next. */

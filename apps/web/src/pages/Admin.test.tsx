@@ -20,9 +20,11 @@ describe('resolveAdminAccess', () => {
     expect(resolveAdminAccess(true, { ...idle, isError: true, error: new ApiError('no', undefined, 401) }).kind).toBe('anonymous');
     expect(resolveAdminAccess(true, { ...idle, isError: true, error: new ApiError('boom', undefined, 500) }).kind).toBe('error');
   });
-  it('grants only the ADMIN role', () => {
+  it('grants the administrator-level roles only, until the other staff roles are given their own sections', () => {
     expect(resolveAdminAccess(true, { ...idle, data: { role: 'STUDENT' } }).kind).toBe('student');
     expect(resolveAdminAccess(true, { ...idle, data: { role: 'ADMIN' } }).kind).toBe('granted');
+    expect(resolveAdminAccess(true, { ...idle, data: { role: 'SUPER_ADMIN' } }).kind).toBe('granted');
+    for (const role of ['EDITOR', 'REVIEWER', 'ANALYST']) expect(resolveAdminAccess(true, { ...idle, data: { role } }).kind, role).toBe('student');
   });
 });
 

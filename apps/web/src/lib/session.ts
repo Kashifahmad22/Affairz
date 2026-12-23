@@ -11,7 +11,8 @@ export function useSignedIn(): boolean {
   return React.useSyncExternalStore((fn) => { listeners.add(fn); window.addEventListener('storage', fn); return () => { listeners.delete(fn); window.removeEventListener('storage', fn); }; }, isSignedIn);
 }
 
-export type Me = { id: string; email: string; name: string; role: 'STUDENT' | 'ADMIN' };
+import type { Role } from './roles';
+export type Me = { id: string; email: string; name: string; role: Role };
 
 /**
  * The signed-in account. If the server says the token is no longer good (expired, account deleted or disabled) the saved token is removed, so the

@@ -1,6 +1,7 @@
+import type { Role } from '../../lib/roles';
 /** The admin user list and one-account summary responses (GET /admin/users, GET /admin/users/:id/summary). */
 export type UserRow = {
-  id: string; name: string; email: string; emailMasked: boolean; role: 'STUDENT' | 'ADMIN'; disabled: boolean; createdAt: string;
+  id: string; name: string; email: string; emailMasked: boolean; role: Role; disabled: boolean; createdAt: string;
   answers: { pyq: number; currentAffairs: number }; bookmarks: { pyq: number; articles: number }; lastAnsweredAt: string | null;
 };
 export type UsersPage = { data: UserRow[]; meta: { total: number; limit: number; nextCursor: string | null } };

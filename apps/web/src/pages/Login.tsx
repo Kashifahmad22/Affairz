@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { apiRequest } from '../lib/api';
 import { BackButton } from '../components/BackButton';
 import { TabList } from '../components/TabList';
+import { isAdminLevel } from '../lib/roles';
 import { safeNext, useSession } from '../lib/session';
 
 type Mode = 'signin' | 'signup';
@@ -34,7 +35,7 @@ export function Login({ initialMode }: { initialMode?: Mode } = {}) {
     try {
       const response = await apiRequest<Reply>(signup ? '/auth/register' : '/auth/login', { method: 'POST', body: JSON.stringify(signup ? { name, email, password } : { email, password }) });
       session.start(response.data.token);
-      navigate(response.data.user.role === 'ADMIN' && next === '/' ? '/admin' : next, { replace: true });
+      navigate(isAdminLevel(response.data.user.role) && next === '/' ? '/admin' : next, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : signup ? 'Could not create your account. Try again.' : 'Could not sign in. Try again.');
     } finally { setBusy(false); }
