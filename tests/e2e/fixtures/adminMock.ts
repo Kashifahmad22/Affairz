@@ -28,6 +28,8 @@ export async function openMockedAdmin(page: Page, extra: (url: string) => unknow
     if (url.includes('/admin/audit-log')) { const cursor = new URL(url).searchParams.get('cursor'); return route.fulfill(ok(syntheticAuditLog(cursor ? 7 : 50, cursor ? 50 : 0), { limit: 50, nextCursor: cursor ? null : 'next-page' })); }
     if (url.includes('/admin/system')) return route.fulfill(ok(syntheticSystem()));
     if (url.includes('/admin/insights/overview')) return route.fulfill(ok(syntheticOverview(Number(new URL(url).searchParams.get('window')) || 30)));
+    if (url.includes('/admin/insights/questions/never-attempted')) return route.fulfill(ok({ kind: 'pyq', total: 30, rows: syntheticQuestions(30, false) }, { limit: 50, nextCursor: null }));
+    if (url.includes('/admin/insights/questions')) return route.fulfill(ok({ kind: 'pyq', sort: 'missed', minScored: 20, minStudents: 5, total: 31, withheldForTooFewAnswers: 4, definitions: { counted: 'Synthetic counted.', rates: 'Synthetic rates.', worthChecking: 'Synthetic worth checking.' }, rows: syntheticQuestions(30, true) }, { limit: 50, nextCursor: 'next' }));
     if (url.includes('/admin/insights/content')) return route.fulfill(ok(syntheticContent()));
     if (url.includes('/admin/insights/learning')) return route.fulfill(ok(syntheticLearning(Number(new URL(url).searchParams.get('window')) || 30)));
     if (/\/admin\/students\/[^/]+\/audit/.test(url)) return route.fulfill(ok(syntheticAudit()));
@@ -136,4 +138,15 @@ export function syntheticContent() {
     definitions: { coverage: 'Synthetic coverage definition.', mapping: 'Synthetic mapping definition.', sourceMix: 'Synthetic mix definition.', funnel: 'Synthetic funnel definition.', drafts: 'Synthetic drafts definition.', topSaved: 'Synthetic saved definition.', mappingQuality: 'Synthetic quality definition.' },
     notCollected: [{ key: 'reads', label: 'Article reads', needs: 'Usage events.' }],
   };
+}
+
+/** Synthetic question-performance rows: long paper names and snippets, one too-few row, flagged rows with a wrong option named. */
+export function syntheticQuestions(count: number, rated: boolean) {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, year: 2020 + (i % 5), paperName: 'Synthetic general studies paper with a long name', questionNumber: i + 1, subject: 'Synthetic subject',
+    snippet: `Synthetic question text number ${i} that is long enough to wrap onto several lines on a narrow screen. `.repeat(2).slice(0, 139) + '…',
+    ...(rated ? (i === 3
+      ? { sample: 'too_few', answersSaved: 4, students: 4, right: null, wrong: null, skipped: null, accuracyPercent: null, worthChecking: false, mostChosenWrong: null }
+      : { sample: 'ok', answersSaved: 60, students: 40, right: 5 + i, wrong: 50 - i, skipped: 1, accuracyPercent: 9 + i, worthChecking: i % 2 === 0, mostChosenWrong: i % 2 === 0 ? { label: 'B', sharePercent: 85 } : null }) : {}),
+  }));
 }

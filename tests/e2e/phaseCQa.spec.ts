@@ -21,7 +21,9 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 const SCREENS = [
   { name: 'Overview', path: '/admin?section=overview', ready: (page: Page) => expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible() },
   { name: 'Students', path: '/admin?section=students', ready: async (page: Page) => { await page.getByRole('button', { name: /Synthetic student 0/ }).first().click(); await expect(page.getByRole('button', { name: 'Disable this account' })).toBeVisible(); } },
-  { name: 'Content', path: '/admin?section=content', ready: (page: Page) => expect(page.getByRole('table', { name: /Published questions and articles by subject/ })).toBeVisible() },
+  { name: 'Content', path: '/admin?section=content', ready: async (page: Page) => { await expect(page.getByRole('table', { name: /Published questions and articles by subject/ })).toBeVisible(); await expect(page.getByRole('table', { name: /Most missed/ })).toBeVisible(); } },
+  { name: 'Content, worth checking', path: '/admin?section=content&view=worth-checking', ready: (page: Page) => expect(page.getByRole('table', { name: /Worth checking/ })).toBeVisible() },
+  { name: 'Content, never answered', path: '/admin?section=content&view=never', ready: (page: Page) => expect(page.getByRole('table', { name: 'Questions no student has answered' })).toBeVisible() },
   { name: 'Audit log', path: '/admin?section=audit', ready: (page: Page) => expect(page.getByRole('table', { name: 'Recorded admin actions' })).toBeVisible() },
   { name: 'System', path: '/admin?section=system', ready: (page: Page) => expect(page.getByRole('list', { name: 'System status' })).toBeVisible() },
 ];
